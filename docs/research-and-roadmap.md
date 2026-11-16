@@ -31,7 +31,7 @@ Legend: **Working** tested local API+UI prototype; **Foundation** schema/workflo
 | Append-only audit movement records | Official 'logs and audit' and requirement | **Working** | Dedicated event outbox and reconciliation proofs |
 | Role / floor / department access | Official about page | **Foundation** (owner password only) | Roles, least privilege and row policies |
 | Customer orders / quotation | Official about / brochure | Planned | Draft, version, approve, reserve stock |
-| Sales / POS / GST invoices | Official product family | Planned | Tax tested against current GST/e-invoice rules |
+| Sales / POS / tax (out of scope) invoices | Official product family | Planned | Tax tested against current tax (out of scope)/statutory invoice (out of scope) rules |
 | Purchase / supplier invoice | Official product family | Planned | Goods receipt to lot costing / GL |
 | Metal/cash dual accounting | Industry/Gemini idea (not validated SJE internals) | Planned | Balanced multi-currency journal |
 | Diamonds grading and certificates | Official product name, product homepage | Foundation (component metadata only) | Parcel/stone ID, shape, color, clarity, lab, cert |
@@ -77,7 +77,7 @@ Legend: **Working** tested local API+UI prototype; **Foundation** schema/workflo
 - **Now:** one Python FastAPI app + SQLite (WAL eventually), local-only. Its small, inspectable codebase permits rapid feedback at no license/cloud cost.
 - **Production:** PostgreSQL, tenant/branch-aware modules, ACID postings, migrations, TLS/HTTPS, server-side RBAC, audit outbox, replicated backups, structured logging and monitored background tasks.
 - **UI:** keyboard-first, dense data tables, bulk entry, a visible voucher chain, accessible scanning and printable documents.
-- **Integration boundary:** scales/USB, certificate providers, e-invoice, online marketplace, SMS and WhatsApp are separate opt-in adapters; none is silently assumed free.
+- **Integration boundary:** scales/USB, certificate providers, statutory invoice (out of scope), online marketplace, SMS and WhatsApp are separate opt-in adapters; none is silently assumed free.
 
 ## Delivery sequence and acceptance gates
 
@@ -100,7 +100,7 @@ Legend: **Working** tested local API+UI prototype; **Foundation** schema/workflo
 
 ### Gate 4 — Accounts and taxation
 
-- Double-entry ledger, metal balances, integrated stock cost, banking vouchers, margin/approval, current GST, HSN and e-invoice logic, management trial balance.
+- Double-entry ledger, metal balances, integrated stock cost, banking vouchers, margin/approval, current tax (out of scope), HSN and statutory invoice (out of scope) logic, management trial balance.
 - Finance / CA sign-off on compliance decisions and reconciliations.
 
 ### Gate 5 — Extended SJE-equivalent coverage

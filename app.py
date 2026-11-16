@@ -563,8 +563,17 @@ def close_count(count_id:str,user=Depends(require_user)):
         count=require_row(db,'stock_counts',count_id)
         if count['status']!='OPEN':
             raise HTTPException(409,'Already closed')
+        expected={x['tag'] for x in db.execute('SELECT tag FROM stock_count_expected WHERE count_id=?',(count_id,))}
+        scanned={x['tag'] for x in db.execute('SELECT tag FROM stock_scans WHERE count_id=?',(count_id,))}
+        for variance_kind,tags in [('MISSING',expected-scanned),('UNEXPECTED',scanned-expected)]:
+            for tag in sorted(tags):
+                db.execute('''INSERT INTO stock_variance_cases
+                  (id,count_id,tag,variance_kind,status,created_at)
+                  VALUES(?,?,?,?,?,?)''',(uid(),count_id,tag,variance_kind,'OPEN',now()))
         db.execute('UPDATE stock_counts SET status=?,completed_at=? WHERE id=?',('CLOSED',now(),count_id))
-    return {'ok':True}
+        append_business_audit(db,user,'STOCK_COUNT_CLOSED',count_id,
+           {'missing':len(expected-scanned),'unexpected':len(scanned-expected),'book_snapshot':len(expected)})
+    return {'ok':True,'missing_cases':len(expected-scanned),'unexpected_cases':len(scanned-expected)}
 
 
 @app.get('/api/stock-counts')
@@ -686,6 +695,8 @@ def require_owner(user):
 def ensure_not_reserved(db, item_id):
     if db.execute('SELECT 1 FROM item_reservations WHERE item_id=?',(item_id,)).fetchone():
         raise HTTPException(409,'Item is reserved for a confirmed customer order; cancel its order first')
+    if db.execute("SELECT 1 FROM production_orders WHERE item_id=? AND status='OPEN'",(item_id,)).fetchone():
+        raise HTTPException(409,'Item is in an active production route; finish the route before movement or reservation')
 
 
 def unit_amount(v, unit, *, allow_zero=False):
@@ -1912,3 +1923,8 @@ def scale_readings(tag: str = Query('',max_length=96),limit:int=Query(30,ge=1,le
                  JOIN users u ON u.id=w.actor_id
                  ORDER BY w.captured_at DESC,w.id DESC LIMIT ?''',(limit,)).fetchall()
     return [dict(r) for r in rows]
+
+# v0.9 deeper local-desktop operations; uses the same authentication and CSRF policy.
+import sys as _sys
+from operations_v09 import mount as _mount_operations_v09
+_mount_operations_v09(app, _sys.modules[__name__])

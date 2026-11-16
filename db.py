@@ -427,3 +427,110 @@ def init_db():
         return
     with connect() as db:
         db.executescript(HARDWARE_SCHEMA)
+
+# v0.9 local-desktop operational depth: production route, frozen stock variance cases,
+# and party cash settlement records. No remote services required.
+OPERATIONS_V09_SCHEMA = """
+CREATE TABLE IF NOT EXISTS production_orders (
+ id TEXT PRIMARY KEY, order_no TEXT NOT NULL UNIQUE,
+ item_id TEXT NOT NULL REFERENCES items(id),
+ status TEXT NOT NULL CHECK(status IN ('OPEN','COMPLETED')),
+ planned_steps INTEGER NOT NULL CHECK(planned_steps BETWEEN 2 AND 12),
+ created_by TEXT NOT NULL REFERENCES users(id),
+ created_at TEXT NOT NULL, completed_at TEXT, note TEXT NOT NULL DEFAULT ''
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_active_production_item
+ ON production_orders(item_id) WHERE status='OPEN';
+CREATE TRIGGER IF NOT EXISTS no_delete_production_orders BEFORE DELETE ON production_orders
+ BEGIN SELECT RAISE(ABORT,'production orders cannot be deleted'); END;
+CREATE TRIGGER IF NOT EXISTS no_rewrite_production_identity BEFORE UPDATE ON production_orders
+ WHEN NEW.id<>OLD.id OR NEW.order_no<>OLD.order_no OR NEW.item_id<>OLD.item_id
+  OR NEW.planned_steps<>OLD.planned_steps OR NEW.created_by<>OLD.created_by
+  OR NEW.created_at<>OLD.created_at OR NEW.note<>OLD.note
+  OR OLD.status='COMPLETED' OR NEW.status<>'COMPLETED'
+ BEGIN SELECT RAISE(ABORT,'production source document identity is immutable'); END;
+CREATE TABLE IF NOT EXISTS production_stages (
+ id TEXT PRIMARY KEY, production_order_id TEXT NOT NULL REFERENCES production_orders(id),
+ step_number INTEGER NOT NULL CHECK(step_number > 0), stage_name TEXT NOT NULL,
+ status TEXT NOT NULL CHECK(status IN ('PENDING','ACTIVE','COMPLETED')),
+ input_g TEXT NOT NULL DEFAULT '0', output_g TEXT NOT NULL DEFAULT '0',
+ recovered_g TEXT NOT NULL DEFAULT '0', process_loss_g TEXT NOT NULL DEFAULT '0',
+ labour_inr TEXT NOT NULL DEFAULT '0', operator_note TEXT NOT NULL DEFAULT '',
+ completed_at TEXT, completed_by TEXT REFERENCES users(id),
+ UNIQUE(production_order_id,step_number)
+);
+CREATE INDEX IF NOT EXISTS ix_production_stages_order ON production_stages(production_order_id,step_number);
+CREATE TRIGGER IF NOT EXISTS no_delete_production_stages BEFORE DELETE ON production_stages
+ BEGIN SELECT RAISE(ABORT,'production stage history cannot be deleted'); END;
+CREATE TRIGGER IF NOT EXISTS no_rewrite_completed_production_stage BEFORE UPDATE ON production_stages
+ WHEN OLD.status='COMPLETED'
+ BEGIN SELECT RAISE(ABORT,'completed production stage cannot be rewritten'); END;
+CREATE TABLE IF NOT EXISTS stock_variance_cases (
+ id TEXT PRIMARY KEY, count_id TEXT NOT NULL REFERENCES stock_counts(id),
+ tag TEXT NOT NULL, variance_kind TEXT NOT NULL CHECK(variance_kind IN ('MISSING','UNEXPECTED')),
+ status TEXT NOT NULL CHECK(status IN ('OPEN','INVESTIGATING','RESOLVED_NO_ADJUSTMENT','ESCALATED')),
+ resolution_note TEXT NOT NULL DEFAULT '', reviewed_by TEXT REFERENCES users(id),
+ reviewed_at TEXT, created_at TEXT NOT NULL, UNIQUE(count_id,tag,variance_kind)
+);
+CREATE TRIGGER IF NOT EXISTS no_rewrite_variance_identity BEFORE UPDATE ON stock_variance_cases
+ WHEN NEW.id<>OLD.id OR NEW.count_id<>OLD.count_id OR NEW.tag<>OLD.tag
+  OR NEW.variance_kind<>OLD.variance_kind OR NEW.created_at<>OLD.created_at
+ BEGIN SELECT RAISE(ABORT,'stock discrepancy source identity is immutable'); END;
+CREATE INDEX IF NOT EXISTS ix_variances_status ON stock_variance_cases(status,count_id);
+CREATE TRIGGER IF NOT EXISTS no_delete_stock_variance_cases BEFORE DELETE ON stock_variance_cases
+ BEGIN SELECT RAISE(ABORT,'stock discrepancy cases cannot be deleted'); END;
+CREATE TRIGGER IF NOT EXISTS no_rewrite_decided_variance BEFORE UPDATE ON stock_variance_cases
+ WHEN OLD.status IN ('RESOLVED_NO_ADJUSTMENT','ESCALATED')
+ BEGIN SELECT RAISE(ABORT,'reviewed discrepancy cannot be rewritten'); END;
+CREATE TABLE IF NOT EXISTS stock_variance_events (
+ id TEXT PRIMARY KEY, case_id TEXT NOT NULL REFERENCES stock_variance_cases(id),
+ status TEXT NOT NULL, note TEXT NOT NULL, reviewer_id TEXT NOT NULL REFERENCES users(id),
+ created_at TEXT NOT NULL
+);
+CREATE TRIGGER IF NOT EXISTS no_edit_stock_variance_events BEFORE UPDATE ON stock_variance_events
+ BEGIN SELECT RAISE(ABORT,'variance review history is immutable'); END;
+CREATE TRIGGER IF NOT EXISTS no_delete_stock_variance_events BEFORE DELETE ON stock_variance_events
+ BEGIN SELECT RAISE(ABORT,'variance review history is immutable'); END;
+CREATE TABLE IF NOT EXISTS purchase_batch_headers (
+ id TEXT PRIMARY KEY, batch_no TEXT NOT NULL UNIQUE,
+ supplier_id TEXT NOT NULL REFERENCES parties(id), supplier_invoice_no TEXT NOT NULL,
+ total_tags INTEGER NOT NULL CHECK(total_tags BETWEEN 1 AND 100),
+ total_cost_inr TEXT NOT NULL, created_by TEXT NOT NULL REFERENCES users(id), created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS purchase_batch_lines (
+ batch_id TEXT NOT NULL REFERENCES purchase_batch_headers(id),
+ receipt_id TEXT NOT NULL UNIQUE REFERENCES purchase_receipts(id),
+ item_id TEXT NOT NULL UNIQUE REFERENCES items(id), line_number INTEGER NOT NULL,
+ PRIMARY KEY(batch_id,line_number)
+);
+CREATE TRIGGER IF NOT EXISTS no_edit_purchase_batches BEFORE UPDATE ON purchase_batch_headers
+ BEGIN SELECT RAISE(ABORT,'purchase batches cannot be rewritten'); END;
+CREATE TRIGGER IF NOT EXISTS no_delete_purchase_batches BEFORE DELETE ON purchase_batch_headers
+ BEGIN SELECT RAISE(ABORT,'purchase batches cannot be deleted'); END;
+CREATE TRIGGER IF NOT EXISTS no_edit_purchase_batch_lines BEFORE UPDATE ON purchase_batch_lines
+ BEGIN SELECT RAISE(ABORT,'purchase batch lines are immutable'); END;
+CREATE TRIGGER IF NOT EXISTS no_delete_purchase_batch_lines BEFORE DELETE ON purchase_batch_lines
+ BEGIN SELECT RAISE(ABORT,'purchase batch lines are immutable'); END;
+CREATE TABLE IF NOT EXISTS party_cash_settlements (
+ id TEXT PRIMARY KEY, reference_no TEXT NOT NULL UNIQUE,
+ party_id TEXT NOT NULL REFERENCES parties(id),
+ direction TEXT NOT NULL CHECK(direction IN ('RECEIVED','PAID')),
+ amount_inr TEXT NOT NULL, bank_account_id TEXT NOT NULL REFERENCES ledger_accounts(id),
+ party_account_id TEXT NOT NULL REFERENCES ledger_accounts(id),
+ voucher_id TEXT NOT NULL UNIQUE REFERENCES ledger_vouchers(id),
+ note TEXT NOT NULL, entered_by TEXT NOT NULL REFERENCES users(id), entered_at TEXT NOT NULL
+);
+CREATE TRIGGER IF NOT EXISTS no_edit_cash_settlements BEFORE UPDATE ON party_cash_settlements
+ BEGIN SELECT RAISE(ABORT,'cash settlement is immutable'); END;
+CREATE TRIGGER IF NOT EXISTS no_delete_cash_settlements BEFORE DELETE ON party_cash_settlements
+ BEGIN SELECT RAISE(ABORT,'cash settlement is immutable'); END;
+"""
+_previous_init_db_v09 = init_db
+
+def init_db():
+    from postgres_adapter import enabled
+    _previous_init_db_v09()
+    if enabled():
+        return
+    with connect() as db:
+        db.executescript(OPERATIONS_V09_SCHEMA)

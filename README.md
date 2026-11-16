@@ -1,6 +1,26 @@
-# SMD Jewellery ERP v0.8 — independent functional prototype
+# SMD Jewellery ERP v0.9 — local-first desktop development build
 
 An original, local-first ERP developed from publicly documented jewellery, diamond, wholesale, inventory, and manufacturing workflows. This **is not SJE Plus** and does not include its protected source code, assets, or internal implementation. **Prototype / test data only.**
+
+## Desktop application (new in v0.9)
+
+**This is a desktop product, not a hosted website.** On Windows, extract the source ZIP and execute `start_desktop_windows.ps1`. It creates a local Python environment and installs the small native-window shell (`pywebview`) alongside the FastAPI engine. It opens SMD ERP in an embedded **Windows WebView2 desktop window**; an external browser and a public hosting URL are not required. For first run it asks you to create and confirm an owner password.
+
+**Persistent data:** The native launcher writes the SQLite database to `%LOCALAPPDATA%\SMD Jewellery ERP\smd.sqlite3` and photographs to `%LOCALAPPDATA%\SMD Jewellery ERP\photos`. macOS/Linux have corresponding application-data locations. The launcher explicitly ignores inherited `SMD_DATABASE_URL` and forces local private photo storage; it never uses the existing Supabase project by accident. Backup the database **and** photos. The legacy `start_windows.ps1` launches the older browser-based development server and is retained for testing only.
+
+**Windows executable:** `build_windows_desktop.ps1` provides a PyInstaller **one-folder** Windows build recipe, producing `dist\SMD-Jewellery-ERP\SMD-Jewellery-ERP.exe` when run on a Windows computer. **No compiled Windows executable has been built, signed or hardware-tested here** (the development environment is Linux). The Windows PC needs Microsoft WebView2 Runtime, and some digital-scale/camera Web APIs may be unavailable inside embedded WebView2; scanner-as-keyboard and driver-backed label printing are the recommended first hardware paths.
+
+**Release scope:** GST/statutory compliance and an HR/employee-management module are explicitly removed from the planned ERP scope. The existing basic owner login and audit controls stay for inventory security. Legacy GST/tax columns remain in the database only to preserve compatibility with earlier test records; they are not tax-certified and are not displayed as a new feature.
+
+## Deeper operations (new in v0.9)
+
+- **Multi-stage manufacturing:** Route each uniquely tagged owned item through 2–12 ordered stages. Enter stage output, recovered metal, process loss, and labour estimate. Mass conservation is mandatory. Open routes block sales reservations, physical transfers, splits and job issues. A final weight discrepancy **blocks closure**; no stock weights or financial books are silently rewritten. This is a guarded stage-evidence workflow, *not yet* a full multi-material manufacturing cost engine.
+- **Advanced physical-stock reconciliation:** Closing a tag-based count freezes missing and unexpected cases. Owner-reviewed dispositions are audited and cannot overwrite or delete original count evidence. Reviews **never automatically post stock adjustments**.
+- **Accounting:** Post customer receipts and supplier payments through balanced INR vouchers; see an INR/fine-metal trial balance. Settlements are **unallocated** (not yet matched to invoices), and the app does not generate statutory financial statements.
+- **Purchased stock batches:** Receive up to 100 distinct stock tags in one atomic supplier receipt, each with its own INR source cost and immutable voucher. A single duplicate fails and rolls back the full batch. Main purchase form still handles detailed components and photographs; the quick batch form uses one piece per line.
+- **Book-cost valuation and trading summary:** Company-owned tagged stock is valued **only** when a source purchase cost exists. Unvalued opening stock is shown separately. Reported gross trading margin excludes overhead and should not be mistaken for net profit.
+
+See [desktop and operational acceptance guide](docs/v09-desktop-and-operations.md) and optional (NOT APPLIED) PostgreSQL schema `sql/smd_erp_v09_desktop_operations.sql`.
 
 ## Quick start (local SQLite; no subscriptions)
 
@@ -82,7 +102,7 @@ All monetary amounts and metal weights are calculated with Python `Decimal`, not
 
 ### Current constraints
 
-This is **not ready for production finance, taxes or public internet access**. Tax amounts are **manually entered**, not based on certified live GST rules. Invoice records are accounting/prototype documents and are **not** legal e-invoices/IRNs. Purchases currently receive one new stock tag per receipt; sales dispatch only supports tags with tracked source purchase costs. Sales returns/credit notes, multi-stage manufacturing costing, stone splits, hardware model-specific adapters, multiuser RBAC, certified statutory formats and fiscal lock/closing are still needed. Never upload sensitive real client or business data for this prototype.
+This is **not ready for production finance or public internet access**. Tax amounts are **manually entered**, not based on certified live GST rules. Invoice records are accounting/prototype documents and are **not** legal e-invoices/IRNs. Individual purchases receive one new stock tag per receipt, while v0.9 also supports atomic supplier batches of up to 100 distinct tags; sales dispatch only supports tags with tracked source purchase costs. Sales returns/credit notes, multi-stage manufacturing costing, stone splits, hardware model-specific adapters, multiuser RBAC, certified statutory formats and fiscal lock/closing are still needed. Never upload sensitive real client or business data for this prototype.
 
 ## Optional Supabase PostgreSQL database
 

@@ -8,12 +8,13 @@
 <link rel="stylesheet" href="/static/style.css">
 <script defer src="/static/app.js"></script>
 <script defer src="/static/hardware.js"></script>
+<script defer src="/static/operations_v09.js"></script>
 </head>
 <body>
 <div id="login" class="login-page" hidden>
   <form id="login-form" class="login-panel">
     <div class="brandmark large">◆</div>
-    <div class="micro">INDEPENDENT ERP DEVELOPMENT PROTOTYPE</div>
+    <div class="micro">INDEPENDENT DESKTOP ERP DEVELOPMENT BUILD</div>
     <h1>Welcome to SMD ERP</h1>
     <p>Sign in to manage jewellery, diamonds, precious metals and manufacturing stock.</p>
     <label>Username<input name="username" autocomplete="username" value="owner" required></label>
@@ -35,20 +36,23 @@
       <button data-view="invoices"><span>↥</span> Sales invoices</button>
       <button data-view="diamonds"><span>◇</span> Diamond register</button>
       <button data-view="ledger"><span>▥</span> Voucher ledger</button>
+      <button data-view="settlements"><span>₹</span> Cash settlements</button>
       <button data-view="jobs"><span>⌁</span> Manufacturing bags</button>
+      <button data-view="production"><span>⚙</span> Production stages</button>
       <button data-view="custody"><span>⇄</span> Party custody / Jangad</button>
       <button data-view="parties"><span>♧</span> Parties & artisans</button>
       <button data-view="locations"><span>⌂</span> Locations</button>
       <button data-view="tarij"><span>▤</span> Stock counting</button>
+      <button data-view="reconciliation"><span>◎</span> Discrepancy review</button>
       <button data-view="hardware"><span>▣</span> Hardware station</button>
       <button data-view="reports"><span>▥</span> Stock reports</button>
       <button data-view="audit"><span>⦿</span> Movement audit</button>
     </nav>
     <div class="side-section">PLANNED EXPANSIONS</div>
     <nav class="disabled-nav">
-      <span>GST-compliant invoice/POS</span><span>Multi-stage manufacturing</span><span>Design & CAD</span><span>Advanced reports</span>
+      <span>Invoice matching & returns</span><span>Material consumption</span><span>Design & CAD</span><span>Advanced stock approvals</span>
     </nav>
-    <div class="sidebar-bottom"><span class="signal"></span> LOCAL DEVELOPMENT · v0.8</div>
+    <div class="sidebar-bottom"><span class="signal"></span> LOCAL DESKTOP · v0.9</div>
   </aside>
   <div class="workspace">
     <header class="topbar">

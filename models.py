@@ -171,3 +171,44 @@ class PartyReassignCreate(Strict):
     line_ids: list[str] = Field(min_length=1,max_length=250)
     to_party_id: str
     note: str = Field(default='',max_length=500)
+
+# v0.9: route stages are per uniquely tagged item; weight snapshots do not silently
+# overwrite booked stock or create fabricated material-consumption transactions.
+class ProductionOpen(Strict):
+    order_no: str = Field(min_length=3,max_length=65,pattern=r'^[A-Za-z0-9._/-]+$')
+    item_id: str
+    stages: list[str] = Field(min_length=2,max_length=12)
+    note: str = Field(default='',max_length=500)
+
+class ProductionStageComplete(Strict):
+    output_g: str
+    recovered_g: str = '0'
+    process_loss_g: str = '0'
+    labour_inr: str = '0'
+    note: str = Field(default='',max_length=500)
+
+class VarianceReview(Strict):
+    status: Literal['INVESTIGATING','RESOLVED_NO_ADJUSTMENT','ESCALATED']
+    note: str = Field(min_length=15,max_length=1000)
+
+class PartyCashSettlement(Strict):
+    reference_no: str = Field(min_length=3,max_length=65,pattern=r'^[A-Za-z0-9._/-]+$')
+    party_id: str
+    direction: Literal['RECEIVED','PAID']
+    amount_inr: str
+    bank_account_id: str
+    party_account_id: str
+    note: str = Field(min_length=3,max_length=500)
+
+
+class BatchPurchaseLine(Strict):
+    item: ItemCreate
+    net_cost_inr: str
+
+class BatchPurchase(Strict):
+    batch_no: str = Field(min_length=3,max_length=50,pattern=r'^[A-Za-z0-9._/-]+$')
+    supplier_id: str
+    supplier_invoice_no: str = Field(default='',max_length=80)
+    inventory_account_id: str
+    payable_account_id: str
+    lines: list[BatchPurchaseLine] = Field(min_length=1,max_length=100)

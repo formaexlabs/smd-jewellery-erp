@@ -28,7 +28,7 @@ async function refresh(){
   } catch(e){alertToast(e.message,true);}
 }
 function go(view){if(state.view==='hardware'&&view!=='hardware'&&typeof hardwareStopDevices==='function')hardwareStopDevices();state.view=view;$('.sidebar').classList.remove('open');$('#nav button.active')?.classList.remove('active');$(`#nav button[data-view="${view}"]`)?.classList.add('active');render();}
-function navLabel(){return {dashboard:'Overview',inventory:'Stock Inventory',jobs:'Manufacturing Bags',custody:'Party Custody',parties:'Parties & Artisans',locations:'Locations',tarij:'Stock Counting',reports:'Stock Reports',audit:'Movement Audit',orders:'Customer Orders',purchases:'Supplier Purchases',invoices:'Sales Invoices',diamonds:'Diamond Register',ledger:'Voucher Ledger',hardware:'Hardware Station'}[state.view];}
+function navLabel(){return {dashboard:'Overview',inventory:'Stock Inventory',jobs:'Manufacturing Bags',custody:'Party Custody',parties:'Parties & Artisans',locations:'Locations',tarij:'Stock Counting',reports:'Stock Reports',audit:'Movement Audit',orders:'Customer Orders',purchases:'Supplier Purchases',invoices:'Sales Invoices',diamonds:'Diamond Register',ledger:'Voucher Ledger',hardware:'Hardware Station',production:'Production Stages',reconciliation:'Discrepancy Review',settlements:'Cash Settlements'}[state.view];}
 function header(kicker,title,subtitle,buttons=''){return `<div class="page-head"><div><div class="eyebrow">${esc(kicker)}</div><h1>${esc(title)}</h1><p>${esc(subtitle)}</p></div><div class="head-btns">${buttons}</div></div>`;}
 function button(text,action,style='primary',extra=''){return `<button type="button" class="${style}" data-action="${action}" ${extra}>${text}</button>`;}
 function statusBadge(s){let c=s==='OWN_STOCK'?'own':(s==='JANGAD_OUT'?'out':(s==='AT_KARIGAR'?'job':(s==='SOLD'?'sold':'')));return `<span class="pill ${c}">${esc(s.replaceAll('_',' '))}</span>`;}
@@ -37,7 +37,7 @@ function fmt(v,unit=''){return `${Number(v||0).toLocaleString('en-IN',{minimumFr
 function table(head,body){return `<div class="table-card"><div class="table-wrap"><table><thead><tr>${head.map(h=>`<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${body}</tbody></table></div></div>`;}
 async function render(){
   $('#crumb-label').textContent=navLabel();$('#current-user').textContent=state.user?.username||'Owner';
-  const views={dashboard:dashboard,inventory:inventory,jobs:jobs,custody:custody,parties:parties,locations:locations,tarij:tarij,reports:reports,audit:audit,orders:orders,purchases:purchases,invoices:invoices,diamonds:diamonds,ledger:ledger,hardware:hardwareStation};
+  const views={dashboard:dashboard,inventory:inventory,jobs:jobs,custody:custody,parties:parties,locations:locations,tarij:tarij,reports:reports,audit:audit,orders:orders,purchases:purchases,invoices:invoices,diamonds:diamonds,ledger:ledger,hardware:hardwareStation,production:productionView,reconciliation:reconciliationView,settlements:settlementsView};
   try {$('#content').innerHTML=await views[state.view]();}
   catch(e){$('#content').innerHTML=empty('Unable to load',e.message);}
 }
@@ -138,9 +138,9 @@ async function custody(){
  table(['Voucher','Action','From → To','Affected tags','UTC time','Slip'],docRows||`<tr><td colspan="6">${empty('No documents','Custody vouchers will be listed here.')}</td></tr>`);
 }
 
-async function parties(){const body=state.parties.map(p=>`<tr><td><strong>${esc(p.name)}</strong></td><td><span class="tag">${esc(p.kind)}</span></td><td>${esc(p.phone||'—')}</td><td>${esc(p.gstin||'—')}</td><td>${esc(p.created_at.slice(0,10))}</td></tr>`).join('');
+async function parties(){const body=state.parties.map(p=>`<tr><td><strong>${esc(p.name)}</strong></td><td><span class="tag">${esc(p.kind)}</span></td><td>${esc(p.phone||'—')}</td><td>${esc(p.created_at.slice(0,10))}</td></tr>`).join('');
  return header('Business master','Parties & artisans','Manage customers, suppliers, brokers and jewellery manufacturing workers.',button('+ Add party','party'))+
- table(['Legal / display name','Role','Contact','GSTIN','Created'],body||`<tr><td colspan="5">${empty('No parties created','Register an artisan, client or supplier.')}</td></tr>`);
+ table(['Legal / display name','Role','Contact','Created'],body||`<tr><td colspan="4">${empty('No parties created','Register an artisan, client or supplier.')}</td></tr>`);
 }
 async function locations(){const body=state.locations.map(l=>`<tr><td><strong>${esc(l.name)}</strong></td><td class="code">${esc(l.code)}</td><td><span class="tag">${esc(l.kind)}</span></td></tr>`).join('');
  return header('Stock infrastructure','Locations','Manage vaults, showrooms, workshops and departments.',button('+ Add location','location'))+
@@ -153,7 +153,7 @@ async function tarij(){
  table(['Location','Started (UTC)','Status','Actions'],body||`<tr><td colspan="4">${empty('No counts yet','Open a vault count and scan your internal stock tags.')}</td></tr>`);
 }
 async function reports(){
- const [position,data]=await Promise.all([api('/api/reports/stock-position'),api('/api/reports/stock')]);
+ const [position,data,valuation,trading]=await Promise.all([api('/api/reports/stock-position'),api('/api/reports/stock'),api('/api/reports/stock-valuation'),api('/api/reports/trading-summary')]);
  const captions={owned_on_site:'Owned · physically on site',owned_jangad_out:'Owned · Jangad out',owned_with_artisan:'Owned · with artisan',third_party_on_site:'Third-party · on site',third_party_elsewhere:'Third-party · off site',sold_dispatched:'Sold / historical'};
  const positionRows=Object.entries(position.positions).map(([key,qty])=>`<tr><td><strong>${captions[key]}</strong></td><td class="stat-n">${qty.tags}</td><td class="stat-n">${qty.pieces}</td><td class="stat-n">${fmt(qty.gross_g)}</td><td class="stat-n">${fmt(qty.gold_fine_g)}</td><td class="stat-n">${fmt(qty.silver_fine_g)}</td><td class="stat-n">${fmt(qty.diamond_ct)}</td><td class="stat-n">${qty.reserved_tags}</td></tr>`).join('');
  const exceptionInfo=position.anomalies.length?`<div class="explain"><strong>Stock position exceptions (${position.anomalies.length}):</strong> ${position.anomalies.map(a=>esc(a.tag)+' · '+esc(a.problem)).join(' | ')}</div>`:'<div class="explain">No custody/location inconsistencies were found in the current item states.</div>';
@@ -161,6 +161,12 @@ async function reports(){
  return header('Stock reporting','Ownership & physical stock','Physical possession, legal ownership and historical sales are shown separately. No unverified market valuation is applied.')+
  `<div class="section-title" style="margin:20px 0 10px">Inventory custody & ownership matrix</div>`+
  table(['Position','Tags','Pieces','Gross g','Gold fine g','Silver fine g','Diamond ct','Reserved'],positionRows)+exceptionInfo+
+ `<div class="section-title" style="margin:20px 0 10px">Recorded source-cost inventory</div>`+
+ `<div class="explain"><b>Known purchase cost: ₹${esc(valuation.known_purchase_cost_inr)}</b> across ${valuation.valued_tags} tagged pieces. ${valuation.unvalued_tags} owned tags have <b>no purchase-cost evidence</b>; they are deliberately excluded from the known-cost total. Market price is NOT estimated. ${valuation.rows_capped?'Preview limited to 1,000 rows.':''}</div>`+
+ table(['Tag','Type','Custody','Source cost INR','Basis'],valuation.items.slice(0,100).map(x=>`<tr><td class="code">${esc(x.tag)}</td><td>${esc(x.kind)}</td><td>${esc(x.custody)}</td><td>${x.purchase_cost_inr===null?'—':'₹'+esc(x.purchase_cost_inr)}</td><td>${esc(x.valuation_basis)}</td></tr>`).join('')||'<tr><td colspan="5">No company-owned stock yet.</td></tr>')+
+ `<div class="section-title" style="margin:20px 0 10px">Purchasing and dispatched-sales summary</div>`+
+ table(['Source','INR amount'],[['Recorded net purchase cost',trading.purchase_cost_inr],['Sales subtotal',trading.sales_subtotal_inr],['Posted cost of sales',trading.posted_cogs_inr],['Gross trading margin (before overhead)',trading.gross_margin_inr]].map(([label,value])=>`<tr><td>${esc(label)}</td><td class="stat-n">₹${esc(value)}</td></tr>`).join(''))+
+ `<div class="explain">These figures come from internal posted source documents, exclude statutory tax computations, and are not a complete profit-and-loss statement.</div>`+
  `<div class="section-title" style="margin:20px 0 10px">Stock by location and type</div>`+
  table(['Location','Stock type','Metal','Custody','Pieces','Gross g','Fine g','Diamond ct'],body||`<tr><td colspan="8">${empty('No stock data','Create stock items to build a book-stock report.')}</td></tr>`);
 }
@@ -174,7 +180,7 @@ async function orders(){
  <td>₹${Number(o.total_quoted_inr).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2})}</td><td>${statusBadge(o.fulfillment_status)}</td>
  <td>${o.status==='DRAFT'?button('Confirm & reserve','confirmorder:'+o.id,'outline tiny'):''}${o.fulfillment_status==='CONFIRMED'?button('Dispatch & post','dispatch:'+o.id,'outline tiny'):''}${!o.invoice_no&&o.status!=='CANCELLED'?button('Cancel','cancelorder:'+o.id,'outline tiny'):''}</td></tr>`).join('');
  return header('Sales management','Customer orders & reservations','Quote and reserve tagged stock; dispatch posts a draft invoice record and balanced INR journal.',button('+ New order','order'))+
- `<div class="explain"><strong>Reservation protection:</strong> Confirmed orders lock the referenced stock tags against transfer, metal splitting and job-bag issue. Cancel releases unfulfilled holds. Dispatch requires source purchase cost and posts stock, receivable, revenue and COGS entries atomically. Tax amounts are manually supplied, not GST-validated invoices.</div>`+
+ `<div class="explain"><strong>Reservation protection:</strong> Confirmed orders lock the referenced stock tags against transfer, metal splitting and job-bag issue. Cancel releases unfulfilled holds. Dispatch requires source purchase cost and posts stock, receivable, revenue and COGS entries atomically. These are internal dispatch records, not statutory tax invoices.</div>`+
  table(['Order','Customer','Tagged items','Tags','Quoted INR','State','Actions'],rows||`<tr><td colspan="7">${empty('No orders yet','Create an order with one or more tagged stock items.')}</td></tr>`);
 }
 async function diamonds(){
@@ -190,7 +196,7 @@ async function ledger(){
  const accounts=state.accounts.map(a=>`<tr><td class="code"><strong>${esc(a.code)}</strong></td><td>${esc(a.name)}</td><td>${esc(a.type)}</td><td>${esc(a.unit)}</td><td class="stat-n">${esc(a.net_debit_balance)}</td></tr>`).join('');
  const vouchers=state.vouchers.map(v=>`<tr><td class="code"><strong>${esc(v.voucher_no)}</strong></td><td>${esc(v.description)}</td><td>${esc(v.posted_at.slice(0,10))}</td><td>${esc(v.lines.map(l=>l.code+' '+l.side+' '+l.amount+' '+l.unit).join(' | '))}</td></tr>`).join('');
  return header('Finance nucleus','Accounting journals','Create unit-specific ledger accounts and post permanently balanced vouchers.',button('+ Account','account')+button('+ Journal voucher','voucher','outline'))+
- `<div class="explain"><strong>Independent prototype ledger:</strong> Monetary INR and fine metal units must each balance separately. Purchase receipts and sales dispatch now automatically post to INR accounts. Tax entered is not automatically checked against GST rules.</div>`+
+ `<div class="explain"><strong>Independent prototype ledger:</strong> Monetary INR and fine metal units must each balance separately. Purchase receipts and sales dispatch now automatically post to INR accounts. This is internal bookkeeping, not statutory tax reporting.</div>`+
  `<div class="section-title" style="margin:20px 0 10px">Chart of accounts</div>`+table(['Code','Account','Type','Unit','Net debit balance'],accounts||`<tr><td colspan="5">${empty('No accounts','Create two accounts in the same unit to post a voucher.')}</td></tr>`)+
  `<div class="section-title" style="margin:22px 0 10px">Posted vouchers</div>`+table(['Voucher','Narration','Date','Balanced debit & credit lines'],vouchers||`<tr><td colspan="4">${empty('No vouchers yet','Posted journals are immutable; corrections require new reversing vouchers.')}</td></tr>`);
 }
@@ -198,18 +204,18 @@ async function ledger(){
 async function purchases(){
  const rows=state.purchases.map(p=>`<tr><td class="code"><strong>${esc(p.receipt_no)}</strong></td><td>${esc(p.supplier_name)}</td>
  <td>${esc(p.tag)}</td><td>${esc(p.description)}</td><td class="stat-n">₹${esc(p.net_cost_inr)}</td>
- <td class="stat-n">₹${esc(p.input_tax_inr)}</td><td>${esc(p.received_at.slice(0,10))}</td></tr>`).join('');
- return header('Procurement','Supplier purchases','Receive newly tagged stock and post inventory, input tax and supplier payable together.',button('+ Receive purchase','purchase'))+
- `<div class="explain">Each v0.3 receipt records one new tagged item. Financial accounts must be configured first. Rates and GST eligibility must be checked by the operator.</div>`+
- table(['Receipt','Supplier','Tag','Description','Net cost INR','Tax INR','Received'],rows||`<tr><td colspan="7">${empty('No purchase receipts','Create the required INR chart of accounts and receive stock.')}</td></tr>`);
+ <td>${esc(p.received_at.slice(0,10))}</td></tr>`).join('');
+ return header('Procurement','Supplier purchases','Receive newly tagged stock and post inventory, supplier payable together.',button('+ Receive purchase','purchase')+button('Receive batch of tagged pieces','op-new-batch','outline'))+
+ `<div class="explain">Each v0.3 receipt records one new tagged item. Financial accounts must be configured first. This records internal procurement, not a statutory tax invoice.</div>`+
+ table(['Receipt','Supplier','Tag','Description','Net cost INR','Received'],rows||`<tr><td colspan="7">${empty('No purchase receipts','Create the required INR chart of accounts and receive stock.')}</td></tr>`);
 }
 async function invoices(){
  const rows=state.invoices.map(i=>`<tr><td class="code"><strong>${esc(i.invoice_no)}</strong></td><td>${esc(i.customer_name)}</td><td>${esc(i.order_no)}</td><td>${esc(i.lines.map(l=>l.tag).join(', '))}</td>
- <td class="stat-n">₹${esc(i.subtotal_inr)}</td><td class="stat-n">₹${esc(i.output_tax_inr)}</td>
+ <td class="stat-n">₹${esc(i.subtotal_inr)}</td>
  <td class="stat-n">₹${esc(i.cost_inr)}</td><td>${esc(i.dispatched_at.slice(0,10))}</td></tr>`).join('');
  return header('Sales desk','Dispatched invoices','Read-only source dispatch records with linked accounting vouchers.')+
- `<div class="explain">Development invoice records are not statutory GST tax invoices and have not been sent to the government e-invoicing system. No automatic refunds/returns yet.</div>`+
- table(['Invoice','Customer','Order','Tags','Net INR','Tax INR','COGS INR','Posted'],rows||`<tr><td colspan="8">${empty('No dispatches','Confirm a priced customer order and dispatch it.')}</td></tr>`);
+ `<div class="explain">Development invoice records are internal sales documents and not verified statutory invoices. Goods-return and credit-note posting remain in development.</div>`+
+ table(['Invoice','Customer','Order','Tags','Net INR','COGS INR','Posted'],rows||`<tr><td colspan="8">${empty('No dispatches','Confirm a priced customer order and dispatch it.')}</td></tr>`);
 }
 function formInput(name,label,opts={}){
  let value=opts.value??'';
@@ -300,7 +306,7 @@ function openForm(action){
     `<div id="bulk-results" aria-live="polite"></div><div class="form-footer">${button('Preview & validate',sheet?'bulkpreview:sheet':'bulkpreview:photos','outline')}${button('Confirm & apply',sheet?'bulkapply:sheet':'bulkapply:photos','primary','disabled')}</div>`);return;
  }
  let title='',inner='',submit='Save';
- if(action==='party'){title='New party';inner=formInput('name','Party name',{required:true})+formInput('kind','Party type',{options:['CUSTOMER','SUPPLIER','KARIGAR','BROKER','OTHER']})+formInput('phone','Phone number')+formInput('gstin','GSTIN (optional)');}
+ if(action==='party'){title='New party';inner=formInput('name','Party name',{required:true})+formInput('kind','Party type',{options:['CUSTOMER','SUPPLIER','KARIGAR','BROKER','OTHER']})+formInput('phone','Phone number')+'';}
  if(action==='location'){title='New location';inner=formInput('code','Location code',{required:true,placeholder:'SHOP-02'})+formInput('name','Location name',{required:true})+formInput('kind','Location type',{options:['VAULT','SHOWROOM','DEPARTMENT','EXTERNAL']});}
  if(action==='item'){
   title='Record new stock unit';submit='Create stock entry';inner=
@@ -343,10 +349,9 @@ function openForm(action){
      <div class="row">${button('+ Metal component','addcompmetal','outline tiny')}${button('+ Diamond component','addcompdiamond','outline tiny')}${button('+ Gemstone component','addcompgemstone','outline tiny')}</div></div>`+
     detailsFields()+classFields()+imagePicker()+
     formInput('net_cost_inr','Net purchase cost (INR)',{required:true,placeholder:'100000.00'})+
-    formInput('input_tax_inr','Manual input tax (INR)',{value:'0'})+
     formInput('inventory_account_id','INR inventory asset account',{required:true,options:acc('ASSET')})+
     formInput('payable_account_id','INR supplier payable account',{required:true,options:acc('LIABILITY')})+
-    formInput('input_tax_account_id','INR input-tax asset account (if tax > 0)',{options:[['','Not applicable'],...acc('ASSET')]});
+    `<small class="muted">Internal purchase receipt only; not a tax invoice.</small>`;
  }
  if(action.startsWith('dispatch:')){
   const id=action.split(':')[1],o=state.orders.find(x=>x.id===id);if(!o)return;
@@ -357,8 +362,7 @@ function openForm(action){
   formInput('receivable_account_id','Customer receivable (INR asset)',{required:true,options:acc('ASSET')})+
   formInput('sales_account_id','Sales revenue account',{required:true,options:acc('REVENUE')})+
   formInput('cogs_account_id','Cost of goods sold account',{required:true,options:acc('EXPENSE')})+
-  formInput('output_tax_inr','Manually verified tax INR',{value:'0'})+
-  formInput('output_tax_account_id','Output tax liability (if tax > 0)',{options:[['','No tax'],...acc('LIABILITY')]})+
+
   formInput('note','Dispatch notes',{wide:true});
  }
  if(action==='custody-issue'){
@@ -605,6 +609,7 @@ async function doBulk(mode,type){
 
 async function actionClick(action){
  if(action.startsWith('hw-')){await hardwareAction(action);return;}
+ if(action.startsWith('op-')){await opsAction(action);return;}
  if(action.startsWith('bulkpreview:')){await doBulk('preview',action.split(':')[1]);return;}
  if(action.startsWith('bulkapply:')){await doBulk('apply',action.split(':')[1]);return;}
  if(action==='labelpage'){

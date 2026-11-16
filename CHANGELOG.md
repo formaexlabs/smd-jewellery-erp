@@ -1,3 +1,15 @@
+# v0.9 — Windows desktop shell and verified operational depth
+
+- Added `desktop.py`: local-first WebView2 desktop window, owner-password first-run dialog, local writable application-data paths and random loopback-only port. Added `start_desktop_windows.ps1`, `requirements-desktop.txt`, and `build_windows_desktop.ps1` for future Windows EXE builds. **No Windows EXE compiled or hardware-tested here.**
+- Added ordered `production_orders` and `production_stages`; prevents concurrent reservations/stock transfers, validates each stage's mass conservation and holds the final stage on unbooked weight differences.
+- Closing a stock count now freezes missing/unexpected tag evidence in `stock_variance_cases`; owner disposition and audit logs cannot silently rewrite inventory.
+- Added trial-balance API for INR and fine-material denominations and linked customer/supplier cash settlements with immutable balanced journal entries. Settlements are not invoice-allocated.
+- Added up to 100-piece atomic supplier batch receipts with per-tag cost, purchase source, and accounting voucher. A single bad tag rolls the entire batch back.
+- Added source-cost stock valuation and trading summary, explicitly separating unvalued stock and excluding fabricated market valuation.
+- Added desktop module menus and forms; removed GST/statutory invoice and HR/employee management from the *planned product feature scope*. Historical schema/fields remain for backwards compatibility, with no legal-compliance claims.
+- New automated acceptance coverage for production conflicts/mass conservation, frozen discrepancy review, balanced party settlements, batch purchasing, source cost and desktop app storage paths.
+- Not a completed SJE Plus replacement. Sales/purchase returns, actual multi-material manufacturing, adjustment authorization, production costing, cloud synchronization, hardware acceptance and a tested Windows release still need work.
+
 # v0.8 — barcode scanner, digital scale and label-printer workbench
 
 - Added Hardware station navigation with keyboard-wedge barcode scanning, exact authenticated stock lookup, duplicate prevention, and up-to-250 scanned tags used to prefill Jangad issues or populate open stock counts.
