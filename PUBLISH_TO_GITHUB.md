@@ -1,17 +1,9 @@
-# GitHub publishing instructions for SMD Jewellery ERP v1.1
+# Private GitHub publication — SMD Jewellery ERP
 
-The connected GitHub interface cannot create a new repository in this session. Nothing has been pushed yet. Do not push this code to `bankverto-web` or `bankverto-ocr-standalone`.
+The SMD codebase must remain separate from Bankverto.
 
-**Easiest option for Windows:** Extract the v1.1 ZIP, install Git and the GitHub CLI, then run `publish_to_github_windows.ps1` in PowerShell. The script uses `gh auth login` if required and runs `gh repo create formaexlabs/smd-jewellery-erp --private --source . --remote origin --push`. This creates a private repository and pushes only the source files, respecting `.gitignore`.
+On an authorized Windows workstation with Python, Git and GitHub CLI installed, run `release_smd_windows.ps1` in the extracted project folder. It builds a desktop EXE, verifies the Windows process/branding, and publishes to **private** `formaexlabs/smd-jewellery-erp` after interactive GitHub OAuth sign-in.
 
-**Alternative:** Create an empty private repo at https://github.com/new under owner `formaexlabs`, name `smd-jewellery-erp`, without initializing a README. Then run:
+For GitHub publishing only, run `publish_to_github_windows.ps1`. It checks for sensitive/generated files, creates the repository if missing, replaces a local bundle `origin` safely, checks private visibility, and pushes `main` without force.
 
-```bash
-git init -b main
-git add .
-git commit -m "SMD Jewellery ERP v1.1"
-git remote add origin https://github.com/formaexlabs/smd-jewellery-erp.git
-git push -u origin main
-```
-
-Exclude `.env` files, keys, private database connection strings, images containing client data, SQLite databases, and exports. The packaged source archive excludes Git internals and any demo databases. A separate Git bundle includes the tested development history.
+The connected ChatGPT GitHub connector cannot create a new repository; it has NOT pushed this code and has NOT modified either Bankverto repository. See `docs/v13-windows-release-gates.md`.

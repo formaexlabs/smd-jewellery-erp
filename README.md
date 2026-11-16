@@ -2,6 +2,12 @@
 
 An original, local-first ERP developed from publicly documented jewellery, diamond, wholesale, inventory, and manufacturing workflows. This **is not SJE Plus** and does not include its protected source code, assets, or internal implementation. **Prototype / test data only.**
 
+## v1.3.1 — Windows release verification helpers (no business logic changes)
+
+`release_smd_windows.ps1` is a Windows-only, one-command release helper. It compiles the local branded `SMD-Jewellery-ERP.exe`, checks the PE file and bundled logo, launches the Windows app and checks its loopback health, then creates and pushes to the private SMD GitHub repository using the account owner's interactive GitHub CLI login. Publication is protected against unrelated Bankverto repository changes, unsafe force pushes and accidental staging of local databases, photos, generated builds, or secrets. See [Windows release gates](docs/v13-windows-release-gates.md).
+
+**This Linux environment has not compiled or run a Windows executable and cannot create a GitHub repository with the connected GitHub actions.** Source tests and static interface previews are not substitutes for Windows/WebView2 acceptance. The SMD desktop remains local-first and all user stock data is private to the machine by default.
+
 ## New in v1.1 — simpler desktop workflow for paper/Excel operators
 
 The existing 20 destinations are organized into **Daily work**, collapsible **Buying & selling**, **Workshop**, and **Records & setup**. The new **Home** screen starts with four tasks: add a piece, find a piece, give stock to someone, and count stock. Use **Ctrl+K** to find any tagged piece. The inventory list now prioritizes photo, identity, gross/fine weight, holder and status; optional specialized filters are expandable. The new-piece form presents a short primary path with optional metal, stone, design and grading sections. Stock saves prevent duplicate submissions and show inline errors without losing entered data. Party issues show how many unique tags have been entered and flag repeated tags before submission. Focus visibility and narrow-screen layouts are improved. See [operator usability and acceptance guide](docs/v11-operator-usability.md).

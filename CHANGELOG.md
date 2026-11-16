@@ -129,3 +129,10 @@
 - 27 automated backend tests pass, including cloud-transport mocks. Manual local backup now includes a photo archive and checksum manifest. Chromium UI smoke testing could not access localhost due to an administrator restriction in this environment; user-interface behavior should be verified on a local workstation before real use.
 
 - Applied independent PostgreSQL CHECK constraint and local SQLite triggers to enforce one finished jewellery piece per record even outside the API.
+
+## v1.3.1 — Windows release verification and private GitHub publication tooling
+- Added `release_smd_windows.ps1` one-command build, binary check, launch and private GitHub publish orchestration (runs on Windows only).
+- Added `verify_windows_desktop.ps1` that checks the PE header, packaged approved SMD logo, signature status, native process and localhost application health.
+- Repaired GitHub publishing for repositories whose `origin` points to an older local bundle; verifies private visibility and never force-pushes.
+- Extended `.gitignore` and pre-push inspection to prevent accidental publication of generated EXEs, local SQLite data, client photos or secrets.
+- These scripts were validated statically in Linux; actual Windows compilation, UI/device testing and GitHub repository creation remain pending authorized Windows access and OAuth.
