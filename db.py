@@ -298,3 +298,31 @@ def init_db():
         return
     with connect() as db:
         db.executescript(MEDIA_SCHEMA)
+
+# v0.6: optional, multi-dimensional classification (item identity remains unique).
+TAXONOMY_SCHEMA = """
+CREATE TABLE IF NOT EXISTS item_classifications (
+ item_id TEXT PRIMARY KEY REFERENCES items(id),
+ metal_form TEXT NOT NULL DEFAULT '', metal_colour TEXT NOT NULL DEFAULT '',
+ jewellery_style TEXT NOT NULL DEFAULT '', setting_style TEXT NOT NULL DEFAULT '',
+ work_stage TEXT NOT NULL DEFAULT '', stone_origin TEXT NOT NULL DEFAULT '',
+ stone_shape TEXT NOT NULL DEFAULT '', stone_cut TEXT NOT NULL DEFAULT '',
+ stone_treatment TEXT NOT NULL DEFAULT '', stone_lab TEXT NOT NULL DEFAULT '',
+ stone_colour TEXT NOT NULL DEFAULT '', stone_clarity TEXT NOT NULL DEFAULT '',
+ stone_certificate TEXT NOT NULL DEFAULT '', fineness_ppt INTEGER,
+ purity_grade TEXT NOT NULL DEFAULT '', updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_class_metal_form ON item_classifications(metal_form);
+CREATE INDEX IF NOT EXISTS ix_class_stone_shape ON item_classifications(stone_shape);
+CREATE INDEX IF NOT EXISTS ix_class_stone_colour ON item_classifications(stone_colour);
+CREATE INDEX IF NOT EXISTS ix_class_fineness ON item_classifications(fineness_ppt);
+"""
+_prev_init_db_taxonomy=init_db
+
+def init_db():
+    from postgres_adapter import enabled
+    _prev_init_db_taxonomy()
+    if enabled():
+        return
+    with connect() as db:
+        db.executescript(TAXONOMY_SCHEMA)

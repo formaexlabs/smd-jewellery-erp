@@ -30,6 +30,8 @@ from models import (Login, PartyCreate, LocationCreate, ComponentCreate, ItemCre
                     PurchaseReceive, SalesDispatch)
 
 from inventory_media import MAX_UPLOAD_BYTES, MAX_IMAGES_PER_ITEM, clean_image, store_photo, read_photo, discard_photo
+from catalog_taxonomy import ItemClassification, CLASS_FIELDS, fineness_ppt, purity_grade, FACET_OPTIONS
+from bulk_inventory import prepared_records, prepare_photo_zip, csv_template, MAX_SHEET_BYTES, MAX_ZIP_BYTES
 
 HERE = Path(__file__).resolve().parent
 @asynccontextmanager
@@ -166,7 +168,7 @@ def home():
 
 @app.get('/api/health')
 def health():
-    return {'status': 'ok', 'mode': 'local-development', 'version': '0.5.0'}
+    return {'status': 'ok', 'mode': 'local-development', 'version': '0.6.0'}
 
 
 @app.post('/api/login')
@@ -306,6 +308,8 @@ def get_item(item_id:str, user=Depends(require_user)):
     with connect() as db:
         item=require_row(db,'items',item_id)
         item['components']=[dict(x) for x in db.execute('SELECT * FROM components WHERE item_id=?',(item_id,))]
+        klass=db.execute('SELECT * FROM item_classifications WHERE item_id=?',(item_id,)).fetchone()
+        item['classification']=dict(klass) if klass else None
         details=db.execute('SELECT * FROM item_details WHERE item_id=?',(item_id,)).fetchone()
         item['details']=dict(details) if details else None
         item['images']=[{k:v for k,v in dict(x).items() if k!='storage_key'} for x in db.execute(
@@ -344,6 +348,7 @@ def add_item(body:ItemCreate,user=Depends(require_user)):
                   fine(c.gross_g,c.purity) if c.type=='METAL' else weight(0),
                   weight(c.carats),c.pieces,c.shape,c.color,c.clarity,c.certificate_no))
             insert_details(db,ident,body.details)
+            insert_classification(db,ident,body.classification,body.metal,body.purity)
             item=require_row(db,'items',ident)
             record(db,user,ident,'STOCK_IN',f'IN-{body.tag.upper()}',None,item,'Initial stock entry')
         return {'id':ident,'tag':body.tag.upper()}
@@ -412,6 +417,10 @@ def split_item(item_id:str,body:Split,user=Depends(require_user)):
              (child_id,body.child_tag.upper(),item['sku'],item['description']+' (split)',item['kind'],
               item['metal'],item['purity'],1,weight(size),weight(child_fine),weight(0),
               item['location_id'],item['custody'],item['ownership'],None,stamp,stamp))
+            prior_class=db.execute('SELECT * FROM item_classifications WHERE item_id=?',(item_id,)).fetchone()
+            if prior_class:
+                class_copy={k:prior_class[k] for k in CLASS_FIELDS}
+                insert_classification(db,child_id,ItemClassification.model_validate(class_copy),item['metal'],item['purity'])
             parent_after=require_row(db,'items',item_id)
             child_after=require_row(db,'items',child_id)
             record(db,user,item_id,'SPLIT_OUT',body.voucher_no,item,parent_after,body.note)
@@ -926,6 +935,8 @@ def _register_purchase_stock(db,user,body,receipt_no):
                    (uid(),ident,c.type,c.description,c.metal,weight(c.purity),weight(c.gross_g),
                     fine(c.gross_g,c.purity) if c.type=='METAL' else weight(0),
                     weight(c.carats),c.pieces,c.shape,c.color,c.clarity,c.certificate_no))
+    insert_details(db,ident,body.details)
+    insert_classification(db,ident,body.classification,body.metal,body.purity)
     item=require_row(db,'items',ident)
     record(db,user,ident,'PURCHASE_IN',receipt_no,None,item,'Received from supplier with source voucher')
     return ident
@@ -1061,6 +1072,32 @@ def dispatch_order(order_id:str,body:SalesDispatch,user=Depends(require_user)):
     except sqlite3.IntegrityError as e:
         raise HTTPException(409,'Invoice number or stock tag already dispatched') from e
 
+
+# ---------------- v0.6: gold/diamond/jewellery classifications ----------------
+def insert_classification(db,item_id,body:ItemClassification,metal:str,purity:str):
+    vals=body.model_dump()
+    fineness=fineness_ppt(purity,metal)
+    keys=('item_id',)+CLASS_FIELDS+('fineness_ppt','purity_grade','updated_at')
+    params=(item_id,)+tuple(vals[k] for k in CLASS_FIELDS)+(fineness,purity_grade(metal,fineness),now())
+    db.execute('INSERT INTO item_classifications('+','.join(keys)+') VALUES('+','.join('?' for _ in keys)+')',params)
+
+@app.put('/api/items/{item_id}/classification')
+def update_classification(item_id:str,body:ItemClassification,user=Depends(require_user)):
+    new=body.model_dump()
+    with transaction() as db:
+        item=require_row(db,'items',item_id)
+        old=db.execute('SELECT * FROM item_classifications WHERE item_id=?',(item_id,)).fetchone()
+        previous={k:old[k] for k in CLASS_FIELDS} if old else None
+        if previous==new: return {'ok':True,'unchanged':True}
+        if old:
+            db.execute('UPDATE item_classifications SET '+','.join(k+'=?' for k in CLASS_FIELDS)+',updated_at=? WHERE item_id=?',
+                       tuple(new[k] for k in CLASS_FIELDS)+(now(),item_id))
+        else:
+            insert_classification(db,item_id,body,item['metal'],item['purity'])
+        db.execute('INSERT INTO audit_events VALUES(?,?,?,?,?,?)',
+                   (uid(),user['user_id'],'ITEM_CLASSIFIED',item_id,js({'before':previous,'after':new}),now()))
+    return {'ok':True}
+
 # ---------------- Individual pieces, private photos & searchable catalogue (v0.5) ----------------
 DETAIL_FIELDS = ('jewellery_type','design_code','collection_name','size_label','size_system',
                  'hallmark_huid','finish','refinery_brand','refinery_serial','making_charge_inr','remarks')
@@ -1150,13 +1187,25 @@ INVENTORY_SORTS = {
     'gross_weight':'CAST(i.gross_g AS NUMERIC)',
     'fine_weight':'CAST(i.fine_g AS NUMERIC)',
     'diamond_carats':'CAST(i.diamond_ct AS NUMERIC)',
-    'location':'l.code','custody':'i.custody'
+    'location':'l.code','custody':'i.custody',
+    'fineness':'c.fineness_ppt','purity_grade':'c.purity_grade',
+    'metal_colour':'c.metal_colour','metal_form':'c.metal_form',
+    'jewellery_style':'c.jewellery_style','setting_style':'c.setting_style',
+    'stone_shape':'c.stone_shape','stone_colour':'c.stone_colour',
+    'stone_clarity':'c.stone_clarity','stone_cut':'c.stone_cut',
+    'stone_origin':'c.stone_origin','work_stage':'c.work_stage'
 }
 
 @app.get('/api/inventory/search')
 def search_inventory(
     q:str=Query('',max_length=120),kind:str='',metal:str='',custody:str='',
-    location_id:str='',sort_by:str='newest',sort_dir:str='desc',
+    location_id:str='',jewellery_type:str=Query('',max_length=60),
+    purity_grade_filter:str=Query('',max_length=20),metal_colour:str='',metal_form:str='',
+    jewellery_style:str='',setting_style:str='',work_stage:str='',stone_origin:str='',
+    stone_shape:str='',stone_colour:str=Query('',max_length=40),
+    stone_clarity:str=Query('',max_length=40),stone_cut:str='',
+    min_gross_g:str='',max_gross_g:str='',min_diamond_ct:str='',max_diamond_ct:str='',
+    sort_by:str='newest',sort_dir:str='desc',
     limit:int=Query(50,ge=1,le=200),offset:int=Query(0,ge=0),
     user=Depends(require_user)):
     if sort_by not in INVENTORY_SORTS or sort_dir not in ('asc','desc'):
@@ -1176,18 +1225,279 @@ def search_inventory(
     for col,val in [('i.kind',kind),('i.metal',metal),('i.custody',custody),('i.location_id',location_id)]:
         if val:
             where.append(col+'=?');params.append(val)
+    for name,val in [('metal_colour',metal_colour),('metal_form',metal_form),('jewellery_style',jewellery_style),
+                     ('setting_style',setting_style),('work_stage',work_stage),('stone_origin',stone_origin),
+                     ('stone_shape',stone_shape),('stone_cut',stone_cut)]:
+        if val and val not in FACET_OPTIONS[name]:
+            raise HTTPException(422,f'Invalid {name} filter')
+    if jewellery_type:
+        where.append('d.jewellery_type=?');params.append(jewellery_type)
+    if purity_grade_filter:
+        where.append('c.purity_grade=?');params.append(purity_grade_filter.upper())
+    for name,val in [('metal_colour',metal_colour),('metal_form',metal_form),('jewellery_style',jewellery_style),
+                     ('setting_style',setting_style),('work_stage',work_stage),('stone_origin',stone_origin),
+                     ('stone_shape',stone_shape),('stone_cut',stone_cut),
+                     ('stone_colour',stone_colour.upper()),('stone_clarity',stone_clarity.upper())]:
+        if val:
+            where.append('c.'+name+'=?');params.append(val)
+    for col,low,high in [('i.gross_g',min_gross_g,max_gross_g),('i.diamond_ct',min_diamond_ct,max_diamond_ct)]:
+        for op,val in [('>=',low),('<=',high)]:
+            if val:
+                try: numeric=decimal(val)
+                except Exception as exc: raise HTTPException(422,'Invalid numeric range') from exc
+                where.append('CAST('+col+' AS NUMERIC)'+op+'?');params.append(str(numeric))
     joins='''FROM items i JOIN locations l ON l.id=i.location_id
     LEFT JOIN parties p ON p.id=i.custodian_party_id
     LEFT JOIN item_details d ON d.item_id=i.id
+    LEFT JOIN item_classifications c ON c.item_id=i.id
     LEFT JOIN item_reservations r ON r.item_id=i.id'''
     clause=' WHERE '+' AND '.join(where) if where else ''
     with connect() as db:
         total=db.execute('SELECT COUNT(*) AS n '+joins+clause,params).fetchone()['n']
         rows=db.execute('''SELECT i.*,l.code AS location_code,p.name AS custodian_name,
         d.jewellery_type,d.design_code,d.size_label,d.hallmark_huid,
+        c.fineness_ppt,c.purity_grade,c.metal_colour,c.metal_form,c.jewellery_style,
+        c.setting_style,c.work_stage,c.stone_origin,c.stone_shape,c.stone_colour,
+        c.stone_clarity,c.stone_cut,c.stone_treatment,c.stone_lab,c.stone_certificate,
         r.order_id AS reserved_order_id,
         (SELECT im.id FROM item_images im WHERE im.item_id=i.id
          ORDER BY im.uploaded_at,im.id LIMIT 1) AS cover_image_id '''+joins+clause+
         ' ORDER BY '+INVENTORY_SORTS[sort_by]+' '+sort_dir.upper()+',i.id ASC LIMIT ? OFFSET ?',
         params+[limit,offset])
         return {'total':total,'limit':limit,'offset':offset,'items':[dict(r) for r in rows]}
+
+# ---------------- v0.6: validated bulk import, photo mapping, printable QR labels ----------------
+
+def require_bulk_editor(user):
+    if user['role'] not in ('OWNER','MANAGER'):
+        raise HTTPException(403,'Only owners and managers can perform bulk imports')
+
+
+def _check_inventory_import(models, errors):
+    if not models and not errors:
+        errors.append({'row':0,'tag':'','error':'The sheet has no stock records'})
+    for pos,item in enumerate(models,2):
+        try:
+            calc_item(item)
+            if item.custody=='OWN_STOCK' and item.ownership!='OWNED':
+                raise HTTPException(422,'Third-party stock cannot be owned stock')
+            if item.custody in ('JANGAD_IN','CLIENT_SAFE_CUSTODY') and item.ownership!='THIRD_PARTY':
+                raise HTTPException(422,'Third-party custody requires third-party ownership')
+            if item.custody!='OWN_STOCK' and not item.custodian_party_id:
+                raise HTTPException(422,'Custodian party required')
+        except HTTPException as exc:
+            errors.append({'row':pos,'tag':item.tag,'error':str(exc.detail)})
+    return errors
+
+
+async def _load_sheet(file:UploadFile):
+    if not (file.filename or '').lower().endswith(('.csv','.xlsx')):
+        raise HTTPException(415,'Use a CSV or XLSX inventory spreadsheet')
+    raw=await file.read(MAX_SHEET_BYTES+1)
+    await file.close()
+    return prepared_records(raw,file.filename)
+
+
+@app.get('/api/inventory/import/template')
+def inventory_import_template(user=Depends(require_user)):
+    return Response(csv_template(),media_type='text/csv; charset=utf-8',
+                    headers={'Content-Disposition':'attachment; filename="smd-inventory-template.csv"',
+                             'Cache-Control':'no-store'})
+
+
+@app.post('/api/inventory/import/preview')
+async def preview_inventory_import(file:UploadFile=File(...),user=Depends(require_user)):
+    require_bulk_editor(user)
+    items,errors,source_count=await _load_sheet(file)
+    errors=_check_inventory_import(items,errors)
+    with connect() as db:
+        for item in items:
+            if db.execute('SELECT 1 FROM items WHERE tag=?',(item.tag.upper(),)).fetchone():
+                errors.append({'tag':item.tag,'error':'Tag already exists in inventory'})
+    return {'valid':not errors,'total_rows':source_count,'accepted_rows':len(items),
+            'errors':errors[:100],
+            'sample':[{'tag':x.tag,'kind':x.kind,'metal':x.metal,'gross_g':x.gross_g,
+                       'design_code':x.details.design_code,'metal_colour':x.classification.metal_colour}
+                      for x in items[:10]],
+            'message':'Preview only. No items were inserted.'}
+
+
+@app.post('/api/inventory/import/apply',status_code=201)
+async def apply_inventory_import(file:UploadFile=File(...),user=Depends(require_user)):
+    require_bulk_editor(user)
+    items,errors,source_count=await _load_sheet(file)
+    errors=_check_inventory_import(items,errors)
+    if errors:
+        raise HTTPException(422,{'errors':errors[:100],'message':'Import rejected; zero records written'})
+    batch=uid().split('-')[0].upper()
+    try:
+        with transaction() as db:
+            unique_locations={item.location_id for item in items}
+            for loc in unique_locations:
+                loc_row=require_row(db,'locations',loc)
+                if loc_row['kind']=='EXTERNAL':
+                    raise HTTPException(422,'Bulk opening stock requires an on-premises location; use audited custody transfers for off-site goods')
+            for party in {x.custodian_party_id for x in items if x.custodian_party_id}:
+                require_row(db,'parties',party)
+            for item in items:
+                if item.details.hallmark_huid and db.execute('SELECT 1 FROM item_details WHERE hallmark_huid=?',(item.details.hallmark_huid,)).fetchone():
+                    raise HTTPException(409,'HUID already recorded: '+item.details.hallmark_huid+'. No records imported.')
+                if db.execute('SELECT 1 FROM items WHERE tag=?',(item.tag.upper(),)).fetchone():
+                    raise HTTPException(409,'Tag already exists: '+item.tag+'. No records imported.')
+            for item in items:
+                ident=uid();stamp=now(); calculated_fine=calc_item(item)
+                db.execute('''INSERT INTO items VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)''',
+                    (ident,item.tag.upper(),item.sku.upper(),item.description,item.kind,item.metal,
+                     weight(item.purity),item.pieces,weight(item.gross_g),calculated_fine,
+                     weight(item.diamond_ct),item.location_id,item.custody,item.ownership,
+                     item.custodian_party_id,stamp,stamp))
+                for c in item.components:
+                    db.execute('INSERT INTO components VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+                        (uid(),ident,c.type,c.description,c.metal,weight(c.purity),weight(c.gross_g),
+                         fine(c.gross_g,c.purity) if c.type=='METAL' else weight(0),
+                         weight(c.carats),c.pieces,c.shape,c.color,c.clarity,c.certificate_no))
+                insert_details(db,ident,item.details)
+                insert_classification(db,ident,item.classification,item.metal,item.purity)
+                record(db,user,ident,'BULK_STOCK_IN','OPEN-'+batch,None,require_row(db,'items',ident),
+                       'Unvalued opening stock; verify provenance and finance opening balances separately')
+            db.execute('INSERT INTO audit_events VALUES(?,?,?,?,?,?)',
+                       (uid(),user['user_id'],'BULK_IMPORT',batch,js({'count':len(items)}),now()))
+    except sqlite3.IntegrityError as exc:
+        response_error(exc)
+    return {'imported':len(items),'batch':batch,'sample_tags':[i.tag for i in items[:20]],
+            'message':'Opening stock imported; no supplier payable, tax or valuation posted.'}
+
+
+def _photo_zip_status(db,images):
+    issues=[]; counts={}; matches=[]
+    for tag,data,name in images:
+        row=db.execute('SELECT id FROM items WHERE tag=?',(tag,)).fetchone()
+        if not row:
+            issues.append({'filename':name,'error':'No inventory item with matching tag'})
+            continue
+        ident=row['id']
+        if ident not in counts:
+            counts[ident]=db.execute('SELECT COUNT(*) AS n FROM item_images WHERE item_id=?',(ident,)).fetchone()['n']
+        counts[ident]+=1
+        if counts[ident]>MAX_IMAGES_PER_ITEM:
+            issues.append({'filename':name,'error':'Would exceed eight images for this item'})
+            continue
+        matches.append((ident,tag,data,name))
+    return matches,issues
+
+
+async def _read_photo_zip(file:UploadFile):
+    if not (file.filename or '').lower().endswith('.zip'):
+        raise HTTPException(415,'Upload a ZIP of images named by stock tag')
+    raw=await file.read(MAX_ZIP_BYTES+1)
+    await file.close()
+    return prepare_photo_zip(raw)
+
+
+@app.post('/api/inventory/photos/preview')
+async def preview_photo_zip(file:UploadFile=File(...),user=Depends(require_user)):
+    require_bulk_editor(user)
+    images=await _read_photo_zip(file)
+    with connect() as db:
+        matches,issues=_photo_zip_status(db,images)
+    return {'valid':not issues,'total_files':len(images),'matched_files':len(matches),
+            'errors':issues[:100],'sample':[{'tag':tag,'filename':name} for _,tag,_,name in matches[:10]],
+            'message':'Preview only. No photos were stored.'}
+
+
+@app.post('/api/inventory/photos/apply',status_code=201)
+async def apply_photo_zip(file:UploadFile=File(...),user=Depends(require_user)):
+    require_bulk_editor(user)
+    images=await _read_photo_zip(file)
+    stored=[]
+    try:
+        with transaction() as db:
+            matches,issues=_photo_zip_status(db,images)
+            if issues or not matches:
+                raise HTTPException(422,{'errors':issues or [{'error':'No valid images'}],
+                                         'message':'Photo batch rejected; no metadata written'})
+            for item_id,tag,data,name in matches:
+                photo_id=uid();key=photo_id.replace('-','')+'.jpg';digest=hashlib.sha256(data).hexdigest()
+                store_photo(key,data)
+                stored.append(key)
+                db.execute('''INSERT INTO item_images(id,item_id,storage_key,filename,mime,size_bytes,
+                    sha256,uploaded_by,uploaded_at) VALUES(?,?,?,?,?,?,?,?,?)''',
+                    (photo_id,item_id,key,name,'image/jpeg',len(data),digest,user['user_id'],now()))
+                db.execute('INSERT INTO audit_events VALUES(?,?,?,?,?,?)',
+                           (uid(),user['user_id'],'ITEM_PHOTO_ADDED',item_id,
+                            js({'image_id':photo_id,'sha256':digest,'batch':True}),now()))
+    except Exception:
+        for key in stored: discard_photo(key)
+        raise
+    return {'photos_attached':len(matches),'unique_tags':len({tag for _,tag,_,_ in matches})}
+
+
+@app.get('/api/items/{item_id}/label/qr')
+def item_label_qr(item_id:str,user=Depends(require_user)):
+    import io
+    import qrcode
+    import qrcode.image.svg
+    with connect() as db:
+        item=require_row(db,'items',item_id)
+    qr=qrcode.QRCode(error_correction=qrcode.constants.ERROR_CORRECT_M,box_size=5,border=2)
+    qr.add_data('SMD-STOCK:'+item['tag']);qr.make(fit=True)
+    image=qr.make_image(image_factory=qrcode.image.svg.SvgPathImage)
+    output=io.BytesIO();image.save(output)
+    return Response(output.getvalue(),media_type='image/svg+xml',
+                    headers={'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'})
+
+
+@app.get('/api/inventory/labels')
+def printable_stock_labels(tags:str=Query('',max_length=6000),user=Depends(require_user)):
+    from html import escape
+    requested=[x.strip().upper() for x in tags.split(',') if x.strip()]
+    if not requested or len(requested)>100 or len(set(requested))!=len(requested):
+        raise HTTPException(422,'Choose 1–100 unique stock tags to print')
+    if any(not re_full_tag(tag) for tag in requested):
+        raise HTTPException(422,'Invalid stock tag')
+    with connect() as db:
+        found={}
+        for tag in requested:
+            row=db.execute('''SELECT i.id,i.tag,i.description,i.gross_g,i.purity,d.design_code,
+                             d.size_label,c.purity_grade
+                             FROM items i LEFT JOIN item_details d ON d.item_id=i.id
+                             LEFT JOIN item_classifications c ON c.item_id=i.id WHERE i.tag=?''',(tag,)).fetchone()
+            if not row:raise HTTPException(404,'Stock tag not found: '+tag)
+            found[tag]=dict(row)
+    cards=[]
+    for tag in requested:
+        i=found[tag]
+        cards.append('<article class="label"><img alt="QR tag" src="/api/items/'+escape(i['id'])+'/label/qr">'
+                     +'<section><strong>'+escape(tag)+'</strong><p>'+escape(i['description'][:65])+'</p>'
+                     +'<small>Design: '+escape(i['design_code'] or '-')+'</small><small>'
+                     +escape(i['gross_g'])+' g · '+escape(i['purity_grade'] or i['purity']+'%')+'</small>'
+                     +'<small>Size: '+escape(i['size_label'] or '-')+'</small><img class="barcode" alt="Code 128 barcode" src="/api/items/'+escape(i['id'])+'/label/barcode"></section></article>')
+    html='''<!doctype html><html><head><meta charset="utf-8"><title>SMD Stock Tags</title>
+    <style>body{font:12px Arial,sans-serif;color:#111;margin:12px}header{margin-bottom:15px}
+    .sheet{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5mm}
+    .label{width:100%;min-height:33mm;border:1px dashed #aaa;display:flex;align-items:center;gap:3mm;
+    padding:3mm;box-sizing:border-box;break-inside:avoid}.label img{width:24mm;height:24mm;object-fit:contain}
+    .label section{min-width:0}.label strong{font-size:14px}.label p{font-size:10px;margin:2px 0;
+    max-height:3em;overflow:hidden}.label small{display:block;font-size:9px}.label img.barcode{width:100%;height:9mm;object-fit:contain;max-width:40mm}
+    @media print{header{display:none}body{margin:0}.label{border:1px dashed #bbb}}
+    </style></head><body><header><h2>SMD Inventory Labels</h2>
+    Use your browser's Print command (Ctrl+P) and match paper size to your labels.</header><main class="sheet">'''
+    html+=''.join(cards)+'</main></body></html>'
+    return Response(html,media_type='text/html',headers={'Cache-Control':'private, no-store'})
+
+
+def re_full_tag(tag):
+    import re
+    return bool(re.fullmatch(r'[A-Z0-9._/-]{3,80}',tag))
+
+
+@app.get('/api/items/{item_id}/label/barcode')
+def item_label_barcode(item_id:str,user=Depends(require_user)):
+    """Locally generated Code128 stock label, never an externally resolvable URL."""
+    from reportlab.graphics.barcode import createBarcodeDrawing
+    from reportlab.graphics import renderSVG
+    with connect() as db:
+        item=require_row(db,'items',item_id)
+    drawing=createBarcodeDrawing('Code128', value=item['tag'],barWidth=0.88,barHeight=32,humanReadable=False)
+    return Response(renderSVG.drawToString(drawing),media_type='image/svg+xml',
+                    headers={'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'})

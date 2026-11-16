@@ -1,5 +1,6 @@
 from pydantic import BaseModel, Field, ConfigDict
 from typing import Literal
+from catalog_taxonomy import ItemClassification
 
 class Strict(BaseModel):
     model_config = ConfigDict(extra='forbid')
@@ -48,6 +49,7 @@ class ItemCreate(Strict):
     custodian_party_id: str | None = None
     components: list[ComponentCreate] = Field(default_factory=list, max_length=100)
     details: "ItemDetails" = Field(default_factory=lambda: ItemDetails())
+    classification: ItemClassification = Field(default_factory=ItemClassification)
 
 class Transfer(Strict):
     location_id: str

@@ -1,4 +1,4 @@
-# SMD Jewellery ERP v0.5 — independent functional prototype
+# SMD Jewellery ERP v0.6 — independent functional prototype
 
 An original, local-first ERP developed from publicly documented jewellery, diamond, wholesale, inventory, and manufacturing workflows. This **is not SJE Plus** and does not include its protected source code, assets, or internal implementation. **Prototype / test data only.**
 
@@ -12,7 +12,18 @@ Requires Python 3.10+.
 
 Open <http://127.0.0.1:8000> and log in as `owner` with your initial password. The password is hashed using scrypt and the stored password is not reset by subsequent env changes. The web server should remain on loopback in this development build.
 
-## Unique rings, photos and individual item details (new in v0.5)
+## Bulk importing and detailed sorting (new in v0.6)
+
+The inventory catalogue now supports **up to 2,000 individual stock rows per batch** from UTF-8 CSV or XLSX, using a two-step preview/commit flow that validates *all* records first and commits atomically. Download the template in **Stock Inventory → Bulk CSV / Excel**, or use `templates/smd-inventory-template.csv`. A populated illustrative three-ring sample is at `templates/example-unique-rings.csv`. Each ring remains independently tagged and photographed even if the SKU/design repeats. These imports record **unvalued opening stock**, not purchase vouchers or tax invoices.
+
+**Photos:** Open **Stock Inventory → Match photo ZIP**. Place images such as `RING-0001.jpg` and `RING-0001__2.png` inside a flat ZIP. The preview matches filenames to existing tags before writing. At most 100 pictures per ZIP, 8 per item, with private authenticated retrieval and metadata stripping.
+
+**Detailed sorting:** Filter by gold/metal form, recorded fineness, metal colour, jewellery type, style, work stage, diamond shape/colour/clarity/cut/origin, custody/location, gross-weight and diamond-carat ranges. These are recorded descriptions, **not independently verified BIS/GIA certifications**. Printable labels include an authenticated QR code and linear Code128 barcode. Search results and labels are paginated/printable by individual tag. See [v0.6 inventory guide](docs/bulk-stock-onboarding-v06.md).
+
+The v0.6 private `erp.item_classifications` table has been deployed to the dedicated SMD Supabase project. **25 ERP tables verified** with no anonymous/API-role access to the new table. The application has not yet been authenticated or connected end-to-end to the live PostgreSQL project, and storage still requires private bucket setup if cloud hosting is chosen.
+
+## Unique rings, photos and individual item details (v0.5)
+
 
 See [piece-inventory user guide](docs/unique-piece-inventory-v05.md) for step-by-step instructions and a 500-ring example.
 
@@ -57,7 +68,7 @@ This is **not ready for production finance, taxes or public internet access**. T
 
 A **new separate SMD project** has been created, with the private schema installed. **Do not run the migration on the existing Bankverto database.**
 
-1. Existing SMD project: `uvdsppbrlizdlgsncnvi` in Mumbai, created at $0/month. It is separate from Bankverto’s database. Free tiers can pause and do not include scheduled database backups.
+1. Existing dedicated SMD project: `uvdsppbrlizdlgsncnvi` in Mumbai, created at $0/month. It is separate from Bankverto’s database. Free tiers can pause and do not include scheduled database backups.
 2. The initial private `erp` migration is already installed in the SMD project. The repository retains [`sql/smd_erp_postgres.sql`](sql/smd_erp_postgres.sql) for local reproducibility. Do not reapply it without reviewing drift and migration history. This creates a private `erp` schema, server-only tables, source-record immutability triggers, and predefined locations. No `public` tables are created and the Data API roles get no access.
 3. Create a dedicated PostgreSQL login with a strong password and **only** permissions on the `erp` schema. Do this in the new project's SQL Editor. For example, using a *secret password you generate and never commit*:
 
@@ -73,7 +84,7 @@ A **new separate SMD project** has been created, with the private schema install
 5. Set `SMD_DATABASE_URL` in the **server environment only** (see `.env.postgres.example`), then start the same FastAPI application. It uses PostgreSQL `SERIALIZABLE` transactions for business writes.
 6. To migrate an existing local SQLite prototype database, take a copy, then run the **dry-run** script `python tools/import_sqlite_to_supabase.py path/to/smd_data.sqlite3`. Review counts, then run with `--apply` **only if the new SMD destination is empty**, with the server DB URL set. The script refuses a destination containing existing business records and uses a single atomic transaction.
 
-**Status:** The new SMD cloud project has been created, the schema migration installed, and 22 tables verified with private schema permissions. The PostgreSQL application driver still has **not** been live-database verified. Existing Bankverto data and services have not been modified.
+**Status:** The new SMD cloud project has been created, the schema migration installed, and 25 tables verified with private schema permissions. The PostgreSQL application driver still has **not** been live-database verified. Existing Bankverto data and services have not been modified.
 
 ## GitHub: separate private repository
 
@@ -83,7 +94,7 @@ Recommended repository: `formaexlabs/smd-jewellery-erp` (**private**, separate f
 cd smd-jewellery-erp
 git init -b main
 git add .
-git commit -m "Initial independent SMD Jewellery ERP v0.4"
+git commit -m "Initial independent SMD Jewellery ERP v0.6"
 git remote add origin https://github.com/formaexlabs/smd-jewellery-erp.git
 git push -u origin main
 ```
@@ -103,3 +114,8 @@ See `docs/inventory-first-parity-plan.md`, `docs/supabase-project-status.md`, `d
 ### Manual backup containing local photos
 
 Run `python backup.py` while using local SQLite mode. The script creates both a SQLite snapshot and a **ZIP containing the database and locally stored item photos**, with a SHA-256 manifest. The files remain unencrypted; store them privately and verify a restoration before relying on them. If using Supabase Storage for photos, cloud object backups must be arranged separately.
+
+
+## GitHub publication v0.6
+
+The connected GitHub integration cannot create a repository in this chat. The v0.6 archive includes **`publish_to_github_windows.ps1`**, which creates and pushes a private `formaexlabs/smd-jewellery-erp` repository using the official GitHub CLI (`gh`) after you sign in on your own PC. Run it from the extracted ZIP folder, or manually create an empty **private** repository on GitHub and then push with Git. The two existing Bankverto repositories must not be used. GitHub CLI authentication uses GitHub's own secure sign-in process; never paste tokens into the ERP or this chat.

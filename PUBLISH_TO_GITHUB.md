@@ -1,28 +1,17 @@
-# Publish the independent SMD ERP source to GitHub
+# GitHub publishing instructions for SMD Jewellery ERP v0.6
 
-The connected GitHub account currently shows only two Bankverto repositories. They are unrelated to this ERP and **must not** be modified.
+The connected GitHub interface cannot create a new repository in this session. Nothing has been pushed yet. Do not push this code to `bankverto-web` or `bankverto-ocr-standalone`.
 
-1. On GitHub, select **New repository** under the desired owner (for example, `formaexlabs`).
-2. Use repository name `smd-jewellery-erp` and visibility **Private**. Do not initialize it with README or LICENSE: this source already contains README and Git history.
-3. From the extracted v0.5 ZIP, open Terminal or PowerShell in the `smd-jewellery-erp` directory.
-4. Run:
+**Easiest option for Windows:** Extract the v0.6 ZIP, install Git and the GitHub CLI, then run `publish_to_github_windows.ps1` in PowerShell. The script uses `gh auth login` if required and runs `gh repo create formaexlabs/smd-jewellery-erp --private --source . --remote origin --push`. This creates a private repository and pushes only the source files, respecting `.gitignore`.
+
+**Alternative:** Create an empty private repo at https://github.com/new under owner `formaexlabs`, name `smd-jewellery-erp`, without initializing a README. Then run:
 
 ```bash
 git init -b main
 git add .
-git commit -m "Initial independent SMD Jewellery ERP v0.5"
+git commit -m "SMD Jewellery ERP v0.6"
 git remote add origin https://github.com/formaexlabs/smd-jewellery-erp.git
 git push -u origin main
 ```
 
-If an import from a prepared commit is preferred, use the included separate `.bundle` file:
-
-```bash
-git clone SMD-Jewellery-ERP-v0.5.bundle smd-jewellery-erp
-cd smd-jewellery-erp
-git remote remove origin  # if the bundle was recorded as origin
-git remote add origin https://github.com/formaexlabs/smd-jewellery-erp.git
-git push -u origin main
-```
-
-**Do not push any `*.sqlite3`, `.env` or `.env.local`, passwords, connection URIs, exports, backup files, or company data.** The ZIP and bundle are source-only. Production branch protection, code review, release signing and deployment configuration should be done after a remote is created.
+Exclude `.env` files, keys, private database connection strings, images containing client data, SQLite databases, and exports. The packaged source archive excludes Git internals and any demo databases. A separate Git bundle includes the tested development history.

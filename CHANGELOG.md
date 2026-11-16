@@ -1,3 +1,16 @@
+# v0.6 — Bulk onboarding, gold/diamond taxonomy and stock labels
+
+- CSV/XLSX imports with exact-piece records, validation preview, duplicate checks, atomic application and source audit events; max 2,000 rows per batch.
+- ZIP photo mapping by tag (`TAG.jpg`, `TAG__2.png`), authenticated previews and private storage; max 100 images per upload.
+- Item classification by metal form, gold colour/fineness, jewellery style, setting, work stage, and diamond origin/shape/colour/clarity/cut/certificate metadata.
+- Advanced catalogue faceted search, weight/carat range filters and numerical sorting.
+- Printable per-piece QR and Code128 barcode labels, no external barcode service.
+- Cloud private classification schema added in dedicated SMD Supabase project.
+- Automated test coverage for 500 unique rings, all-or-nothing imports, Excel formulas, photo mapping, facets, and label authorization.
+- Remaining work: tested live Postgres backend connection, photo bucket/backup, production access controls, real Excel batches from SMD, manufacturing and accounting parity.
+
+---
+
 ## v0.4 — inventory-first reporting / separate Supabase project
 
 - Added `/api/reports/stock-position` with disjoint company-owned/third-party/custody/sold buckets, per-metal fine quantities and stock anomalies.
