@@ -33,7 +33,7 @@ def test_login_and_sidebar_use_same_offline_brand_asset():
     css=(ROOT/'static/brand.css').read_text()
     assert 'background:#f5f3ee' in css.lower()
     assert 'width:min(312px,100%)' in css
-    assert 'LOCAL DESKTOP · v1.3' in html
+    assert 'LOCAL DESKTOP · v1.4' in html
 
 
 def test_brand_is_bundled_not_downloaded_on_first_launch():

@@ -1,3 +1,10 @@
+# v1.4 — Local recovery and read-only audit hardening
+
+- Safe verified local desktop backup and isolated restoration without overwriting a stock folder.
+- Source-photo hash integrity, ZIP path and size validation, SQLite foreign-key/integrity checks and session invalidation on restore.
+- Read-only custody, manufacturing, reservation and financial journal diagnostic CLI.
+- Windows one-click PowerShell maintenance helpers; no business logic mutation or schema migration.
+
 ## v1.3 — User-approved SMD logo embedded (16 November 2026)
 - Bundled the approved transparent navy/gold SMD logo and Windows icon from the same artwork; the application no longer needs to download it from the official site before packaging.
 - Refined desktop sidebar and login presentation for correct logo contrast, proportions and legibility, with no baked-in white bitmap background.

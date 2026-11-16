@@ -168,7 +168,7 @@ def home():
 
 @app.get('/api/health')
 def health():
-    return {'status': 'ok', 'mode': 'local-development', 'version': '1.3.0'}
+    return {'status': 'ok', 'mode': 'local-development', 'version': '1.4.0'}
 
 
 @app.post('/api/login')

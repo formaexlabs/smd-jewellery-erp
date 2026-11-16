@@ -1,4 +1,4 @@
-# SMD Jewellery ERP v1.3 — approved branded desktop software
+# SMD Jewellery ERP v1.4 — local-first desktop stabilization
 
 An original, local-first ERP developed from publicly documented jewellery, diamond, wholesale, inventory, and manufacturing workflows. This **is not SJE Plus** and does not include its protected source code, assets, or internal implementation. **Prototype / test data only.**
 
@@ -7,6 +7,10 @@ An original, local-first ERP developed from publicly documented jewellery, diamo
 `release_smd_windows.ps1` is a Windows-only, one-command release helper. It compiles the local branded `SMD-Jewellery-ERP.exe`, checks the PE file and bundled logo, launches the Windows app and checks its loopback health, then creates and pushes to the private SMD GitHub repository using the account owner's interactive GitHub CLI login. Publication is protected against unrelated Bankverto repository changes, unsafe force pushes and accidental staging of local databases, photos, generated builds, or secrets. See [Windows release gates](docs/v13-windows-release-gates.md).
 
 **This Linux environment has not compiled or run a Windows executable and cannot create a GitHub repository with the connected GitHub actions.** Source tests and static interface previews are not substitutes for Windows/WebView2 acceptance. The SMD desktop remains local-first and all user stock data is private to the machine by default.
+
+## v1.4 — verified backup, safe restore and read-only stock audit
+
+**No new business features:** This is an existing-stock reliability release. Run `Backup-SMD-Data.ps1` to create a SHA-256 verified SQLite-plus-photo backup of the **actual Windows desktop data directory**. Use `restore_backup.py --verify-only` to inspect an archive and `--destination <NEW folder>` for an offline restoration that cannot overwrite existing records. Use `Audit-SMD-Stock.ps1` for non-destructive custody/valuation inconsistency checks. **Read [v1.4 data-safety guide](docs/v14-stabilization-and-disaster-recovery.md) before restoring any data.** The ZIP is confidential and unencrypted, so keep it securely offline. Restoring clears old sessions but retains password hashes. This has no live PostgreSQL connection, Windows EXE or hardware verification claims.
 
 ## New in v1.1 — simpler desktop workflow for paper/Excel operators
 

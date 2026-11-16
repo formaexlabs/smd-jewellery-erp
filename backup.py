@@ -1,54 +1,26 @@
-"""Manual snapshot backup of local SQLite plus local item photos.
+"""Manually back up the LOCAL SMD desktop inventory and photographs.
 
-This is NOT encrypted, scheduled, or tested disaster recovery. Copy the resulting
-ZIP securely, and verify a restoration on an isolated machine.
+Usage: python backup.py [--db path] [--photos directory] [--output directory]
+Never put resulting backups in GitHub, email or a shared public drive.
 """
-import hashlib
-import json
-import os
-import re
-import sqlite3
-import zipfile
-from datetime import datetime, timezone
+import argparse
 from pathlib import Path
-from db import DB_PATH
-from inventory_media import cloud_enabled, storage_dir
+from recovery import create_backup, RecoveryError
 
-source=Path(DB_PATH)
-if not source.is_file():
-    raise SystemExit(f'No database found at {source}. Nothing was backed up.')
-backup_dir=source.parent/'backups'
-backup_dir.mkdir(mode=0o700,parents=True,exist_ok=True)
-stamp=datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')
-dest=backup_dir/f'smd-{stamp}.sqlite3'
-archive=backup_dir/f'smd-{stamp}-with-photos.zip'
-with sqlite3.connect(str(source)) as original,sqlite3.connect(str(dest)) as copied:
-    original.backup(copied)
-try:os.chmod(dest,0o600)
-except OSError:pass
-manifest={'generated_utc':stamp,'files':{},'photos_local':not cloud_enabled()}
-with zipfile.ZipFile(archive,'w',compression=zipfile.ZIP_DEFLATED,compresslevel=6) as zipf:
-    data=dest.read_bytes()
-    zipf.writestr('database.sqlite3',data)
-    manifest['files']['database.sqlite3']=hashlib.sha256(data).hexdigest()
-    if not cloud_enabled():
-        for path in sorted(storage_dir().iterdir()):
-            if not path.is_file() or not re.fullmatch('[a-f0-9]{32}\\.jpg',path.name):
-                continue
-            content=path.read_bytes()
-            name='photos/'+path.name
-            zipf.writestr(name,content)
-            manifest['files'][name]=hashlib.sha256(content).hexdigest()
-    zipf.writestr('manifest.json',json.dumps(manifest,indent=2))
-try:os.chmod(archive,0o600)
-except OSError:pass
-with zipfile.ZipFile(archive) as verify:
-    assert verify.testzip() is None
-    for name,expected in manifest['files'].items():
-        assert hashlib.sha256(verify.read(name)).hexdigest()==expected
-print('Database snapshot:',dest)
-print('Portable photo+DB backup:',archive)
-print('Files verified:',len(manifest['files']))
-if cloud_enabled():
-    print('WARNING: Supabase cloud photo objects are not in this ZIP; back them up separately.')
-print('This is a local manual backup, NOT a verified restoration. Keep it confidential.')
+
+def main():
+    parser = argparse.ArgumentParser(description='Create a verified local SMD jewellery ERP backup')
+    parser.add_argument('--db', type=Path, help='SQLite database (defaults to desktop data folder)')
+    parser.add_argument('--photos', type=Path, help='Private photos folder (defaults beside the database)')
+    parser.add_argument('--output', type=Path, help='Output directory for private backup')
+    args = parser.parse_args()
+    try:
+        location = create_backup(args.db, args.photos, args.output)
+    except RecoveryError as exc:
+        parser.exit(1, 'Backup FAILED: ' + str(exc) + '\n')
+    print('Verified offline backup created:', location)
+    print('Keep this ZIP private. It contains stock records, image files and account hashes.')
+
+
+if __name__ == '__main__':
+    main()
