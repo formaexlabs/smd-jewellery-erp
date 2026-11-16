@@ -1,4 +1,4 @@
-# SMD Jewellery ERP v0.3 — independent functional prototype
+# SMD Jewellery ERP v0.4 — independent functional prototype
 
 An original, local-first ERP developed from publicly documented jewellery, diamond, wholesale, inventory, and manufacturing workflows. This **is not SJE Plus** and does not include its protected source code, assets, or internal implementation. **Prototype / test data only.**
 
@@ -19,9 +19,11 @@ Open <http://127.0.0.1:8000> and log in as `owner` with your initial password. T
 - Manufacturing job bags (one item, artisan issue → receipt; no multi-stage wastage/metal yield yet).
 - Customer order drafts, multi-tag atomic reservations, cancellation before dispatch.
 - INR/metal/diamond-unit double-entry journal, posting immutability.
-- **NEW v0.3:** supplier purchase receipt of a newly tagged stock item, automatically posting Inventory + (optional manually verified input tax) versus Supplier Payable.
-- **NEW v0.3:** dispatch a confirmed customer order, permanently recording the sale, moving tags to third-party ownership, removing reservations, and automatically posting Receivable, Sales, manual output tax, Cost of Goods Sold and the corresponding Inventory credit.
-- **NEW v0.3:** purchase and sales source-document registers; fixed the order, diamond-grading and manual journal form submission handlers.
+- **v0.3:** supplier purchase receipt of a newly tagged stock item, automatically posting Inventory + (optional manually verified input tax) versus Supplier Payable.
+- **v0.3:** dispatch a confirmed customer order, permanently recording the sale, moving tags to third-party ownership, removing reservations, and automatically posting Receivable, Sales, manual output tax, Cost of Goods Sold and the corresponding Inventory credit.
+- **v0.3:** purchase and sales source-document registers; fixed the order, diamond-grading and manual journal form submission handlers.
+
+**NEW v0.4:** Inventory-position matrix separates owned on-site, owned Jangad out, owned with Karigar, third-party on-site, third-party elsewhere and sold/historical stock. It computes metal-specific fine weight for mixed jewellery (without double counting component weight), distinguishes custody from ownership, reports reserved tags, and flags inconsistent location/custody assignments.
 
 All monetary amounts and metal weights are calculated with Python `Decimal`, not floating point. The posted voucher must balance per unit. The existing records are immutable at the movement/audit, purchase receipt, invoice and journal level. Transaction-level posting rolls back all state changes on validation failure.
 
@@ -31,10 +33,10 @@ This is **not ready for production finance, taxes or public internet access**. T
 
 ## Optional Supabase PostgreSQL database
 
-A **new separate SMD project** is required. **Do not run the migration on the existing Bankverto database.**
+A **new separate SMD project** has been created, with the private schema installed. **Do not run the migration on the existing Bankverto database.**
 
-1. Create a separate free Supabase project named something like `SMD-Jewellery-ERP`; do not reuse the Bankverto project. Free tiers can pause and do not include scheduled database backups.
-2. Run [`sql/smd_erp_postgres.sql`](sql/smd_erp_postgres.sql) in the new project's SQL Editor. This creates a private `erp` schema, server-only tables, source-record immutability triggers, and predefined locations. No `public` tables are created and the Data API roles get no access.
+1. Existing SMD project: `uvdsppbrlizdlgsncnvi` in Mumbai, created at $0/month. It is separate from Bankverto’s database. Free tiers can pause and do not include scheduled database backups.
+2. The initial private `erp` migration is already installed in the SMD project. The repository retains [`sql/smd_erp_postgres.sql`](sql/smd_erp_postgres.sql) for local reproducibility. Do not reapply it without reviewing drift and migration history. This creates a private `erp` schema, server-only tables, source-record immutability triggers, and predefined locations. No `public` tables are created and the Data API roles get no access.
 3. Create a dedicated PostgreSQL login with a strong password and **only** permissions on the `erp` schema. Do this in the new project's SQL Editor. For example, using a *secret password you generate and never commit*:
 
    ```sql
@@ -49,7 +51,7 @@ A **new separate SMD project** is required. **Do not run the migration on the ex
 5. Set `SMD_DATABASE_URL` in the **server environment only** (see `.env.postgres.example`), then start the same FastAPI application. It uses PostgreSQL `SERIALIZABLE` transactions for business writes.
 6. To migrate an existing local SQLite prototype database, take a copy, then run the **dry-run** script `python tools/import_sqlite_to_supabase.py path/to/smd_data.sqlite3`. Review counts, then run with `--apply` **only if the new SMD destination is empty**, with the server DB URL set. The script refuses a destination containing existing business records and uses a single atomic transaction.
 
-**Status:** PostgreSQL schema/driver path and importer have been implemented and statically checked; there is no new SMD cloud project connected yet, so the PostgreSQL end-to-end path is **not live-database verified**. Existing Bankverto data and services have not been modified.
+**Status:** The new SMD cloud project has been created, the schema migration installed, and 22 tables verified with private schema permissions. The PostgreSQL application driver still has **not** been live-database verified. Existing Bankverto data and services have not been modified.
 
 ## GitHub: separate private repository
 
@@ -59,7 +61,7 @@ Recommended repository: `formaexlabs/smd-jewellery-erp` (**private**, separate f
 cd smd-jewellery-erp
 git init -b main
 git add .
-git commit -m "Initial independent SMD Jewellery ERP v0.3"
+git commit -m "Initial independent SMD Jewellery ERP v0.4"
 git remote add origin https://github.com/formaexlabs/smd-jewellery-erp.git
 git push -u origin main
 ```
@@ -74,4 +76,4 @@ node --check static/app.js     # optional if Node.js is installed
 python backup.py             # SQLite only, local copies; restore must be validated
 ```
 
-See `docs/rea-evidence-and-parity.md`, `docs/research-and-roadmap.md`, and `docs/architecture-v03.md` for scope and limitations. This is an original software project with no paid runtime APIs.
+See `docs/inventory-first-parity-plan.md`, `docs/supabase-project-status.md`, `docs/rea-evidence-and-parity.md`, `docs/research-and-roadmap.md`, and `docs/architecture-v03.md` for scope and limitations. This is an original software project with no paid runtime APIs.

@@ -1,3 +1,11 @@
+## v0.4 — inventory-first reporting / separate Supabase project
+
+- Added `/api/reports/stock-position` with disjoint company-owned/third-party/custody/sold buckets, per-metal fine quantities and stock anomalies.
+- Updated the stock reports interface to show the ownership and physical-possession matrix.
+- Added two test cases for third-party approval, outward Jangad and mixed-metal artisan-held jewellery; baseline suite now at 21 tests.
+- Created dedicated SMD Supabase project in Mumbai; deployed initial private schema, checked 22 tables and no Data API role schema access. The live PostgreSQL app connection is not yet tested.
+- Wrote an inventory-first acceptance/parity plan. This is not yet production-ready.
+
 # Changelog
 
 ## v0.2.0 — 2026-11-16

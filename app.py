@@ -567,6 +567,89 @@ def stock_report(user=Depends(require_user)):
             g[k]=weight(g[k])
     return list(groups.values())
 
+
+@app.get('/api/reports/stock-position')
+def stock_position(user=Depends(require_user)):
+    '''Separate legal ownership from physical custody, without valuing third-party goods as owned.
+
+    The totals include SOLD only in its historical category; physical on-site
+    counts are not inferred from the name of a location. No financial valuation
+    is attempted: historical purchase cost and replacement value are different.
+    '''
+    with connect() as db:
+        items=[dict(r) for r in db.execute('''SELECT i.*,l.kind AS location_kind,l.name AS location_name
+            FROM items i JOIN locations l ON l.id=i.location_id''')]
+        components=[dict(r) for r in db.execute(
+            "SELECT item_id,metal,fine_g FROM components WHERE type='METAL'")]
+        reserved={r['item_id'] for r in db.execute('SELECT item_id FROM item_reservations')}
+    by_item={}
+    for comp in components:
+        by_item.setdefault(comp['item_id'],[]).append(comp)
+    categories=('owned_on_site','owned_jangad_out','owned_with_artisan',
+                'third_party_on_site','third_party_elsewhere','sold_dispatched')
+    def blank():
+        return {'tags':0,'pieces':0,'gross_g':Decimal(0),'diamond_ct':Decimal(0),
+                'gold_fine_g':Decimal(0),'silver_fine_g':Decimal(0),
+                'platinum_fine_g':Decimal(0),'reserved_tags':0}
+    groups={key:blank() for key in categories}
+    anomalies=[]
+    onsite={'VAULT','SHOWROOM','DEPARTMENT'}
+    for item in items:
+        sold=item['custody']=='SOLD'
+        on_site=item['location_kind'] in onsite
+        own=item['ownership']=='OWNED'
+        if sold:
+            category='sold_dispatched'
+        elif not own:
+            category='third_party_on_site' if on_site else 'third_party_elsewhere'
+        elif item['custody']=='AT_KARIGAR':
+            category='owned_with_artisan'
+        elif item['custody']=='JANGAD_OUT':
+            category='owned_jangad_out'
+        elif on_site:
+            category='owned_on_site'
+        else:
+            anomalies.append({'tag':item['tag'],'problem':'Owned unsold stock recorded outside an internal location without Jangad or job bag'})
+            category='owned_jangad_out'  # preserve ownership totals while flagging invalid custody
+        if sold and on_site:
+            anomalies.append({'tag':item['tag'],'problem':'Sold item still assigned to an internal physical location'})
+        if (item['custody'] in ('JANGAD_OUT','AT_KARIGAR')) and on_site:
+            anomalies.append({'tag':item['tag'],'problem':'External custody recorded at an internal location'})
+        summary=groups[category]
+        summary['tags']+=1
+        summary['pieces']+=int(item['pieces'])
+        summary['gross_g']+=Decimal(item['gross_g'])
+        summary['diamond_ct']+=Decimal(item['diamond_ct'])
+        if item['id'] in reserved:
+            summary['reserved_tags']+=1
+        parts=by_item.get(item['id'])
+        if parts:
+            for part in parts:
+                k={'GOLD':'gold_fine_g','SILVER':'silver_fine_g',
+                   'PLATINUM':'platinum_fine_g'}.get(part['metal'])
+                if k:
+                    summary[k]+=Decimal(part['fine_g'])
+        else:
+            k={'GOLD':'gold_fine_g','SILVER':'silver_fine_g',
+               'PLATINUM':'platinum_fine_g'}.get(item['metal'])
+            if k:
+                summary[k]+=Decimal(item['fine_g'])
+    def output(summary):
+        return {k:(weight(v) if isinstance(v,Decimal) else v) for k,v in summary.items()}
+    visible={k:output(v) for k,v in groups.items()}
+    # The composite totals deliberately do not include the sold historical bucket.
+    def combine(keys):
+        total=blank()
+        for key in keys:
+            for field,value in groups[key].items():
+                total[field]+=value
+        return output(total)
+    return {'positions':visible,
+            'owned_total':combine(('owned_on_site','owned_jangad_out','owned_with_artisan')),
+            'physically_on_site':combine(('owned_on_site','third_party_on_site')),
+            'third_party_total':combine(('third_party_on_site','third_party_elsewhere')),
+            'anomalies':anomalies}
+
 # --- v0.2: original SJE-style functional equivalents (no vendor code) ---
 from models import (DiamondProfile, OrderCreate, AccountCreate, VoucherCreate)
 from decimal import ROUND_HALF_UP

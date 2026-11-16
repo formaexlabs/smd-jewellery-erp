@@ -82,8 +82,16 @@ async function tarij(){
  `<div class="explain">Variance lists are calculated from tags at the selected location. A stock count does not automatically rewrite inventory records; investigate missing or unexpected items before booking corrective movements.</div>`+
  table(['Location','Started (UTC)','Status','Actions'],body||`<tr><td colspan="4">${empty('No counts yet','Open a vault count and scan your internal stock tags.')}</td></tr>`);
 }
-async function reports(){const data=await api('/api/reports/stock');const body=data.map(r=>`<tr><td>${esc(r.location)}</td><td>${esc(r.kind)}</td><td>${esc(r.metal)}</td><td>${statusBadge(r.custody)}</td><td>${r.pieces}</td><td class="stat-n">${fmt(r.gross_g)}</td><td class="stat-n">${fmt(r.fine_g)}</td><td class="stat-n">${fmt(r.diamond_ct)}</td></tr>`).join('');
- return header('Stock reporting','Book stock summary','Grouped stock by location, commodity and custody. Quantities shown from recorded documents.')+
+async function reports(){
+ const [position,data]=await Promise.all([api('/api/reports/stock-position'),api('/api/reports/stock')]);
+ const captions={owned_on_site:'Owned · physically on site',owned_jangad_out:'Owned · Jangad out',owned_with_artisan:'Owned · with artisan',third_party_on_site:'Third-party · on site',third_party_elsewhere:'Third-party · off site',sold_dispatched:'Sold / historical'};
+ const positionRows=Object.entries(position.positions).map(([key,qty])=>`<tr><td><strong>${captions[key]}</strong></td><td class="stat-n">${qty.tags}</td><td class="stat-n">${qty.pieces}</td><td class="stat-n">${fmt(qty.gross_g)}</td><td class="stat-n">${fmt(qty.gold_fine_g)}</td><td class="stat-n">${fmt(qty.silver_fine_g)}</td><td class="stat-n">${fmt(qty.diamond_ct)}</td><td class="stat-n">${qty.reserved_tags}</td></tr>`).join('');
+ const exceptionInfo=position.anomalies.length?`<div class="explain"><strong>Stock position exceptions (${position.anomalies.length}):</strong> ${position.anomalies.map(a=>esc(a.tag)+' · '+esc(a.problem)).join(' | ')}</div>`:'<div class="explain">No custody/location inconsistencies were found in the current item states.</div>';
+ const body=data.map(r=>`<tr><td>${esc(r.location)}</td><td>${esc(r.kind)}</td><td>${esc(r.metal)}</td><td>${statusBadge(r.custody)}</td><td>${r.pieces}</td><td class="stat-n">${fmt(r.gross_g)}</td><td class="stat-n">${fmt(r.fine_g)}</td><td class="stat-n">${fmt(r.diamond_ct)}</td></tr>`).join('');
+ return header('Stock reporting','Ownership & physical stock','Physical possession, legal ownership and historical sales are shown separately. No unverified market valuation is applied.')+
+ `<div class="section-title" style="margin:20px 0 10px">Inventory custody & ownership matrix</div>`+
+ table(['Position','Tags','Pieces','Gross g','Gold fine g','Silver fine g','Diamond ct','Reserved'],positionRows)+exceptionInfo+
+ `<div class="section-title" style="margin:20px 0 10px">Stock by location and type</div>`+
  table(['Location','Stock type','Metal','Custody','Pieces','Gross g','Fine g','Diamond ct'],body||`<tr><td colspan="8">${empty('No stock data','Create stock items to build a book-stock report.')}</td></tr>`);
 }
 async function audit(){const data=await api('/api/movements');const body=data.map(m=>`<tr><td>${esc(m.created_at.replace('T',' ').slice(0,19))}</td><td><strong>${esc(m.tag)}</strong></td><td><span class="tag">${esc(m.action)}</span></td><td class="code">${esc(m.voucher_no)}</td><td>${esc(m.actor)}</td><td>${esc(m.note)}</td></tr>`).join('');
