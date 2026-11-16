@@ -1,6 +1,16 @@
-# SMD Jewellery ERP v0.9 — local-first desktop development build
+# SMD Jewellery ERP v1.0 — local-first desktop development build
 
 An original, local-first ERP developed from publicly documented jewellery, diamond, wholesale, inventory, and manufacturing workflows. This **is not SJE Plus** and does not include its protected source code, assets, or internal implementation. **Prototype / test data only.**
+
+## Integrated stock lifecycle (new in v1.0)
+
+**The priority is now to perfect existing stock controls, not add more unrelated ERP modules.** A uniquely tagged ring now has a source-linked **Piece lifecycle trace** screen that joins purchasing, manufacturing stages, Karigar bags, party/Jangad vouchers, physical counts and discrepancies, sales order reservations, dispatched invoices, weighing evidence and documented customer returns. Unresolved missing-stock cases block new issues and sales commitments.
+
+The new **Customer returns** screen allows selected individual sold tags to be received back into an internal location against their original untaxed internal invoice. A reversing INR voucher and stock movement are posted atomically. The original sales document stays immutable, and the item can be sold again without erasing its previous history. No cash refund or statutory tax credit note is issued automatically. Gross and net sales/book cost are reported separately. The SQLite data update is **idempotent** and preserves earlier sale-line records; take a backup before upgrading any non-demo data.
+
+See [v1.0 lifecycle and acceptance plan](docs/v10-integrated-inventory-lifecycle.md). The optional, **not yet applied or live-tested** PostgreSQL file is `sql/smd_erp_v10_lifecycle_and_returns.sql` and depends on the v0.9 migration. The desktop application continues to use private local SQLite and does not accidentally migrate or connect to Bankverto.
+
+**Current test status:** 63 local automated tests (including end-to-end round-trip stock scenarios and a v0.9 migration fixture). **Still a development prototype**; a Windows binary has not been built or commissioned on real jewellery equipment.
 
 ## Desktop application (new in v0.9)
 
@@ -26,7 +36,7 @@ See [desktop and operational acceptance guide](docs/v09-desktop-and-operations.m
 
 Requires Python 3.10+.
 
-- **Windows:** extract the release ZIP and run `start_windows.ps1` from the project directory.
+- **Windows desktop:** extract the ZIP and run `start_desktop_windows.ps1` from the project directory (requires Python, pywebview, WebView2). The browser-based `start_windows.ps1` remains available for development and local diagnostic use.
 - **Linux/macOS:** run `./start_unix.sh`.
 - Or manually: `pip install -r requirements.txt` then set `SMD_ADMIN_PASSWORD` (a new unique password of at least 12 characters), and run `python -m uvicorn app:app --host 127.0.0.1 --port 8000`.
 

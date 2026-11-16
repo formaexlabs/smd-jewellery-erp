@@ -1,3 +1,13 @@
+# v1.0 — single-tag source traceability and controlled customer returns
+
+- Added read-only **Piece lifecycle trace** with linked purchase costs, manufacturing stages, Karigar transfers, party/Jangad issues and returns, physical count snapshots/discrepancies, source sale invoices, scale observations and later customer returns. Added exception overview for inconsistent stock state.
+- Unresolved MISSING stock-count discrepancies now block new reservations, production starts, party issues, job issues and sales dispatch; recorded source evidence remains unchanged.
+- Added atomic customer-return operations for individually tagged physical pieces against original *untaxed* source invoices, with immutable return header/lines, reversing INR sales/COGS journal, audited physical restocking and explicit no-refund status.
+- Removed the old global once-ever-sold uniqueness on tagged sale lines through an additive-preserving, idempotent SQLite migration; repeated sales after proper returns keep all historical source records. PostgreSQL migration included but not deployed.
+- Added net-of-returns source-cost trading report, a desktop Return screen, the per-tag Trace screen and links from the stock detail view.
+- Added integrated acceptance tests for purchase → production → Karigar → Jangad → Tarij count → sale → return, re-sale/re-return, missing-stock blocks, atomic rollback, no-tax-credit boundaries and upgrade preservation.
+- **Not production ready:** no native Windows EXE or real hardware/device testing, no live Supabase runtime validation, no automatic cash refunds, no statutory credit-note engine, incomplete multi-material manufacturing costing and controlled corrections.
+
 # v0.9 — Windows desktop shell and verified operational depth
 
 - Added `desktop.py`: local-first WebView2 desktop window, owner-password first-run dialog, local writable application-data paths and random loopback-only port. Added `start_desktop_windows.ps1`, `requirements-desktop.txt`, and `build_windows_desktop.ps1` for future Windows EXE builds. **No Windows EXE compiled or hardware-tested here.**

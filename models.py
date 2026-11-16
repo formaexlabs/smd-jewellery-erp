@@ -212,3 +212,12 @@ class BatchPurchase(Strict):
     inventory_account_id: str
     payable_account_id: str
     lines: list[BatchPurchaseLine] = Field(min_length=1,max_length=100)
+
+
+# v1.0 controlled post-sale returns: one selected tag, once per original invoice.
+class SalesReturnCreate(Strict):
+    return_no: str = Field(min_length=3,max_length=65,pattern=r'^[A-Za-z0-9._/-]+$')
+    invoice_id: str
+    tags: list[str] = Field(min_length=1,max_length=100)
+    location_id: str
+    note: str = Field(min_length=10,max_length=500)

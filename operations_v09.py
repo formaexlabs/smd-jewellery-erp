@@ -270,11 +270,19 @@ def mount(app, m):
         with connect() as db:
             bills=[dict(r) for r in db.execute('SELECT net_cost_inr FROM purchase_receipts')]
             invoices=[dict(r) for r in db.execute('SELECT subtotal_inr,cost_inr FROM sales_invoices')]
+            returns=[dict(r) for r in db.execute('SELECT subtotal_inr,cost_inr FROM sales_returns')]
         purchased=sum((Decimal(x['net_cost_inr']) for x in bills),Decimal(0))
         sales=sum((Decimal(x['subtotal_inr']) for x in invoices),Decimal(0))
         cogs=sum((Decimal(x['cost_inr']) for x in invoices),Decimal(0))
+        returned_sales=sum((Decimal(x['subtotal_inr']) for x in returns),Decimal(0))
+        returned_cost=sum((Decimal(x['cost_inr']) for x in returns),Decimal(0))
         return {'purchase_cost_inr':f'{purchased:.2f}','sales_subtotal_inr':f'{sales:.2f}',
                 'posted_cogs_inr':f'{cogs:.2f}','gross_margin_inr':f'{sales-cogs:.2f}',
-                'purchase_lines':len(bills),'sales_documents':len(invoices),
+                'returns_subtotal_inr':f'{returned_sales:.2f}',
+                'returns_cost_inr':f'{returned_cost:.2f}',
+                'net_sales_inr':f'{sales-returned_sales:.2f}',
+                'net_cogs_inr':f'{cogs-returned_cost:.2f}',
+                'net_gross_margin_inr':f'{(sales-returned_sales)-(cogs-returned_cost):.2f}',
+                'purchase_lines':len(bills),'sales_documents':len(invoices),'returns_documents':len(returns),
                 'scope':'Recorded source amounts only; excludes overhead, unvalued inventory and adjustments'}
     app.include_router(router)

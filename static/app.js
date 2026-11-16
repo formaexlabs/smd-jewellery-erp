@@ -1,6 +1,6 @@
 /* Original SMD ERP prototype. No external trackers, paid libraries or remote APIs. */
 const $ = s => document.querySelector(s);
-const state = { view:'dashboard', user:null, items:[], locations:[], parties:[], jobs:[], counts:[], orders:[], diamonds:[], accounts:[], vouchers:[], purchases:[], invoices:[], invFilter:{q:'',kind:'',metal:'',custody:'',location_id:'',party_id:'',sort_by:'newest',sort_dir:'desc',limit:50,offset:0,purity_grade_filter:'',metal_colour:'',metal_form:'',jewellery_style:'',stone_shape:'',stone_colour:'',stone_clarity:'',stone_origin:'',stone_cut:'',work_stage:'',jewellery_type:'',min_gross_g:'',max_gross_g:'',min_diamond_ct:'',max_diamond_ct:''},currentPageTags:[],bulkReady:null,custodyParty:'',custodyOffset:0,custodySelection:[] };
+const state = { view:'dashboard', user:null, items:[], locations:[], parties:[], jobs:[], counts:[], orders:[], diamonds:[], accounts:[], vouchers:[], purchases:[], invoices:[], invFilter:{q:'',kind:'',metal:'',custody:'',location_id:'',party_id:'',sort_by:'newest',sort_dir:'desc',limit:50,offset:0,purity_grade_filter:'',metal_colour:'',metal_form:'',jewellery_style:'',stone_shape:'',stone_colour:'',stone_clarity:'',stone_origin:'',stone_cut:'',work_stage:'',jewellery_type:'',min_gross_g:'',max_gross_g:'',min_diamond_ct:'',max_diamond_ct:''},currentPageTags:[],bulkReady:null,custodyParty:'',custodyOffset:0,custodySelection:[],lifecycleTag:'' };
 function esc(v) { return String(v ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 function alertToast(s, error=false) { const t=$('#toast');t.textContent=s;t.className=error?'error':'';t.style.display='block';clearTimeout(window.toastTimer);window.toastTimer=setTimeout(()=>t.style.display='none',4200); }
 async function api(url,method='GET',data){
@@ -28,7 +28,7 @@ async function refresh(){
   } catch(e){alertToast(e.message,true);}
 }
 function go(view){if(state.view==='hardware'&&view!=='hardware'&&typeof hardwareStopDevices==='function')hardwareStopDevices();state.view=view;$('.sidebar').classList.remove('open');$('#nav button.active')?.classList.remove('active');$(`#nav button[data-view="${view}"]`)?.classList.add('active');render();}
-function navLabel(){return {dashboard:'Overview',inventory:'Stock Inventory',jobs:'Manufacturing Bags',custody:'Party Custody',parties:'Parties & Artisans',locations:'Locations',tarij:'Stock Counting',reports:'Stock Reports',audit:'Movement Audit',orders:'Customer Orders',purchases:'Supplier Purchases',invoices:'Sales Invoices',diamonds:'Diamond Register',ledger:'Voucher Ledger',hardware:'Hardware Station',production:'Production Stages',reconciliation:'Discrepancy Review',settlements:'Cash Settlements'}[state.view];}
+function navLabel(){return {dashboard:'Overview',inventory:'Stock Inventory',jobs:'Manufacturing Bags',custody:'Party Custody',parties:'Parties & Artisans',locations:'Locations',tarij:'Stock Counting',reports:'Stock Reports',audit:'Movement Audit',orders:'Customer Orders',purchases:'Supplier Purchases',invoices:'Sales Invoices',diamonds:'Diamond Register',ledger:'Voucher Ledger',hardware:'Hardware Station',production:'Production Stages',reconciliation:'Discrepancy Review',settlements:'Cash Settlements',lifecycle:'Piece Lifecycle Trace',returns:'Customer Returns'}[state.view];}
 function header(kicker,title,subtitle,buttons=''){return `<div class="page-head"><div><div class="eyebrow">${esc(kicker)}</div><h1>${esc(title)}</h1><p>${esc(subtitle)}</p></div><div class="head-btns">${buttons}</div></div>`;}
 function button(text,action,style='primary',extra=''){return `<button type="button" class="${style}" data-action="${action}" ${extra}>${text}</button>`;}
 function statusBadge(s){let c=s==='OWN_STOCK'?'own':(s==='JANGAD_OUT'?'out':(s==='AT_KARIGAR'?'job':(s==='SOLD'?'sold':'')));return `<span class="pill ${c}">${esc(s.replaceAll('_',' '))}</span>`;}
@@ -37,7 +37,7 @@ function fmt(v,unit=''){return `${Number(v||0).toLocaleString('en-IN',{minimumFr
 function table(head,body){return `<div class="table-card"><div class="table-wrap"><table><thead><tr>${head.map(h=>`<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${body}</tbody></table></div></div>`;}
 async function render(){
   $('#crumb-label').textContent=navLabel();$('#current-user').textContent=state.user?.username||'Owner';
-  const views={dashboard:dashboard,inventory:inventory,jobs:jobs,custody:custody,parties:parties,locations:locations,tarij:tarij,reports:reports,audit:audit,orders:orders,purchases:purchases,invoices:invoices,diamonds:diamonds,ledger:ledger,hardware:hardwareStation,production:productionView,reconciliation:reconciliationView,settlements:settlementsView};
+  const views={dashboard:dashboard,inventory:inventory,jobs:jobs,custody:custody,parties:parties,locations:locations,tarij:tarij,reports:reports,audit:audit,orders:orders,purchases:purchases,invoices:invoices,diamonds:diamonds,ledger:ledger,hardware:hardwareStation,production:productionView,reconciliation:reconciliationView,settlements:settlementsView,lifecycle:lifecycleView,returns:salesReturnsView};
   try {$('#content').innerHTML=await views[state.view]();}
   catch(e){$('#content').innerHTML=empty('Unable to load',e.message);}
 }
@@ -165,7 +165,7 @@ async function reports(){
  `<div class="explain"><b>Known purchase cost: ₹${esc(valuation.known_purchase_cost_inr)}</b> across ${valuation.valued_tags} tagged pieces. ${valuation.unvalued_tags} owned tags have <b>no purchase-cost evidence</b>; they are deliberately excluded from the known-cost total. Market price is NOT estimated. ${valuation.rows_capped?'Preview limited to 1,000 rows.':''}</div>`+
  table(['Tag','Type','Custody','Source cost INR','Basis'],valuation.items.slice(0,100).map(x=>`<tr><td class="code">${esc(x.tag)}</td><td>${esc(x.kind)}</td><td>${esc(x.custody)}</td><td>${x.purchase_cost_inr===null?'—':'₹'+esc(x.purchase_cost_inr)}</td><td>${esc(x.valuation_basis)}</td></tr>`).join('')||'<tr><td colspan="5">No company-owned stock yet.</td></tr>')+
  `<div class="section-title" style="margin:20px 0 10px">Purchasing and dispatched-sales summary</div>`+
- table(['Source','INR amount'],[['Recorded net purchase cost',trading.purchase_cost_inr],['Sales subtotal',trading.sales_subtotal_inr],['Posted cost of sales',trading.posted_cogs_inr],['Gross trading margin (before overhead)',trading.gross_margin_inr]].map(([label,value])=>`<tr><td>${esc(label)}</td><td class="stat-n">₹${esc(value)}</td></tr>`).join(''))+
+ table(['Source','INR amount'],[['Recorded net purchase cost',trading.purchase_cost_inr],['Sales subtotal',trading.sales_subtotal_inr],['Posted cost of sales (gross)',trading.posted_cogs_inr],['Returned sales',trading.returns_subtotal_inr],['Returned book cost',trading.returns_cost_inr],['Net sales after returns',trading.net_sales_inr],['Net cost of goods sold',trading.net_cogs_inr],['Net gross margin (before overhead)',trading.net_gross_margin_inr]].map(([label,value])=>`<tr><td>${esc(label)}</td><td class="stat-n">₹${esc(value)}</td></tr>`).join(''))+
  `<div class="explain">These figures come from internal posted source documents, exclude statutory tax computations, and are not a complete profit-and-loss statement.</div>`+
  `<div class="section-title" style="margin:20px 0 10px">Stock by location and type</div>`+
  table(['Location','Stock type','Metal','Custody','Pieces','Gross g','Fine g','Diamond ct'],body||`<tr><td colspan="8">${empty('No stock data','Create stock items to build a book-stock report.')}</td></tr>`);
@@ -213,8 +213,8 @@ async function invoices(){
  const rows=state.invoices.map(i=>`<tr><td class="code"><strong>${esc(i.invoice_no)}</strong></td><td>${esc(i.customer_name)}</td><td>${esc(i.order_no)}</td><td>${esc(i.lines.map(l=>l.tag).join(', '))}</td>
  <td class="stat-n">₹${esc(i.subtotal_inr)}</td>
  <td class="stat-n">₹${esc(i.cost_inr)}</td><td>${esc(i.dispatched_at.slice(0,10))}</td></tr>`).join('');
- return header('Sales desk','Dispatched invoices','Read-only source dispatch records with linked accounting vouchers.')+
- `<div class="explain">Development invoice records are internal sales documents and not verified statutory invoices. Goods-return and credit-note posting remain in development.</div>`+
+ return header('Sales desk','Dispatched invoices','Posted sales and linked return history are preserved.',button('Record customer return','life-return','outline'))+
+ `<div class="explain">Development invoice records are internal sales documents and not verified statutory invoices. Customer returns reverse original untaxed sales and cost-of-sales postings; payment refunds remain a separate process.</div>`+
  table(['Invoice','Customer','Order','Tags','Net INR','COGS INR','Posted'],rows||`<tr><td colspan="8">${empty('No dispatches','Confirm a priced customer order and dispatch it.')}</td></tr>`);
 }
 function formInput(name,label,opts={}){
@@ -467,7 +467,7 @@ async function openDetail(id){
  '<div class="no-photo">No photos attached yet</div>';
  const comps=i.components.length?`<h3>Material and stone breakdown</h3>`+table(['Material','Description','Gross (g)','Fine (g)','Carats','Count'],i.components.map(c=>`<tr><td>${esc(c.type==='METAL'?c.metal:c.type)}</td><td>${esc(c.description)}</td><td>${fmt(c.gross_g)}</td><td>${fmt(c.fine_g)}</td><td>${fmt(c.carats)}</td><td>${esc(c.pieces)}</td></tr>`).join('')):'';
  const history=i.movements.slice(0,8).map(m=>`<div class="history-line"><b>${esc(m.action)}</b> · ${esc(m.voucher_no)} · ${esc(m.created_at)}</div>`).join('');
- const btns=[button('Edit piece details','details:'+i.id,'outline'),button('Edit classification','classify:'+i.id,'outline'),button('Print QR label','labelone:'+i.tag,'outline'),button('Transfer / Jangad','transfer:'+i.id,'outline'),
+ const btns=[button('Edit piece details','details:'+i.id,'outline'),button('Edit classification','classify:'+i.id,'outline'),button('Print QR label','labelone:'+i.tag,'outline'),button('Full lifecycle','life-trace:'+i.tag,'outline'),button('Transfer / Jangad','transfer:'+i.id,'outline'),
  button('Cut / split','split:'+i.id,'outline'),...(i.kind==='DIAMOND'?[button('Diamond grading','diamond:'+i.id,'outline')]:[])];
  showModal('Individual stock record · '+i.tag,`<div class="photo-gallery">${photoHtml}</div>
  <form id="photo-form" data-item-id="${esc(i.id)}"><div class="photo-uploader"><label>Add photos <input type="file" name="photos" multiple required accept="image/jpeg,image/png,image/webp"></label><button class="outline tiny" type="submit">Upload photos</button></div><p class="hint">Private images, 5 MB each, maximum 8. Photos are stored separately from audit history.</p></form>
@@ -562,6 +562,13 @@ async function submitForm(e){
    endpoint='/api/orders/'+orderId+'/dispatch';
    body={...data,output_tax_account_id:data.output_tax_account_id||null};
   }
+  else if(action==='sales-return'){
+   if(!confirm('Receive the selected tags back and post a reversing journal? No cash refund is issued automatically.'))return;
+   endpoint='/api/sales/returns';
+   body={return_no:data.return_no,invoice_id:data.invoice_id,
+     tags:String(data.tags||'').split(/[\s,;]+/).map(t=>t.trim()).filter(Boolean),
+     location_id:data.location_id,note:data.note};
+  }
   else if(action==='newcount')endpoint='/api/stock-counts';
   else if(action.startsWith('transfer:')){
    endpoint='/api/items/'+action.split(':')[1]+'/transfer';body={...data,party_id:data.party_id||null};
@@ -610,6 +617,7 @@ async function doBulk(mode,type){
 async function actionClick(action){
  if(action.startsWith('hw-')){await hardwareAction(action);return;}
  if(action.startsWith('op-')){await opsAction(action);return;}
+ if(action.startsWith('life-')){await lifecycleAction(action);return;}
  if(action.startsWith('bulkpreview:')){await doBulk('preview',action.split(':')[1]);return;}
  if(action.startsWith('bulkapply:')){await doBulk('apply',action.split(':')[1]);return;}
  if(action==='labelpage'){

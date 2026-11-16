@@ -697,6 +697,8 @@ def ensure_not_reserved(db, item_id):
         raise HTTPException(409,'Item is reserved for a confirmed customer order; cancel its order first')
     if db.execute("SELECT 1 FROM production_orders WHERE item_id=? AND status='OPEN'",(item_id,)).fetchone():
         raise HTTPException(409,'Item is in an active production route; finish the route before movement or reservation')
+    from operations_v10 import check_dispatchable
+    check_dispatchable(db,item_id)
 
 
 def unit_amount(v, unit, *, allow_zero=False):
@@ -1048,6 +1050,8 @@ def dispatch_order(order_id:str,body:SalesDispatch,user=Depends(require_user)):
             for line in raw:
                 if line['custody']!='OWN_STOCK' or line['ownership']!='OWNED' or line['reserved_order_id']!=order_id:
                     raise HTTPException(409,f'Stock tag {line["tag"]} has no valid reservation')
+                from operations_v10 import check_dispatchable
+                check_dispatchable(db,line['item_id'])
                 if line['net_cost_inr'] is None:
                     raise HTTPException(409,f'{line["tag"]}: purchase cost not recorded; cannot post safe COGS')
                 q=unit_amount(line['quoted_inr'],'INR')
@@ -1928,3 +1932,8 @@ def scale_readings(tag: str = Query('',max_length=96),limit:int=Query(30,ge=1,le
 import sys as _sys
 from operations_v09 import mount as _mount_operations_v09
 _mount_operations_v09(app, _sys.modules[__name__])
+
+
+# v1.0 single-tag traceability and controlled reversal of posted sales.
+from operations_v10 import mount as _mount_operations_v10
+_mount_operations_v10(app, _sys.modules[__name__])

@@ -534,3 +534,68 @@ def init_db():
         return
     with connect() as db:
         db.executescript(OPERATIONS_V09_SCHEMA)
+
+
+# v1.0 append-only credit notes and tagged physical sale returns.
+LIFECYCLE_V10_SCHEMA = """
+CREATE TABLE IF NOT EXISTS sales_returns (
+ id TEXT PRIMARY KEY, return_no TEXT NOT NULL UNIQUE,
+ invoice_id TEXT NOT NULL REFERENCES sales_invoices(id),
+ location_id TEXT NOT NULL REFERENCES locations(id),
+ subtotal_inr TEXT NOT NULL, cost_inr TEXT NOT NULL,
+ posted_voucher_id TEXT NOT NULL UNIQUE REFERENCES ledger_vouchers(id),
+ created_by TEXT NOT NULL REFERENCES users(id), created_at TEXT NOT NULL, note TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS sales_return_lines (
+ id TEXT PRIMARY KEY, return_id TEXT NOT NULL REFERENCES sales_returns(id),
+ invoice_id TEXT NOT NULL REFERENCES sales_invoices(id),
+ item_id TEXT NOT NULL REFERENCES items(id),
+ quoted_inr TEXT NOT NULL,cost_inr TEXT NOT NULL, UNIQUE(invoice_id,item_id), UNIQUE(return_id,item_id)
+);
+CREATE INDEX IF NOT EXISTS ix_sales_returns_invoice ON sales_returns(invoice_id,created_at);
+CREATE TRIGGER IF NOT EXISTS no_edit_sales_returns BEFORE UPDATE ON sales_returns
+ BEGIN SELECT RAISE(ABORT,'sales returns cannot be changed'); END;
+CREATE TRIGGER IF NOT EXISTS no_delete_sales_returns BEFORE DELETE ON sales_returns
+ BEGIN SELECT RAISE(ABORT,'sales returns cannot be deleted'); END;
+CREATE TRIGGER IF NOT EXISTS no_edit_sales_return_lines BEFORE UPDATE ON sales_return_lines
+ BEGIN SELECT RAISE(ABORT,'sales return lines cannot be changed'); END;
+CREATE TRIGGER IF NOT EXISTS no_delete_sales_return_lines BEFORE DELETE ON sales_return_lines
+ BEGIN SELECT RAISE(ABORT,'sales return lines cannot be deleted'); END;
+"""
+_previous_init_db_v10 = init_db
+def init_db():
+    from postgres_adapter import enabled
+    _previous_init_db_v10()
+    if enabled(): return
+    with connect() as db: db.executescript(LIFECYCLE_V10_SCHEMA)
+    # Earlier builds enforced UNIQUE(item_id) on all historical sale lines. A
+    # physically returned ring must be saleable again without deleting that
+    # first invoice. Rebuild only the *index structure*, preserving every row.
+    with connect() as db:
+        unique_item=False
+        for idx in db.execute("PRAGMA index_list('sales_invoice_items')"):
+            cols=[c['name'] for c in db.execute('SELECT name FROM pragma_index_info(?)',(idx['name'],))]
+            if idx['unique'] and cols==['item_id']:
+                unique_item=True
+        if unique_item:
+            db.execute('BEGIN IMMEDIATE')
+            try:
+                db.execute('''CREATE TABLE sales_invoice_items_v10 (
+                    invoice_id TEXT NOT NULL REFERENCES sales_invoices(id),
+                    item_id TEXT NOT NULL REFERENCES items(id),
+                    quoted_inr TEXT NOT NULL,cost_inr TEXT NOT NULL,
+                    PRIMARY KEY(invoice_id,item_id))''')
+                db.execute('''INSERT INTO sales_invoice_items_v10
+                    SELECT invoice_id,item_id,quoted_inr,cost_inr FROM sales_invoice_items''')
+                db.execute('DROP TABLE sales_invoice_items')
+                db.execute('ALTER TABLE sales_invoice_items_v10 RENAME TO sales_invoice_items')
+                db.execute('''CREATE INDEX IF NOT EXISTS ix_sales_invoice_item_history
+                    ON sales_invoice_items(item_id,invoice_id)''')
+                db.execute('''CREATE TRIGGER no_sales_invoice_items_update BEFORE UPDATE ON sales_invoice_items
+                    BEGIN SELECT RAISE(ABORT,'sales invoice lines are immutable'); END''')
+                db.execute('''CREATE TRIGGER no_sales_invoice_items_delete BEFORE DELETE ON sales_invoice_items
+                    BEGIN SELECT RAISE(ABORT,'sales invoice lines are immutable'); END''')
+                db.execute('COMMIT')
+            except Exception:
+                db.execute('ROLLBACK')
+                raise
