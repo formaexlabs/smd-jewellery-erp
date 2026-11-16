@@ -1,4 +1,4 @@
-# SMD Jewellery ERP v1.2 — desktop branding and usability stabilization
+# SMD Jewellery ERP v1.3 — approved branded desktop software
 
 An original, local-first ERP developed from publicly documented jewellery, diamond, wholesale, inventory, and manufacturing workflows. This **is not SJE Plus** and does not include its protected source code, assets, or internal implementation. **Prototype / test data only.**
 
@@ -18,11 +18,13 @@ See [v1.0 lifecycle and acceptance plan](docs/v10-integrated-inventory-lifecycle
 
 **v1.0 test status:** 63 local automated tests (including end-to-end round-trip stock scenarios and a v0.9 migration fixture). **Still a development prototype**; a Windows binary has not been built or commissioned on real jewellery equipment.
 
-## v1.2 — Genuine SMD branding, desktop first
+## v1.3 — Approved SMD branding is bundled in the Windows desktop source
 
-The interface now uses navy/gold/ivory branding and dedicated logo spaces. The app looks for `static/branding/smd-logo.png` in its **local** bundle and falls back to an SMD text wordmark rather than a fabricated symbol. The source archive cannot embed the original logo yet, because its official online image could not be fetched in the current development environment. Install the approved company asset once using `install_smd_brand_windows.ps1`, then build the branded Windows `.exe`. The Windows build now **requires** the original logo and uses the matching `smd-icon.ico`. See [branding and Windows identity guide](docs/v12-desktop-identity.md).
+The **user-approved transparent SMD navy/gold logo** (with the full company name) is included in `static/branding/smd-logo.png`, and a custom gold-accented **S** icon is included as `static/branding/smd-icon.ico`. No download or one-time logo installation is required. The full lockup is used on login, the desktop sidebar, and printed custody slips. It has transparent pixels rather than a white screenshot backdrop; an ivory UI backing panel makes dark lettering readable against the navy sidebar.
 
-**This product remains an offline-first native Windows window, not a public website.** No business-data migrations or cloud hosting are required for these visual changes.
+The app stays **local-first Windows desktop software**, not a public website. Source launch: `start_desktop_windows.ps1`. Build an executable on Windows with `build_windows_desktop.ps1`. `install_smd_brand_windows.ps1` is only needed when replacing the artwork in the future. See [v1.3 brand implementation guide](docs/v13-approved-smd-logo.md).
+
+No inventory database migrations or hosted service are required by the branding changes. Windows EXE appearance still needs on-device validation.
 
 ## Desktop application (new in v0.9)
 

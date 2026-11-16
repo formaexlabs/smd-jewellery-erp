@@ -1,4 +1,6 @@
-# SMD Jewellery ERP v1.2 — Genuine corporate identity for native desktop software
+# SMD Jewellery ERP v1.2 — Historical branding plan
+
+> **Superseded by v1.3:** The user-approved navy/gold logo and taskbar icon are now included in the source release. You no longer need to download or install the image before building. See `docs/v13-approved-smd-logo.md` for current instructions.
 
 ## Confirmed product scope
 - **Software, not a website:** the daily UI runs inside an embedded Windows WebView2 desktop window. The application uses a private local database and photos and binds its service only to 127.0.0.1 on a random port. No public hosting account or cloud connection is required.

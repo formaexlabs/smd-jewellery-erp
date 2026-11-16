@@ -11,7 +11,7 @@ ROOT=Path(__file__).resolve().parents[1]
 def test_brand_html_uses_only_local_assets_and_no_fake_emblem():
     html=(ROOT/'static/index.html').read_text()
     assert html.count('data-smd-brand')==2
-    assert 'Official SMD company logo' in html
+    assert 'SMD — S. Mahendrakumar Devichand' in html
     assert html.count('/static/branding/smd-logo.png')==2
     assert '<div class="brandmark large">◆</div>' not in html
     assert '<span class="brandmark">◆</span>' not in html

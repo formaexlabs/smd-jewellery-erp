@@ -1,3 +1,10 @@
+## v1.3 — User-approved SMD logo embedded (16 November 2026)
+- Bundled the approved transparent navy/gold SMD logo and Windows icon from the same artwork; the application no longer needs to download it from the official site before packaging.
+- Refined desktop sidebar and login presentation for correct logo contrast, proportions and legibility, with no baked-in white bitmap background.
+- Ensured the brand source is included in print vouchers and the Windows PyInstaller icon bundle.
+- Preserved stock, manufacturing, Jangad, accounting, barcode, scale and transaction logic; added explicit offline branding and asset tests.
+- Native Windows executable and hardware output remain to be verified on Windows.
+
 ## v1.2 — SMD genuine-brand desktop treatment (16 November 2026)
 - Replaced generic diamond placeholders in login and sidebar with original-logo asset slots; designed a local-only brand loader that never contacts external sites while the app runs.
 - Navy, ivory and restrained gold UI; original SMD artwork can appear on authenticated custody vouchers where appropriate.
