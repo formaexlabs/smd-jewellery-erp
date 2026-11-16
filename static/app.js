@@ -1,6 +1,6 @@
 /* Original SMD ERP prototype. No external trackers, paid libraries or remote APIs. */
 const $ = s => document.querySelector(s);
-const state = { view:'dashboard', user:null, items:[], locations:[], parties:[], jobs:[], counts:[], orders:[], diamonds:[], accounts:[], vouchers:[], purchases:[], invoices:[] };
+const state = { view:'dashboard', user:null, items:[], locations:[], parties:[], jobs:[], counts:[], orders:[], diamonds:[], accounts:[], vouchers:[], purchases:[], invoices:[], invFilter:{q:'',kind:'',metal:'',custody:'',location_id:'',sort_by:'newest',sort_dir:'desc',limit:50,offset:0} };
 function esc(v) { return String(v ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 function alertToast(s, error=false) { const t=$('#toast');t.textContent=s;t.className=error?'error':'';t.style.display='block';clearTimeout(window.toastTimer);window.toastTimer=setTimeout(()=>t.style.display='none',4200); }
 async function api(url,method='GET',data){
@@ -54,13 +54,32 @@ async function dashboard(){
  `<div class="explain" style="margin-top:18px"><strong>Development build:</strong> The current app implements physical stock tracking, not completed accounting, certified tax invoicing or production-grade access management. Use fictional or test data until a production readiness audit is completed.</div>`;
 }
 async function inventory(){
- const q = $('#inventory-search')?.value?.trim()||'';
- const list = q?state.items.filter(i=>[i.tag,i.sku,i.description].some(s=>s.toLowerCase().includes(q.toLowerCase()))):state.items;
- let body=list.map(i=>`<tr><td><strong class="code">${esc(i.tag)}</strong><div class="muted small">${esc(i.sku)}</div></td><td><strong>${esc(i.description)}</strong><div class="muted small">${esc(i.kind)}</div></td><td>${esc(i.metal)}<br><span class="muted">${esc(i.purity)}% purity</span></td><td class="stat-n">${fmt(i.gross_g)} g</td><td class="stat-n">${fmt(i.fine_g)} g</td><td class="stat-n">${fmt(i.diamond_ct)} ct</td><td>${esc(i.location_code)}</td><td>${statusBadge(i.custody)}${i.reserved_order_id?'<span class="pill out">RESERVED</span>':''}</td><td>${button('View','detail:'+i.id,'outline tiny')}</td></tr>`).join('');
- return header('Inventory master','Stock inventory','Track tagged pieces, bullion, raw materials, diamonds and finished jewellery.',button('+ Add stock','item')+button('Create location','location','outline'))+
- `<div class="explain"><strong>Stock recording:</strong> For mixed jewellery, record separate metal and diamond components to avoid treating stone weight as fine metal. Use unique internal tags. Each entry creates an immutable stock movement.</div>`+
- `<div class="table-card"><div class="table-toolbar"><div><strong>${list.length}</strong> stock units</div><input id="inventory-search" placeholder="Search tag, item or SKU…" value="${esc(q)}" aria-label="Search inventory"/></div>
- <div class="table-wrap"><table><thead><tr>${['Tag / SKU','Item','Metal','Gross','Fine','Diamonds','Location','Custody',''].map(x=>`<th>${x}</th>`).join('')}</tr></thead><tbody>${body||`<tr><td colspan="9">${empty('No stock found','Add stock or change your search query.')}</td></tr>`}</tbody></table></div></div>`;
+ const f=state.invFilter;
+ const params=new URLSearchParams(Object.fromEntries(Object.entries(f).map(([k,v])=>[k,String(v)])));
+ const result=await api('/api/inventory/search?'+params);
+ const list=result.items;
+ const image=i=>i.cover_image_id?`<img class="stock-thumb" alt="${esc(i.tag)} photograph" loading="lazy" src="/api/items/${encodeURIComponent(i.id)}/images/${encodeURIComponent(i.cover_image_id)}">`:'<span class="stock-thumb stock-thumb-empty">◇</span>';
+ const body=list.map(i=>`<tr><td>${image(i)}</td><td><strong class="code">${esc(i.tag)}</strong><div class="muted small">Style: ${esc(i.sku)}</div></td>
+ <td><strong>${esc(i.description)}</strong><div class="muted small">${esc(i.jewellery_type||i.kind)}${i.design_code?' · '+esc(i.design_code):''}</div></td>
+ <td>${esc(i.size_label||'—')}</td><td>${esc(i.metal)}<br><span class="muted">${esc(i.purity)}% purity</span></td>
+ <td class="stat-n">${fmt(i.gross_g)} g</td><td class="stat-n">${fmt(i.fine_g)} g</td>
+ <td class="stat-n">${fmt(i.diamond_ct)} ct</td><td>${esc(i.location_code)}</td>
+ <td>${statusBadge(i.custody)}${i.reserved_order_id?'<span class="pill out">RESERVED</span>':''}</td>
+ <td>${button('Open piece','detail:'+i.id,'outline tiny')}</td></tr>`).join('');
+ const filterSelect=(name,label,opts)=>`<label class="filter-label">${esc(label)}<select data-inv-filter="${name}">${opts.map(([v,t])=>`<option value="${esc(v)}" ${String(f[name])===String(v)?'selected':''}>${esc(t)}</option>`).join('')}</select></label>`;
+ return header('Individual piece catalogue','Stock inventory',`Every jewellery piece has its own identity, photos, weights, size and history. ${result.total} matching tags.`,button('+ Add unique piece','item'))+
+ `<div class="explain"><strong>500 different rings = 500 records.</strong> They may share a style/SKU, but every finished ring has its own unique tag, photos, ring size, exact weights, component stones, and movements. Loose material can still be recorded in weight lots.</div>`+
+ `<div class="inventory-filters"><label class="filter-label filter-search">Search tag, description, design, HUID or serial<input id="inventory-search" placeholder="RING-0042 / 22K / design…" value="${esc(f.q)}"></label>`+
+ filterSelect('kind','Stock class',[['','All items'],...['JEWELLERY','DIAMOND','GEMSTONE','BULLION','LOOSE_METAL','OTHER'].map(v=>[v,v.replaceAll('_',' ')])])+
+ filterSelect('metal','Metal',[['','All metals'],...['GOLD','SILVER','PLATINUM','NONE'].map(v=>[v,v])])+
+ filterSelect('custody','Custody',[['','Any custody'],...['OWN_STOCK','JANGAD_OUT','JANGAD_IN','AT_KARIGAR','CLIENT_SAFE_CUSTODY','SOLD'].map(v=>[v,v.replaceAll('_',' ')])])+
+ filterSelect('location_id','Location',[['','All locations'],...state.locations.map(l=>[l.id,l.name])])+
+ filterSelect('sort_by','Sort by',[['newest','Date added'],['tag','Tag'],['style','Style/SKU'],['jewellery_type','Jewellery type'],['gross_weight','Gross grams'],['fine_weight','Fine grams'],['diamond_carats','Diamond carats'],['location','Location'],['custody','Custody']])+
+ filterSelect('sort_dir','Direction',[['desc','Descending'],['asc','Ascending']])+`</div>`+
+ `<div class="table-card"><div class="table-toolbar"><div><strong>${result.total}</strong> matching individual records · showing ${result.total?result.offset+1:0}–${Math.min(result.offset+result.items.length,result.total)}</div><div class="row">`+
+ button('← Previous','invpage:'+Math.max(0,result.offset-f.limit),'outline tiny',result.offset===0?'disabled':'')+
+ button('Next →','invpage:'+(result.offset+f.limit),'outline tiny',result.offset+f.limit>=result.total?'disabled':'')+
+ `</div></div><div class="table-wrap"><table><thead><tr>${['Photo','Tag / style','Item / design','Size','Metal','Gross','Fine','Diamonds','Location','Custody',''].map(x=>`<th>${x}</th>`).join('')}</tr></thead><tbody>${body||`<tr><td colspan="11">${empty('No stock found','Try different filters or add a piece.')}</td></tr>`}</tbody></table></div></div>`;
 }
 async function jobs(){
  let body=state.jobs.map(j=>`<tr><td><strong class="code">${esc(j.bag_no)}</strong></td><td>${esc(j.item_tag)}</td><td>${esc(j.karigar)}</td><td>${esc(j.process)}</td><td>${statusBadge(j.status==='ISSUED'?'AT_KARIGAR':'OWN_STOCK')}</td><td>${esc(j.created_at.slice(0,10))}</td><td>${j.status==='ISSUED'?button('Receive','receive:'+j.id,'outline tiny'):'Closed'}</td></tr>`).join('');
@@ -151,24 +170,50 @@ const selectParties=(kind=null)=>state.parties.filter(p=>!kind||p.kind===kind).m
 const selectItems=()=>state.items.filter(i=>i.custody==='OWN_STOCK'&&i.ownership==='OWNED').map(i=>[i.id,i.tag+' · '+i.description]);
 const selectLocations=()=>state.locations.map(l=>[l.id,l.name+' ('+l.code+')']);
 function compRow(kind){
-  const dia=kind==='DIAMOND';
-  return `<div class="component-row"><div class="row" style="justify-content:space-between;margin-bottom:12px"><b>${dia?'Diamond component':'Metal component'}</b>${button('Remove','rmcomponent','outline tiny')}</div>
+  const dia=kind==='DIAMOND',stone=dia||kind==='GEMSTONE';
+  return `<div class="component-row"><div class="row" style="justify-content:space-between;margin-bottom:12px"><b>${stone?(dia?'Diamond component':'Gemstone component'):'Metal component'}</b>${button('Remove','rmcomponent','outline tiny')}</div>
   <input type="hidden" name="component_type" value="${kind}"><div class="formgrid">
   ${formInput('component_description','Description',{required:true,value:dia?'Diamond stones':'Gold component'})}
-  ${dia?formInput('component_carats','Carats',{required:true,value:'0.0000'}):formInput('component_gross_g','Gross metal (g)',{required:true,value:'0.0000'})}
-  ${dia?formInput('component_pieces','Stone count',{value:'1',type:'number'}):formInput('component_metal','Metal',{options:['GOLD','SILVER','PLATINUM']})}
-  ${dia?formInput('component_shape','Shape'):formInput('component_purity','Purity (%)',{value:'91.6000'})}
-  ${dia?formInput('component_color','Colour / grade'):''}
-  ${dia?formInput('component_clarity','Clarity'):''}
-  ${dia?formInput('component_certificate','Certificate ID',{wide:true}):''}
+  ${stone?formInput('component_carats','Carats',{required:true,value:'0.0000'}):formInput('component_gross_g','Gross metal (g)',{required:true,value:'0.0000'})}
+  ${stone?formInput('component_pieces','Stone count',{value:'1',type:'number'}):formInput('component_metal','Metal',{options:['GOLD','SILVER','PLATINUM']})}
+  ${stone?formInput('component_shape','Shape'):formInput('component_purity','Purity (%)',{value:'91.6000'})}
+  ${stone?formInput('component_color','Colour / grade'):''}
+  ${stone?formInput('component_clarity','Clarity'):''}
+  ${stone?formInput('component_certificate','Certificate ID',{wide:true}):''}
   </div></div>`;
 }
 function extractComponents(form){
   return Array.from(form.querySelectorAll('.component-row')).map(row=>{
     const v=name=>row.querySelector(`[name="${name}"]`)?.value||'';
     if(v('component_type')==='METAL')return {type:'METAL',description:v('component_description'),metal:v('component_metal'),purity:v('component_purity'),gross_g:v('component_gross_g'),pieces:1};
-    return {type:'DIAMOND',description:v('component_description'),carats:v('component_carats'),pieces:Number(v('component_pieces')),shape:v('component_shape'),color:v('component_color'),clarity:v('component_clarity'),certificate_no:v('component_certificate')};
+    return {type:v('component_type'),description:v('component_description'),carats:v('component_carats'),pieces:Number(v('component_pieces')),shape:v('component_shape'),color:v('component_color'),clarity:v('component_clarity'),certificate_no:v('component_certificate')};
   });
+}
+function detailsFields(d={}){
+ const val=(k,def='')=>d[k]??def;
+ return `<div class="wide form-section"><div class="section-title">Unique piece details <small>Design code may repeat; stock tag cannot</small></div><p class="hint">For rings, use the ring size and individual design/stone details. For bullion, enter the refinery and stamped serial.</p></div>`+
+ formInput('detail_jewellery_type','Jewellery type',{options:['','RING','EARRINGS','NECKLACE','BANGLE','BRACELET','CHAIN','PENDANT','MANGALSUTRA','NOSE_PIN','OTHER'].map(v=>[v,v||'Not applicable'])})+
+ formInput('detail_design_code','Design code / manufacturer model',{value:val('design_code'),hint:'Can be shared by many different pieces'})+
+ formInput('detail_collection_name','Collection',{value:val('collection_name')})+
+ formInput('detail_size_label','Size (ring / bangle / chain length)',{value:val('size_label')})+
+ formInput('detail_size_system','Size standard',{value:val('size_system'),placeholder:'India / US / mm'})+
+ formInput('detail_hallmark_huid','Hallmark / HUID',{value:val('hallmark_huid')})+
+ formInput('detail_finish','Finish / setting',{value:val('finish'),placeholder:'Polished, matte, prong, bezel…'})+
+ formInput('detail_refinery_brand','Refinery / manufacturer',{value:val('refinery_brand')})+
+ formInput('detail_refinery_serial','Refinery serial number',{value:val('refinery_serial')})+
+ formInput('detail_making_charge_inr','Making charge (INR)',{value:val('making_charge_inr','0')})+
+ formInput('detail_remarks','Additional identifying details',{value:val('remarks'),wide:true});
+}
+const detailKeys=['jewellery_type','design_code','collection_name','size_label','size_system','hallmark_huid','finish','refinery_brand','refinery_serial','making_charge_inr','remarks'];
+function extractDetails(fd){return Object.fromEntries(detailKeys.map(k=>[k,String(fd.get('detail_'+k)||'')]));}
+function imagePicker(){return `<label class="wide">Photographs (optional, up to 8 per item)<input type="file" accept="image/jpeg,image/png,image/webp" name="photos" multiple><small>Each image max 5 MB. Exif/GPS metadata is removed on upload. Files stay private to the signed-in application.</small></label>`;}
+async function uploadPhotos(itemId,files){
+ for(const f of files){
+  const body=new FormData();body.append('photo',f);
+  const response=await fetch('/api/items/'+encodeURIComponent(itemId)+'/images',{
+   method:'POST',credentials:'same-origin',headers:{'X-CSRF-Token':state.user.csrf},body});
+  if(!response.ok){let error=await response.json().catch(()=>({detail:response.statusText}));throw Error(error.detail||'Photo upload failed');}
+ }
 }
 function showModal(title,content){$('#modal-title').textContent=title;$('#modal-body').innerHTML=content;if(!$('#modal').open)$('#modal').showModal();}
 function formHtml(action,inner,submit='Save'){return `<form id="action-form" data-submit="${action}"><div class="formgrid">${inner}</div><div class="form-footer"><button type="button" class="outline" data-action="dismiss">Cancel</button><button class="primary" type="submit">${esc(submit)}</button></div></form>`;}
@@ -194,8 +239,8 @@ function openForm(action){
   `<div class="wide component-editor"><div class="section-title">Jewellery components <small>Optional for single-material items</small></div>
     <p class="hint">Build a detailed item with one line for each metal, diamond or gemstone component. Fine metal is computed only from metal component weights. Diamond carats must match the total above.</p>
     <div id="component-list"></div>
-    <div class="row">${button('+ Metal component','addcompmetal','outline tiny')}${button('+ Diamond component','addcompdiamond','outline tiny')}</div>
-  </div>`;
+    <div class="row">${button('+ Metal component','addcompmetal','outline tiny')}${button('+ Diamond component','addcompdiamond','outline tiny')}${button('+ Gemstone component','addcompgemstone','outline tiny')}</div>
+  </div>`+detailsFields()+imagePicker();
  }
  if(action==='purchase'){
   title='Receive supplier purchase';submit='Receive stock & post journal';
@@ -214,7 +259,8 @@ function openForm(action){
     formInput('pieces','Pieces',{value:'1',type:'number'})+
     formInput('location_id','Receiving location',{options:state.locations.filter(l=>l.kind!=='EXTERNAL').map(l=>[l.id,l.name])})+
     `<div class="wide component-editor"><div class="section-title">Composite jewellery components</div><div id="component-list"></div>
-     <div class="row">${button('+ Metal component','addcompmetal','outline tiny')}${button('+ Diamond component','addcompdiamond','outline tiny')}</div></div>`+
+     <div class="row">${button('+ Metal component','addcompmetal','outline tiny')}${button('+ Diamond component','addcompdiamond','outline tiny')}${button('+ Gemstone component','addcompgemstone','outline tiny')}</div></div>`+
+    detailsFields()+imagePicker()+
     formInput('net_cost_inr','Net purchase cost (INR)',{required:true,placeholder:'100000.00'})+
     formInput('input_tax_inr','Manual input tax (INR)',{value:'0'})+
     formInput('inventory_account_id','INR inventory asset account',{required:true,options:acc('ASSET')})+
@@ -265,8 +311,13 @@ function openForm(action){
     formInput('credit_account_id','Credit account',{options:opts,required:true})+
     formInput('credit_amount','Credit amount',{required:true,value:'0'});
  }
+ if(action.startsWith('details:')){
+  const id=action.split(':')[1], i=state.items.find(x=>x.id===id);
+  if(!i)return;title='Edit descriptive details · '+i.tag;submit='Save changes to details';
+  inner=detailsFields(state.detailCache?.[id]||{});
+ }
  if(action.startsWith('diamond:')){
-  const id=action.split(':')[1];const i=state.items.find(x=>x.id===id);if(!i)return;
+  const id=action.split(':')[1];const i=state.detailItem?.id===id?state.detailItem:state.items.find(x=>x.id===id);if(!i)return;
   title='Diamond grading · '+i.tag;submit='Save recorded profile';
   const d=state.diamonds.find(x=>x.id===id)||{};
   inner=formInput('shape','Shape',{required:true,value:d.shape||'ROUND'})+
@@ -282,20 +333,44 @@ function openForm(action){
  if(action==='newcount'){title='Open physical stock count';inner=formInput('location_id','Location to count',{options:selectLocations()});submit='Start count';}
  if(!title)return;
  showModal(title,formHtml(action,inner,submit));
+ if(action.startsWith('details:')){
+  const form=$('#action-form'), d=state.detailCache?.[action.split(':')[1]]||{};
+  if(form && form.elements['detail_jewellery_type']) form.elements['detail_jewellery_type'].value=d.jewellery_type||'';
+ }
 }
-function openDetail(id){
- const i=state.items.find(x=>x.id===id);if(!i)return;
- const entries=[['Tag',i.tag],['Description',i.description],['Kind / SKU',i.kind+' / '+i.sku],['Metal / purity',i.metal+' / '+i.purity+'%'],['Gross weight',fmt(i.gross_g)+' g'],['Fine metal',fmt(i.fine_g)+' g'],['Diamond carats',fmt(i.diamond_ct)+' ct'],['Location',i.location_code],['Custody',i.custody],['Ownership',i.ownership],['Custodian',i.custodian_name||'—']];
- const btns=[button('Transfer / Jangad','transfer:'+i.id,'outline'),button('Cut / split','split:'+i.id,'outline'),...(i.kind==='DIAMOND'?[button('Diamond profile','diamond:'+i.id,'outline')]:[])];
- showModal('Stock tag · '+i.tag,`<div class="detail">${entries.map(x=>`<div><b>${esc(x[0])}</b><span>${esc(x[1])}</span></div>`).join('')}</div><div class="form-footer">${btns.join('')}</div><p class="hint">Inventory history is not editable. Corrections must be recorded as new audited movements.</p>`);
+async function openDetail(id){
+ const i=await api('/api/items/'+encodeURIComponent(id));
+ state.detailCache=state.detailCache||{};state.detailCache[id]=i.details||{};state.detailItem=i;
+ const d=i.details||{};
+ const entries=[['Tag',i.tag],['Description',i.description],['Kind / shared style',i.kind+' / '+i.sku],
+ ['Jewellery type',d.jewellery_type||'—'],['Design code',d.design_code||'—'],['Collection',d.collection_name||'—'],
+ ['Size',d.size_label?d.size_label+' '+(d.size_system||''):'—'],['HUID / hallmark',d.hallmark_huid||'—'],
+ ['Metal / purity',i.metal+' / '+i.purity+'%'],['Gross weight',fmt(i.gross_g)+' g'],
+ ['Fine metal',fmt(i.fine_g)+' g'],['Diamond carats',fmt(i.diamond_ct)+' ct'],
+ ['Making charge',d.making_charge_inr?'₹'+d.making_charge_inr:'—'],
+ ['Refinery / serial',[d.refinery_brand,d.refinery_serial].filter(Boolean).join(' / ')||'—'],
+ ['Finish',d.finish||'—'],['Remarks',d.remarks||'—'],
+ ['Location',i.location_id],['Custody',i.custody],['Ownership',i.ownership]];
+ const photoHtml=i.images.length?i.images.map(ph=>`<img class="detail-photo" alt="Photo of stock ${esc(i.tag)}" src="/api/items/${encodeURIComponent(i.id)}/images/${encodeURIComponent(ph.id)}">`).join(''):
+ '<div class="no-photo">No photos attached yet</div>';
+ const comps=i.components.length?`<h3>Material and stone breakdown</h3>`+table(['Material','Description','Gross (g)','Fine (g)','Carats','Count'],i.components.map(c=>`<tr><td>${esc(c.type==='METAL'?c.metal:c.type)}</td><td>${esc(c.description)}</td><td>${fmt(c.gross_g)}</td><td>${fmt(c.fine_g)}</td><td>${fmt(c.carats)}</td><td>${esc(c.pieces)}</td></tr>`).join('')):'';
+ const history=i.movements.slice(0,8).map(m=>`<div class="history-line"><b>${esc(m.action)}</b> · ${esc(m.voucher_no)} · ${esc(m.created_at)}</div>`).join('');
+ const btns=[button('Edit piece details','details:'+i.id,'outline'),button('Transfer / Jangad','transfer:'+i.id,'outline'),
+ button('Cut / split','split:'+i.id,'outline'),...(i.kind==='DIAMOND'?[button('Diamond grading','diamond:'+i.id,'outline')]:[])];
+ showModal('Individual stock record · '+i.tag,`<div class="photo-gallery">${photoHtml}</div>
+ <form id="photo-form" data-item-id="${esc(i.id)}"><div class="photo-uploader"><label>Add photos <input type="file" name="photos" multiple required accept="image/jpeg,image/png,image/webp"></label><button class="outline tiny" type="submit">Upload photos</button></div><p class="hint">Private images, 5 MB each, maximum 8. Photos are stored separately from audit history.</p></form>
+ <div class="detail">${entries.map(x=>`<div><b>${esc(x[0])}</b><span>${esc(x[1])}</span></div>`).join('')}</div>
+ ${comps}<h3>Recent stock history</h3>${history||'<p class="hint">No movements recorded.</p>'}
+ <div class="form-footer">${btns.join('')}</div><p class="hint">Each item maintains an independent movement and reservation history. Descriptive corrections are audited.</p>`);
+
 }
-function openTransfer(id){let i=state.items.find(x=>x.id===id);if(!i)return;showModal('Transfer · '+i.tag,formHtml('transfer:'+id,
+async function openTransfer(id){let i=await api('/api/items/'+encodeURIComponent(id));showModal('Transfer · '+i.tag,formHtml('transfer:'+id,
   formInput('location_id','New location',{options:selectLocations()})+
   formInput('custody','New custody',{options:['OWN_STOCK','JANGAD_OUT','JANGAD_IN','CLIENT_SAFE_CUSTODY']})+
   formInput('party_id','Custodian party',{options:[['','No party'],...selectParties()]})+
   formInput('voucher_no','Voucher number',{required:true,placeholder:'JNG-OUT-001'})+
   formInput('note','Movement remarks',{wide:true}),'Post transfer'));}
-function openSplit(id){let i=state.items.find(x=>x.id===id);if(!i)return;showModal('Split metal · '+i.tag,formHtml('split:'+id,
+async function openSplit(id){let i=await api('/api/items/'+encodeURIComponent(id));showModal('Split metal · '+i.tag,formHtml('split:'+id,
   `<div class="wide explain">Parent available: <strong>${fmt(i.gross_g)} g</strong> / fine: <strong>${fmt(i.fine_g)} g</strong>. Quantity will be conserved across both stock tags.</div>`+
   formInput('child_tag','New child tag',{required:true,placeholder:i.tag+'-A'})+
   formInput('child_gross_g','Gross weight to split (g)',{required:true,placeholder:'10.5000'})+
@@ -306,19 +381,24 @@ async function submitForm(e){
  const form=e.target,action=form.dataset.submit;
  const fd=new FormData(form),data=Object.fromEntries(fd.entries());
  let endpoint='',method='POST',body=data;
+ const selectedPhotos=Array.from(form.querySelector('input[name="photos"]')?.files||[]);
  try{
   if(action==='party')endpoint='/api/parties';
   else if(action==='location')endpoint='/api/locations';
   else if(action==='item'){
-   endpoint='/api/items';body={...data,pieces:Number(data.pieces||1),
-     custodian_party_id:data.custodian_party_id||null,components:extractComponents(form)};
+   endpoint='/api/items';
+   const keys=['tag','sku','description','kind','metal','purity','gross_g','diamond_ct','pieces','location_id','custody','ownership','custodian_party_id'];
+   body=Object.fromEntries(keys.map(k=>[k,data[k]]));
+   body.pieces=Number(body.pieces||1);body.custodian_party_id=body.custodian_party_id||null;
+   body.components=extractComponents(form);body.details=extractDetails(fd);
+
   }
   else if(action==='purchase'){
    endpoint='/api/purchases';
    const keys=['tag','sku','description','kind','metal','purity','gross_g','diamond_ct','pieces','location_id'];
    const item=Object.fromEntries(keys.map(k=>[k,data[k]]));
    item.pieces=Number(item.pieces||1);item.custody='OWN_STOCK';item.ownership='OWNED';
-   item.components=extractComponents(form);
+   item.components=extractComponents(form);item.details=extractDetails(fd);
    body={receipt_no:data.receipt_no,supplier_id:data.supplier_id,
      supplier_invoice_no:data.supplier_invoice_no,item,
      net_cost_inr:data.net_cost_inr,input_tax_inr:data.input_tax_inr,
@@ -340,6 +420,9 @@ async function submitForm(e){
      lines:[{account_id:data.debit_account_id,side:'DR',amount:data.debit_amount},
             {account_id:data.credit_account_id,side:'CR',amount:data.credit_amount}]};
   }
+  else if(action.startsWith('details:')){
+   endpoint='/api/items/'+action.split(':')[1]+'/details';method='PUT';body=extractDetails(fd);
+  }
   else if(action.startsWith('diamond:')){
    endpoint='/api/items/'+action.split(':')[1]+'/diamond-profile';method='PUT';
   }
@@ -355,16 +438,24 @@ async function submitForm(e){
   }
   else if(action.startsWith('split:'))endpoint='/api/items/'+action.split(':')[1]+'/split';
   else return;
-  await api(endpoint,method,body);$('#modal').close();
-  alertToast('Saved and recorded successfully.');await refresh();
+  const result=await api(endpoint,method,body);
+  let photoError=null;
+  if((action==='item'||action==='purchase') && selectedPhotos.length){
+   try{await uploadPhotos(action==='purchase'?result.item_id:result.id,selectedPhotos);}catch(error){photoError=error.message;}
+  }
+  $('#modal').close();
+  alertToast(photoError?'Stock saved, but photo upload needs attention: '+photoError:'Saved and recorded successfully.',!!photoError);
+  await refresh();
  }catch(err){alertToast(err.message,true);}
 }
 async function actionClick(action){
- if(['party','location','item','purchase','job','newcount','order','account','voucher'].includes(action)||action.startsWith('diamond:')||action.startsWith('dispatch:')){openForm(action);return;}
+ if(action.startsWith('invpage:')){state.invFilter.offset=Number(action.split(':')[1]);await render();return;}
+
+ if(['party','location','item','purchase','job','newcount','order','account','voucher'].includes(action)||action.startsWith('details:')||action.startsWith('diamond:')||action.startsWith('dispatch:')){openForm(action);return;}
  if(action==='dismiss'){$('#modal').close();return;}
- if(action.startsWith('detail:')){openDetail(action.split(':')[1]);return;}
- if(action.startsWith('transfer:')){openTransfer(action.split(':')[1]);return;}
- if(action.startsWith('split:')){openSplit(action.split(':')[1]);return;}
+ if(action.startsWith('detail:')){await openDetail(action.split(':')[1]);return;}
+ if(action.startsWith('transfer:')){await openTransfer(action.split(':')[1]);return;}
+ if(action.startsWith('split:')){await openSplit(action.split(':')[1]);return;}
  if(action.startsWith('confirmorder:')){
   if(!confirm('Confirm order and reserve every tagged stock item?'))return;
   try{await api('/api/orders/'+action.split(':')[1]+'/confirm','POST');alertToast('Order confirmed; stock tags reserved.');await refresh();}
@@ -392,6 +483,7 @@ document.addEventListener('click',async e=>{
  const btn=e.target.closest('[data-action]');if(!btn)return;
  if(btn.dataset.action==='addcompmetal'){document.querySelector('#component-list').insertAdjacentHTML('beforeend',compRow('METAL'));return;}
  if(btn.dataset.action==='addcompdiamond'){document.querySelector('#component-list').insertAdjacentHTML('beforeend',compRow('DIAMOND'));return;}
+ if(btn.dataset.action==='addcompgemstone'){document.querySelector('#component-list').insertAdjacentHTML('beforeend',compRow('GEMSTONE'));return;}
  if(btn.dataset.action==='rmcomponent'){btn.closest('.component-row').remove();return;}
  await actionClick(btn.dataset.action);
 });
@@ -400,6 +492,10 @@ document.addEventListener('submit',async e=>{
   e.preventDefault();const data=Object.fromEntries(new FormData(e.target).entries());$('#login-error').textContent='';
   try{state.user=await api('/api/login','POST',data);showApp();await refresh();}
   catch(err){$('#login-error').textContent=err.message;}
+ } else if(e.target.id==='photo-form'){
+  e.preventDefault();const id=e.target.dataset.itemId,files=Array.from(e.target.querySelector('input[type="file"]').files||[]);
+  try{await uploadPhotos(id,files);alertToast('Photo uploaded');await openDetail(id);await refresh();}
+  catch(err){alertToast(err.message,true);}
  } else if(e.target.id==='action-form'){
   if(e.target.dataset.submit.startsWith('scan:')){
    e.preventDefault();const id=e.target.dataset.submit.split(':')[1];try{const tag=new FormData(e.target).get('tag');await api('/api/stock-counts/'+id+'/scan','POST',{tag});e.target.reset();e.target.querySelector('input[name="tag"]').focus();alertToast('Scan recorded: '+tag);}catch(err){alertToast(err.message,true);}
@@ -410,9 +506,21 @@ $('#nav').addEventListener('click',e=>{const b=e.target.closest('button[data-vie
 $('#close-modal').addEventListener('click',()=>$('#modal').close());
 $('#mobile-menu').addEventListener('click',()=>$('.sidebar').classList.toggle('open'));
 $('#logout').addEventListener('click',async()=>{try{await api('/api/logout','POST');}catch{}state.user=null;showLogin();});
+let inventorySearchDebounce;
 document.addEventListener('input',e=>{
  if(e.target.id==='inventory-search'){
-  let v=e.target.value.toLowerCase();$('#content tbody').querySelectorAll('tr').forEach(r=>{r.hidden=!r.textContent.toLowerCase().includes(v);});
+  state.invFilter.q=e.target.value;state.invFilter.offset=0;
+  clearTimeout(inventorySearchDebounce);
+  inventorySearchDebounce=setTimeout(()=>render(),300);
+ }
+});
+document.addEventListener('change',e=>{
+ if(e.target.matches('[data-inv-filter]')){
+  state.invFilter[e.target.dataset.invFilter]=e.target.value;state.invFilter.offset=0;render();
+ }
+ if(e.target.matches('#action-form select[name="kind"]') && e.target.value==='JEWELLERY'){
+  const pieces=e.target.form.querySelector('input[name="pieces"]');
+  if(pieces)pieces.value='1';
  }
 });
 init();

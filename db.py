@@ -246,3 +246,49 @@ def init_db():
         return
     with connect() as db:
         db.executescript(SALES_EXTENSION_SCHEMA)
+
+# v0.5: unique jewellery-piece details, plus metadata for authenticated private images.
+MEDIA_SCHEMA = """
+CREATE TABLE IF NOT EXISTS item_details (
+ item_id TEXT PRIMARY KEY REFERENCES items(id),
+ jewellery_type TEXT NOT NULL DEFAULT '',
+ design_code TEXT NOT NULL DEFAULT '',
+ collection_name TEXT NOT NULL DEFAULT '',
+ size_label TEXT NOT NULL DEFAULT '',
+ size_system TEXT NOT NULL DEFAULT '',
+ hallmark_huid TEXT NOT NULL DEFAULT '',
+ finish TEXT NOT NULL DEFAULT '',
+ refinery_brand TEXT NOT NULL DEFAULT '',
+ refinery_serial TEXT NOT NULL DEFAULT '',
+ making_charge_inr TEXT NOT NULL DEFAULT '0',
+ remarks TEXT NOT NULL DEFAULT '',
+ updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_item_details_design ON item_details(design_code);
+CREATE INDEX IF NOT EXISTS ix_item_details_type ON item_details(jewellery_type);
+CREATE TABLE IF NOT EXISTS item_images (
+ id TEXT PRIMARY KEY,
+ item_id TEXT NOT NULL REFERENCES items(id),
+ storage_key TEXT NOT NULL UNIQUE,
+ filename TEXT NOT NULL,
+ mime TEXT NOT NULL CHECK(mime IN ('image/jpeg')),
+ size_bytes INTEGER NOT NULL CHECK(size_bytes > 0),
+ sha256 TEXT NOT NULL,
+ uploaded_by TEXT NOT NULL REFERENCES users(id),
+ uploaded_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_item_images_item ON item_images(item_id,uploaded_at);
+CREATE TRIGGER IF NOT EXISTS no_item_images_update BEFORE UPDATE ON item_images
+ BEGIN SELECT RAISE(ABORT, 'image records are immutable'); END;
+CREATE TRIGGER IF NOT EXISTS no_item_images_delete BEFORE DELETE ON item_images
+ BEGIN SELECT RAISE(ABORT, 'image records are immutable'); END;
+"""
+_prev_init_db_media = init_db
+
+def init_db():
+    from postgres_adapter import enabled
+    _prev_init_db_media()
+    if enabled():
+        return
+    with connect() as db:
+        db.executescript(MEDIA_SCHEMA)

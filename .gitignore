@@ -11,3 +11,4 @@ backups/
 *.pem
 *.key
 .DS_Store
+uploads/

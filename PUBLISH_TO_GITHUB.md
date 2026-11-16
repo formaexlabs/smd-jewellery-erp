@@ -4,13 +4,13 @@ The connected GitHub account currently shows only two Bankverto repositories. Th
 
 1. On GitHub, select **New repository** under the desired owner (for example, `formaexlabs`).
 2. Use repository name `smd-jewellery-erp` and visibility **Private**. Do not initialize it with README or LICENSE: this source already contains README and Git history.
-3. From the extracted v0.3 ZIP, open Terminal or PowerShell in the `smd-jewellery-erp` directory.
+3. From the extracted v0.5 ZIP, open Terminal or PowerShell in the `smd-jewellery-erp` directory.
 4. Run:
 
 ```bash
 git init -b main
 git add .
-git commit -m "Initial independent SMD Jewellery ERP v0.3"
+git commit -m "Initial independent SMD Jewellery ERP v0.5"
 git remote add origin https://github.com/formaexlabs/smd-jewellery-erp.git
 git push -u origin main
 ```
@@ -18,7 +18,7 @@ git push -u origin main
 If an import from a prepared commit is preferred, use the included separate `.bundle` file:
 
 ```bash
-git clone SMD-Jewellery-ERP-v0.3.bundle smd-jewellery-erp
+git clone SMD-Jewellery-ERP-v0.5.bundle smd-jewellery-erp
 cd smd-jewellery-erp
 git remote remove origin  # if the bundle was recorded as origin
 git remote add origin https://github.com/formaexlabs/smd-jewellery-erp.git

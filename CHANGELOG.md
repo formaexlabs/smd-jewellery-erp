@@ -30,3 +30,13 @@
 - Added PostgreSQL/Supabase optional server-side adapter, dedicated private-schema bootstrap SQL, and dry-run/explicit-apply SQLite importer.
 - Added 4 new integration tests for purchase, manufacturing-to-sale, rollback, duplicate stock, cost and journal correctness. 19 tests pass locally.
 - Kept all existing Bankverto projects untouched. PostgreSQL is not connected or end-to-end tested yet.
+
+## v0.5 — individual jewellery identity, images, searching and filters
+
+- **Every finished jewellery piece has a separate stock tag** and may never be entered with `pieces > 1`; two pieces may share the same SKU/style but have different ring sizes, metal weights, materials, gemstones, descriptions, and history.
+- Added `item_details` (jewellery class, design/collection, size, hallmark/HUID, finish, refinery serial, making charge, notes). Changes are audited; weight changes still use inventory workflows.
+- Added private authenticated, sanitized photo upload/retrieval (`item_images`), with JPEG/PNG/WebP decoding, metadata stripping, 5 MB upload limit and eight images per tag. Photos are never served by the public static directory. A configurable Supabase Storage transport can be enabled on the server when the private bucket and credentials have been configured.
+- Added paged server-side inventory search, kind/metal/custody/location filters, sorting by tag, SKU, jewellery type, gross/fine weight, diamond carats, or recency, and photo thumbnails.
+- Added gemstone component entry alongside metal and diamond components.
+- New PostgreSQL migration `sql/smd_erp_v05_item_details_images.sql` applied to the **separate SMD Supabase project**, bringing it to 24 tables. No changes to Bankverto.
+- 27 automated backend tests pass, including cloud-transport mocks. Manual local backup now includes a photo archive and checksum manifest. Chromium UI smoke testing could not access localhost due to an administrator restriction in this environment; user-interface behavior should be verified on a local workstation before real use.

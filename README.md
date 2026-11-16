@@ -1,4 +1,4 @@
-# SMD Jewellery ERP v0.4 — independent functional prototype
+# SMD Jewellery ERP v0.5 — independent functional prototype
 
 An original, local-first ERP developed from publicly documented jewellery, diamond, wholesale, inventory, and manufacturing workflows. This **is not SJE Plus** and does not include its protected source code, assets, or internal implementation. **Prototype / test data only.**
 
@@ -11,6 +11,28 @@ Requires Python 3.10+.
 - Or manually: `pip install -r requirements.txt` then set `SMD_ADMIN_PASSWORD` (a new unique password of at least 12 characters), and run `python -m uvicorn app:app --host 127.0.0.1 --port 8000`.
 
 Open <http://127.0.0.1:8000> and log in as `owner` with your initial password. The password is hashed using scrypt and the stored password is not reset by subsequent env changes. The web server should remain on loopback in this development build.
+
+## Unique rings, photos and individual item details (new in v0.5)
+
+See [piece-inventory user guide](docs/unique-piece-inventory-v05.md) for step-by-step instructions and a 500-ring example.
+
+**Example: 500 rings = 500 separate entries.** Each receives a **different stock tag** (`RING-0001` through `RING-0500`, etc.), even if all share a style/SKU (`SMD-CLASSIC-RING`). Finished `JEWELLERY` requires `pieces=1`. Loose gold, bullion and generic raw materials can still be tracked in weight lots; their movements are separate from finished piece records.
+
+1. Open **Stock inventory → + Add unique piece**.
+2. Choose **JEWELLERY**, **DIAMOND**, **GEMSTONE**, **BULLION**, or **LOOSE_METAL** and fill in the core tag, shared style/SKU, description, exact gross weight, metal and purity (or zero purity with `NONE` metal for mixed/stone-led items), diamond carats, physical location and ownership.
+3. For jewellery, record individual **jewellery type (Ring, Bangle, Earrings, etc.)**, design code, size, hallmark/HUID, finish, and notes. For bullion include manufacturer/refinery and bar serial. These attributes belong to the individual tag, not the shared style.
+4. Use **+ Metal component**, **+ Diamond component**, or **+ Gemstone component** to enter a mixed item. For example, 8g of 18K gold + 0.25ct diamond + 0.5ct ruby in one ring. Fine gold is calculated from metal components, not the full gross jewellery weight.
+5. Choose up to eight optional **JPEG, PNG or WebP** photos (max 5 MB *per image*) while creating the item. Alternatively, open an existing tag and use **Upload photos**. Uploaded files are decoded and converted to metadata-free JPEG; image download requires an authenticated ERP session.
+6. Search by tag, description, shared style, design, HUID, or refinery serial. Filter by metal, item type, custody and location; sort by weight, carats, date, tag, style, etc. Lists are **paginated**, so 500+ different rings can be explored without the old 500-row cap.
+7. Open any item to see its pictures, stone/metal components, descriptive details, custody and latest movement vouchers. **Edit piece details** is audited; it does not silently alter quantities or ledger postings.
+
+Images in local mode live in the `uploads/` directory (gitignored). **Back up this directory as well as the SQLite database.** Do not expose the prototype on the public internet.
+
+### Optional private Supabase photo storage
+
+The PostgreSQL schema for item details and photo metadata has been installed in SMD Supabase project `uvdsppbrlizdlgsncnvi`; see `sql/smd_erp_v05_item_details_images.sql`. The upload **objects themselves are NOT yet stored in Supabase**. Local mode works immediately.
+
+For cloud deployment, create a private (not public) Supabase Storage bucket named `smd-item-photos` with `image/jpeg` content allowed and a suitable size limit, then configure the **server-only** variables shown in `.env.photos.example`: `SMD_PHOTO_STORE=supabase`, `SMD_SUPABASE_URL`, `SMD_SUPABASE_SECRET_KEY`, and `SMD_SUPABASE_PHOTO_BUCKET`. The backend will proxy reads through its authenticated route and will never put the secret in the browser. The separate SMD project and the application still need a tested database connection, persistent cloud storage, backup/restore policy, multiple-user permissions, and production hardening; do not add real sensitive inventory data yet.
 
 ## Functional modules
 
@@ -77,3 +99,7 @@ python backup.py             # SQLite only, local copies; restore must be valida
 ```
 
 See `docs/inventory-first-parity-plan.md`, `docs/supabase-project-status.md`, `docs/rea-evidence-and-parity.md`, `docs/research-and-roadmap.md`, and `docs/architecture-v03.md` for scope and limitations. This is an original software project with no paid runtime APIs.
+
+### Manual backup containing local photos
+
+Run `python backup.py` while using local SQLite mode. The script creates both a SQLite snapshot and a **ZIP containing the database and locally stored item photos**, with a SHA-256 manifest. The files remain unencrypted; store them privately and verify a restoration before relying on them. If using Supabase Storage for photos, cloud object backups must be arranged separately.

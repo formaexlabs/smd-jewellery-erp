@@ -18,16 +18,18 @@ from decimal import Decimal
 from pathlib import Path
 from uuid import uuid4
 
-from fastapi import FastAPI, Request, HTTPException, Depends
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi import FastAPI, Request, HTTPException, Depends, UploadFile, File, Query
+from fastapi.responses import FileResponse, JSONResponse, Response
 from pydantic import ValidationError
 from fastapi.staticfiles import StaticFiles
 
 from db import connect, init_db
 from domain import decimal, fine, validate_item, weight
-from models import (Login, PartyCreate, LocationCreate, ComponentCreate, ItemCreate,
+from models import (Login, PartyCreate, LocationCreate, ComponentCreate, ItemCreate, ItemDetails,
                     Transfer, Split, JobIssue, JobReceive, CountCreate, CountScan,
                     PurchaseReceive, SalesDispatch)
+
+from inventory_media import MAX_UPLOAD_BYTES, MAX_IMAGES_PER_ITEM, clean_image, store_photo, read_photo, discard_photo
 
 HERE = Path(__file__).resolve().parent
 @asynccontextmanager
@@ -164,7 +166,7 @@ def home():
 
 @app.get('/api/health')
 def health():
-    return {'status': 'ok', 'mode': 'local-development', 'version': '0.3.0'}
+    return {'status': 'ok', 'mode': 'local-development', 'version': '0.5.0'}
 
 
 @app.post('/api/login')
@@ -243,6 +245,8 @@ def add_location(body:LocationCreate, user=Depends(require_user)):
 def calc_item(body:ItemCreate):
     validate_item(kind=body.kind, metal=body.metal, purity=body.purity,
                   gross_g=body.gross_g, diamond_ct=body.diamond_ct)
+    if body.kind=='JEWELLERY' and body.pieces != 1:
+        raise HTTPException(422,'Every finished jewellery piece must have its own unique tag; pieces must equal 1')
     if body.kind=='JEWELLERY' and decimal(body.diamond_ct)>0 and not body.components:
         raise HTTPException(422,'Diamond jewellery requires separate metal and diamond components')
     if body.kind in ('BULLION','LOOSE_METAL') and body.metal=='NONE':
@@ -252,6 +256,7 @@ def calc_item(body:ItemCreate):
         # multiplied by the apparent jewellery purity (which would count stones as metal).
         total_fine=Decimal(0)
         total_diamond=Decimal(0)
+        total_gemstone=Decimal(0)
         total_metal_gross=Decimal(0)
         for c in body.components:
             if c.type=='METAL':
@@ -265,10 +270,11 @@ def calc_item(body:ItemCreate):
                     raise HTTPException(422,'Stone/other components cannot specify metal purity')
             if c.type=='DIAMOND':
                 total_diamond+=decimal(c.carats)
-            else:
-                if decimal(c.carats)!=0:
-                    raise HTTPException(422,'Only diamond components may carry diamond carats in this starter')
-        if total_metal_gross + total_diamond/Decimal(5) > decimal(body.gross_g) + Decimal('0.0001'):
+            elif c.type=='GEMSTONE':
+                total_gemstone+=decimal(c.carats)
+            elif decimal(c.carats)!=0:
+                raise HTTPException(422,'Non-stone components cannot carry carats')
+        if total_metal_gross + (total_diamond+total_gemstone)/Decimal(5) > decimal(body.gross_g) + Decimal('0.0001'):
             raise HTTPException(422,'Declared metal and diamond components exceed finished gross weight')
         if decimal(body.diamond_ct)!=total_diamond:
             raise HTTPException(422,'Diamond carats must equal the sum of diamond components')
@@ -300,6 +306,10 @@ def get_item(item_id:str, user=Depends(require_user)):
     with connect() as db:
         item=require_row(db,'items',item_id)
         item['components']=[dict(x) for x in db.execute('SELECT * FROM components WHERE item_id=?',(item_id,))]
+        details=db.execute('SELECT * FROM item_details WHERE item_id=?',(item_id,)).fetchone()
+        item['details']=dict(details) if details else None
+        item['images']=[{k:v for k,v in dict(x).items() if k!='storage_key'} for x in db.execute(
+            'SELECT * FROM item_images WHERE item_id=? ORDER BY uploaded_at,id',(item_id,))]
         profile=db.execute('SELECT * FROM diamond_profiles WHERE item_id=?',(item_id,)).fetchone()
         item['diamond_profile']=dict(profile) if profile else None
         reservation=db.execute('SELECT order_id FROM item_reservations WHERE item_id=?',(item_id,)).fetchone()
@@ -333,6 +343,7 @@ def add_item(body:ItemCreate,user=Depends(require_user)):
                  (uid(),ident,c.type,c.description,c.metal,weight(c.purity),weight(c.gross_g),
                   fine(c.gross_g,c.purity) if c.type=='METAL' else weight(0),
                   weight(c.carats),c.pieces,c.shape,c.color,c.clarity,c.certificate_no))
+            insert_details(db,ident,body.details)
             item=require_row(db,'items',ident)
             record(db,user,ident,'STOCK_IN',f'IN-{body.tag.upper()}',None,item,'Initial stock entry')
         return {'id':ident,'tag':body.tag.upper()}
@@ -1049,3 +1060,134 @@ def dispatch_order(order_id:str,body:SalesDispatch,user=Depends(require_user)):
                 'total_inr':format(subt+tax,'.2f'),'cost_inr':format(cost,'.2f')}
     except sqlite3.IntegrityError as e:
         raise HTTPException(409,'Invoice number or stock tag already dispatched') from e
+
+# ---------------- Individual pieces, private photos & searchable catalogue (v0.5) ----------------
+DETAIL_FIELDS = ('jewellery_type','design_code','collection_name','size_label','size_system',
+                 'hallmark_huid','finish','refinery_brand','refinery_serial','making_charge_inr','remarks')
+
+def normalized_details(body: ItemDetails):
+    values=body.model_dump()
+    amount=decimal(values['making_charge_inr'])
+    if amount != amount.quantize(Decimal('0.01')):
+        raise HTTPException(422,'Making charge must have at most two decimal places')
+    values['making_charge_inr']=format(amount,'.2f')
+    return {k:(v.strip() if isinstance(v,str) else v) for k,v in values.items()}
+
+def insert_details(db,item_id,body:ItemDetails):
+    values=normalized_details(body)
+    cols=('item_id',)+DETAIL_FIELDS+('updated_at',)
+    params=(item_id,)+tuple(values[k] for k in DETAIL_FIELDS)+(now(),)
+    db.execute('INSERT INTO item_details('+','.join(cols)+') VALUES('+','.join('?' for _ in cols)+')',params)
+
+@app.put('/api/items/{item_id}/details')
+def update_item_details(item_id:str, body:ItemDetails, user=Depends(require_user)):
+    new=normalized_details(body)
+    with transaction() as db:
+        require_row(db,'items',item_id)
+        previous=db.execute('SELECT * FROM item_details WHERE item_id=?',(item_id,)).fetchone()
+        if previous:
+            old={k:previous[k] for k in DETAIL_FIELDS}
+            if new==old:
+                return {'ok':True, 'unchanged':True}
+            db.execute('UPDATE item_details SET '+','.join(k+'=?' for k in DETAIL_FIELDS)+',updated_at=? WHERE item_id=?',
+                       tuple(new[k] for k in DETAIL_FIELDS)+(now(),item_id))
+        else:
+            old=None
+            insert_details(db,item_id,body)
+        db.execute('INSERT INTO audit_events VALUES(?,?,?,?,?,?)',
+                   (uid(),user['user_id'],'ITEM_DETAILS_CHANGED',item_id,
+                    js({'before':old,'after':new}),now()))
+    return {'ok':True}
+
+@app.post('/api/items/{item_id}/images',status_code=201)
+async def upload_item_image(item_id:str, photo:UploadFile=File(...), user=Depends(require_user)):
+    """Private authenticated photo upload, limited to 5 MB; server strips metadata."""
+    import re
+    # Do not trust browser-supplied MIME or file extension; the decoder checks bytes.
+    raw=await photo.read(MAX_UPLOAD_BYTES+1)
+    data=clean_image(raw)
+    photo_id=uid()
+    key=photo_id.replace('-','')+'.jpg'
+    safe_name=(photo.filename or 'photo')[-150:]
+    digest=hashlib.sha256(data).hexdigest()
+    stored=False
+    try:
+        with transaction() as db:
+            require_row(db,'items',item_id)
+            count=db.execute('SELECT count(*) as n FROM item_images WHERE item_id=?',(item_id,)).fetchone()['n']
+            if count>=MAX_IMAGES_PER_ITEM:
+                raise HTTPException(409,'Maximum 8 photos per stock tag')
+            store_photo(key,data)
+            stored=True
+            db.execute('''INSERT INTO item_images(id,item_id,storage_key,filename,mime,size_bytes,
+                sha256,uploaded_by,uploaded_at) VALUES(?,?,?,?,?,?,?,?,?)''',
+                (photo_id,item_id,key,safe_name,'image/jpeg',len(data),digest,user['user_id'],now()))
+            db.execute('INSERT INTO audit_events VALUES(?,?,?,?,?,?)',
+                (uid(),user['user_id'],'ITEM_PHOTO_ADDED',item_id,
+                 js({'image_id':photo_id,'sha256':digest}),now()))
+    except Exception:
+        if stored:
+            discard_photo(key)
+        raise
+    finally:
+        await photo.close()
+    return {'id':photo_id, 'item_id':item_id, 'mime':'image/jpeg'}
+
+@app.get('/api/items/{item_id}/images/{image_id}')
+def get_private_image(item_id:str,image_id:str,user=Depends(require_user)):
+    import re
+    with connect() as db:
+        row=db.execute('SELECT storage_key FROM item_images WHERE id=? AND item_id=?',
+                       (image_id,item_id)).fetchone()
+    if not row or not re.fullmatch(r'[0-9a-f]{32}\.jpg',row['storage_key']):
+        raise HTTPException(404,'Photo not found')
+    data=read_photo(row['storage_key'])
+    return Response(content=data,media_type='image/jpeg',headers={'Cache-Control':'private, no-store'})
+
+INVENTORY_SORTS = {
+    'tag':'i.tag','newest':'i.created_at','style':'i.sku',
+    'type':'i.kind','jewellery_type':'d.jewellery_type',
+    'gross_weight':'CAST(i.gross_g AS NUMERIC)',
+    'fine_weight':'CAST(i.fine_g AS NUMERIC)',
+    'diamond_carats':'CAST(i.diamond_ct AS NUMERIC)',
+    'location':'l.code','custody':'i.custody'
+}
+
+@app.get('/api/inventory/search')
+def search_inventory(
+    q:str=Query('',max_length=120),kind:str='',metal:str='',custody:str='',
+    location_id:str='',sort_by:str='newest',sort_dir:str='desc',
+    limit:int=Query(50,ge=1,le=200),offset:int=Query(0,ge=0),
+    user=Depends(require_user)):
+    if sort_by not in INVENTORY_SORTS or sort_dir not in ('asc','desc'):
+        raise HTTPException(422,'Invalid stock sort setting')
+    for name,value,permitted in (
+        ('kind',kind,{'','BULLION','LOOSE_METAL','JEWELLERY','DIAMOND','GEMSTONE','OTHER'}),
+        ('metal',metal,{'','GOLD','SILVER','PLATINUM','NONE'}),
+        ('custody',custody,{'','OWN_STOCK','JANGAD_OUT','JANGAD_IN','AT_KARIGAR','CLIENT_SAFE_CUSTODY','SOLD'})):
+        if value not in permitted:
+            raise HTTPException(422,f'Invalid {name} filter')
+    where=[];params=[]
+    if q.strip():
+        where.append('''(LOWER(i.tag) LIKE LOWER(?) OR LOWER(i.sku) LIKE LOWER(?)
+         OR LOWER(i.description) LIKE LOWER(?) OR LOWER(d.design_code) LIKE LOWER(?)
+         OR LOWER(d.hallmark_huid) LIKE LOWER(?) OR LOWER(d.refinery_serial) LIKE LOWER(?))''')
+        params += ['%'+q.strip()+'%']*6
+    for col,val in [('i.kind',kind),('i.metal',metal),('i.custody',custody),('i.location_id',location_id)]:
+        if val:
+            where.append(col+'=?');params.append(val)
+    joins='''FROM items i JOIN locations l ON l.id=i.location_id
+    LEFT JOIN parties p ON p.id=i.custodian_party_id
+    LEFT JOIN item_details d ON d.item_id=i.id
+    LEFT JOIN item_reservations r ON r.item_id=i.id'''
+    clause=' WHERE '+' AND '.join(where) if where else ''
+    with connect() as db:
+        total=db.execute('SELECT COUNT(*) AS n '+joins+clause,params).fetchone()['n']
+        rows=db.execute('''SELECT i.*,l.code AS location_code,p.name AS custodian_name,
+        d.jewellery_type,d.design_code,d.size_label,d.hallmark_huid,
+        r.order_id AS reserved_order_id,
+        (SELECT im.id FROM item_images im WHERE im.item_id=i.id
+         ORDER BY im.uploaded_at,im.id LIMIT 1) AS cover_image_id '''+joins+clause+
+        ' ORDER BY '+INVENTORY_SORTS[sort_by]+' '+sort_dir.upper()+',i.id ASC LIMIT ? OFFSET ?',
+        params+[limit,offset])
+        return {'total':total,'limit':limit,'offset':offset,'items':[dict(r) for r in rows]}

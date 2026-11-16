@@ -47,6 +47,7 @@ class ItemCreate(Strict):
     ownership: Literal['OWNED','THIRD_PARTY'] = 'OWNED'
     custodian_party_id: str | None = None
     components: list[ComponentCreate] = Field(default_factory=list, max_length=100)
+    details: "ItemDetails" = Field(default_factory=lambda: ItemDetails())
 
 class Transfer(Strict):
     location_id: str
@@ -134,3 +135,17 @@ class SalesDispatch(Strict):
     output_tax_account_id: str | None = None
     output_tax_inr: str = '0'
     note: str = Field(default='', max_length=500)
+
+# v0.5: per-piece attributes. Style/SKU can be shared; physical tag is always unique.
+class ItemDetails(Strict):
+    jewellery_type: str = Field(default='', max_length=60)
+    design_code: str = Field(default='', max_length=80)
+    collection_name: str = Field(default='', max_length=80)
+    size_label: str = Field(default='', max_length=40)
+    size_system: str = Field(default='', max_length=32)
+    hallmark_huid: str = Field(default='', max_length=80)
+    finish: str = Field(default='', max_length=80)
+    refinery_brand: str = Field(default='', max_length=100)
+    refinery_serial: str = Field(default='', max_length=100)
+    making_charge_inr: str = Field(default='0', max_length=30)
+    remarks: str = Field(default='', max_length=1000)
