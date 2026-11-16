@@ -50,14 +50,14 @@ def _sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
-def _healthy_sqlite(db_file: Path) -> list[str]:
+def _healthy_sqlite(db_file: Path, *, allow_broken_references: bool = False) -> list[str]:
     try:
         con = sqlite3.connect(db_file.as_uri() + "?mode=ro", uri=True)
         with con:
             integrity = con.execute("PRAGMA integrity_check").fetchone()
             if not integrity or integrity[0] != "ok":
                 raise RecoveryError("Database integrity check failed")
-            if con.execute("PRAGMA foreign_key_check").fetchone():
+            if not allow_broken_references and con.execute("PRAGMA foreign_key_check").fetchone():
                 raise RecoveryError("Database has broken foreign-key references")
             mandatory = {"items", "item_images", "users", "movements", "parties", "sessions"}
             tables = {row[0] for row in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
