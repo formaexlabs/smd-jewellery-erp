@@ -62,7 +62,7 @@ def test_assets_and_auth_served_locally_and_privately(tmp_path,monkeypatch):
         assert c.get('/').status_code==200
         assert c.get('/static/ux.css').status_code==200
         assert c.get('/static/app.js').status_code==200
-        assert c.get('/api/health').json()['version']=='1.1.0'
+        assert c.get('/api/health').json()['version']=='1.2.0'
         assert c.get('/api/items').status_code==401
 
 

@@ -1,3 +1,10 @@
+## v1.2 — SMD genuine-brand desktop treatment (16 November 2026)
+- Replaced generic diamond placeholders in login and sidebar with original-logo asset slots; designed a local-only brand loader that never contacts external sites while the app runs.
+- Navy, ivory and restrained gold UI; original SMD artwork can appear on authenticated custody vouchers where appropriate.
+- Added explicit SMD-logo installer using official source or an SMD-approved file; original pixels preserved, correct Windows .ico generated, and branded EXE builds require the original asset.
+- Preserved all stock transactions, app security, offline SQLite defaults and module/navigation structure; added brand integration tests.
+- The original company artwork is **not embedded in the archive**, because its binary could not be downloaded in this environment. Original logo verification and a Windows EXE build are still required.
+
 # v1.1 — Operator-first usability stabilization (2026-11-16)
 
 - Reorganized 20 ERP screens into five everyday entries and three collapsible secondary navigation groups, retaining full module access.

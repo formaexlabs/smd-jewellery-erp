@@ -78,7 +78,7 @@ async function dashboard(){
   {n:'03',title:'Give stock to someone',text:'Issue 1 or 50 tagged pieces and track who has them.',action:'goto:custody',tone:'blue',verb:'Open party custody'},
   {n:'04',title:'Count physical stock',text:'Scan the pieces in a tray, vault or showroom.',action:'goto:tarij',tone:'lavender',verb:'Start stock counting'}
  ];
- return `<section class="welcome-banner"><div><div class="eyebrow">YOUR DAILY WORKSPACE</div><h1>What would you like to do?</h1><p>Start with a task. The software will keep each piece's details and movement history together.</p></div><span class="welcome-mark" aria-hidden="true">◇</span></section>`+
+ return `<section class="welcome-banner"><div><div class="eyebrow">YOUR DAILY WORKSPACE</div><h1>What would you like to do?</h1><p>Start with a task. The software will keep each piece's details and movement history together.</p></div><span class="welcome-mark" aria-hidden="true">SMD</span></section>`+
  `<section class="quick-tasks" aria-label="Common jewellery tasks">${tasks.map(t=>`<article class="quick-task ${t.tone}"><span class="quick-number">${t.n}</span><h2>${t.title}</h2><p>${t.text}</p>${button(t.verb,t.action,'outline quick-button')}</article>`).join('')}</section>`+
  `<div class="section-title section-title-spaced">Your stock at a glance <small>Figures are from the current stock book, not a physical count</small></div>`+
  `<div class="grid4">${metrics.map(x=>`<div class="card metric"><div class="label">${esc(x[0])}</div><div class="value stat-n">${x[1]}</div><div class="foot">${esc(x[2])}</div></div>`).join('')}</div>`+

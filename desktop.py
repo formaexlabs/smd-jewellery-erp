@@ -83,7 +83,7 @@ def run():
         server.should_exit=True
         raise RuntimeError('ERP local service did not become ready')
     try:
-        webview.create_window('SMD Jewellery ERP — Desktop',f'http://127.0.0.1:{port}',
+        webview.create_window('SMD Jewellery ERP',f'http://127.0.0.1:{port}',
                               width=1450,height=900,min_size=(900,600),
                               confirm_close=True)
         if sys.platform=='win32':webview.start(gui='edgechromium',debug=False)

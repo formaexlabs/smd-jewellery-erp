@@ -168,7 +168,7 @@ def home():
 
 @app.get('/api/health')
 def health():
-    return {'status': 'ok', 'mode': 'local-development', 'version': '1.1.0'}
+    return {'status': 'ok', 'mode': 'local-development', 'version': '1.2.0'}
 
 
 @app.post('/api/login')
@@ -1837,6 +1837,9 @@ def print_party_custody_document(doc_id:str,user=Depends(require_user)):
     .hint{color:#555;font-size:12px}@media print{.noprint{display:none}body{margin:10mm}}
     </style></head><body>'''
     html+='<div class="noprint">Use your browser’s Print command (Ctrl+P) to print this document.</div>'
+    # Print the exact official logo only if it has been installed by SMD.
+    if (HERE/'static'/'branding'/'smd-logo.png').is_file():
+        html+='<img src="/static/branding/smd-logo.png" alt="SMD official logo" style="width:135px;max-height:68px;object-fit:contain;float:right">'
     html+='<h1>SMD · Physical Stock Custody '+safe(doc['action'])+'</h1>'
     html+='<p><b>Voucher:</b> '+safe(doc['voucher_no'])+' &nbsp; <b>UTC:</b> '+safe(doc['created_at'])+'</p>'
     html+=('<p><b>From:</b> '+safe(doc['from_name'] or 'SMD premises')+

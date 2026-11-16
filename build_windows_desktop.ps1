@@ -2,12 +2,13 @@
 # This is an onedir build, so static assets ship with the native program.
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
+if (-not (Test-Path 'static\branding\smd-logo.png') -or -not (Test-Path 'static\branding\smd-icon.ico')) { throw 'Install the genuine SMD logo first: .\install_smd_brand_windows.ps1 -LogoFile C:\path\to\original-logo.png' }
 if (-not (Test-Path '.venv\Scripts\python.exe')) { py -3 -m venv .venv }
 $python = Join-Path $PSScriptRoot '.venv\Scripts\python.exe'
 & $python -m pip install -r requirements-desktop.txt 'pyinstaller>=6,<7'
 if ($LASTEXITCODE -ne 0) { throw 'Dependency installation failed' }
 & $python -m PyInstaller --noconfirm --clean --onedir --windowed `
-  --name SMD-Jewellery-ERP `
+  --name SMD-Jewellery-ERP --icon 'static\branding\smd-icon.ico' `
   --add-data 'static:static' `
   --collect-all webview `
   --hidden-import uvicorn.loops.auto --hidden-import uvicorn.loops.asyncio `

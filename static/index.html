@@ -3,10 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#111827">
+<meta name="theme-color" content="#172735">
 <title>SMD · Jewellery ERP</title>
 <link rel="stylesheet" href="/static/style.css">
 <link rel="stylesheet" href="/static/ux.css">
+<link rel="stylesheet" href="/static/brand.css">
+<script defer src="/static/brand.js"></script>
 <script defer src="/static/app.js"></script>
 <script defer src="/static/hardware.js"></script>
 <script defer src="/static/operations_v09.js"></script>
@@ -15,8 +17,8 @@
 <body>
 <div id="login" class="login-page" hidden>
   <form id="login-form" class="login-panel">
-    <div class="brandmark large">◆</div>
-    <div class="micro">INDEPENDENT DESKTOP ERP DEVELOPMENT BUILD</div>
+    <div class="smd-logo-lockup smd-logo-login" data-smd-brand><img class="smd-official-logo" src="/static/branding/smd-logo.png" alt="Official SMD company logo" hidden><span class="smd-logo-fallback" aria-label="SMD">SMD</span></div>
+    <div class="micro">PRIVATE DESKTOP APPLICATION</div>
     <h1>Welcome to SMD ERP</h1>
     <p>Sign in to manage jewellery, diamonds, precious metals and manufacturing stock.</p>
     <label>Username<input name="username" autocomplete="username" value="owner" required></label>
@@ -28,7 +30,7 @@
 </div>
 <div id="app-shell" class="shell" hidden>
   <aside class="sidebar">
-    <div class="brand"><span class="brandmark">◆</span><div><strong>SMD</strong><span>JEWELLERY ERP</span></div></div>
+    <div class="brand"><span class="smd-logo-lockup smd-logo-sidebar" data-smd-brand><img class="smd-official-logo" src="/static/branding/smd-logo.png" alt="Official SMD company logo" hidden><span class="smd-logo-fallback" aria-label="SMD">SMD</span></span><div class="smd-brand-title"><strong>SMD</strong><span>JEWELLERY ERP</span></div></div>
     <div class="nav-caption">YOUR WORKSPACE</div>
     <nav id="nav" aria-label="Main navigation">
       <div class="nav-group nav-group-main" aria-label="Daily work">
@@ -65,7 +67,7 @@
       </details>
     </nav>
     <button id="help-shortcuts" type="button" class="sidebar-help"><span aria-hidden="true">?</span> How to use SMD ERP</button>
-    <div class="sidebar-bottom"><span class="signal"></span> LOCAL DESKTOP · v1.1</div>
+    <div class="sidebar-bottom"><span class="signal"></span> LOCAL DESKTOP · v1.2</div>
   </aside>
   <div class="workspace">
     <header class="topbar">

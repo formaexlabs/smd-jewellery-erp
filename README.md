@@ -1,4 +1,4 @@
-# SMD Jewellery ERP v1.1 — operator-first desktop development build
+# SMD Jewellery ERP v1.2 — desktop branding and usability stabilization
 
 An original, local-first ERP developed from publicly documented jewellery, diamond, wholesale, inventory, and manufacturing workflows. This **is not SJE Plus** and does not include its protected source code, assets, or internal implementation. **Prototype / test data only.**
 
@@ -17,6 +17,12 @@ The new **Customer returns** screen allows selected individual sold tags to be r
 See [v1.0 lifecycle and acceptance plan](docs/v10-integrated-inventory-lifecycle.md). The optional, **not yet applied or live-tested** PostgreSQL file is `sql/smd_erp_v10_lifecycle_and_returns.sql` and depends on the v0.9 migration. The desktop application continues to use private local SQLite and does not accidentally migrate or connect to Bankverto.
 
 **v1.0 test status:** 63 local automated tests (including end-to-end round-trip stock scenarios and a v0.9 migration fixture). **Still a development prototype**; a Windows binary has not been built or commissioned on real jewellery equipment.
+
+## v1.2 — Genuine SMD branding, desktop first
+
+The interface now uses navy/gold/ivory branding and dedicated logo spaces. The app looks for `static/branding/smd-logo.png` in its **local** bundle and falls back to an SMD text wordmark rather than a fabricated symbol. The source archive cannot embed the original logo yet, because its official online image could not be fetched in the current development environment. Install the approved company asset once using `install_smd_brand_windows.ps1`, then build the branded Windows `.exe`. The Windows build now **requires** the original logo and uses the matching `smd-icon.ico`. See [branding and Windows identity guide](docs/v12-desktop-identity.md).
+
+**This product remains an offline-first native Windows window, not a public website.** No business-data migrations or cloud hosting are required for these visual changes.
 
 ## Desktop application (new in v0.9)
 
