@@ -1,6 +1,18 @@
-# SMD Jewellery ERP v1.4 — local-first desktop stabilization
+# SMD Jewellery ERP v1.5 — local-first desktop stabilization
 
 An original, local-first ERP developed from publicly documented jewellery, diamond, wholesale, inventory, and manufacturing workflows. This **is not SJE Plus** and does not include its protected source code, assets, or internal implementation. **Prototype / test data only.**
+
+## v1.5 — Inventory and accounting diagnostics; CodeRabbit readiness
+
+The read-only `inventory_audit.py` now checks component-level fine gold/silver/platinum
+weights, diamond carats, gross weight consistency, and journal unit/account
+mismatches. The original stock and accounting data are **never** repaired
+silently. A separate CodeRabbit configuration and review instructions are
+included at `.coderabbit.yaml` and `docs/coderabbit-review-plan.md`.
+Run `pytest -q` before release. The desktop executable has not been
+retested on Windows. **The private GitHub repository has not been created or
+published by the connected plugin.** CodeRabbit reviews only after its GitHub App
+is installed and an actual pull request is opened.
 
 ## v1.3.1 — Windows release verification helpers (no business logic changes)
 

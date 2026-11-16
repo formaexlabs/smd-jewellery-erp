@@ -1,3 +1,18 @@
+# v1.5 — Material integrity audit and CodeRabbit review preparation (16 November 2026)
+
+- Strengthened the strictly read-only item audit for invalid precious-metal weights/purity,
+  stored item/component fine-weight mismatches, diamond component totals,
+  and impossible aggregate gross jewellery weights.
+- The audit now flags posted vouchers with missing lines, invalid DR/CR direction,
+  and journal denominations different from their ledger account units even if
+  the voucher coincidentally balances numerically.
+- Added five regression tests for valid mixed-stone rings, deliberate component
+  tampering, fine-weight drift, wrong ledger unit, and empty vouchers.
+- Added repository-level `.coderabbit.yaml` path review instructions and
+  `docs/coderabbit-review-plan.md` for a private, PR-based SMD CodeRabbit review.
+- No stock values, business rules, database schema, online services, or brand
+  artwork changed. Still requires Windows and real-hardware acceptance testing.
+
 # v1.4 — Local recovery and read-only audit hardening
 
 - Safe verified local desktop backup and isolated restoration without overwriting a stock folder.

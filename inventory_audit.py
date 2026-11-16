@@ -8,7 +8,7 @@ import argparse
 import json
 import sqlite3
 from collections import defaultdict
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from pathlib import Path
 from recovery import local_source_paths, RecoveryError, _healthy_sqlite
 
@@ -25,6 +25,19 @@ def audit_database(database: Path) -> dict:
         db.row_factory = sqlite3.Row
         items = [dict(x) for x in db.execute('''SELECT i.*,l.kind AS location_kind
           FROM items i JOIN locations l ON l.id=i.location_id ORDER BY i.tag''')]
+        # Component values must reconcile to each physical tag. Metal fineness is
+        # not a sale/wastage allowance; stone carats are kept in separate units.
+        components = defaultdict(list)
+        for row in db.execute('SELECT * FROM components ORDER BY item_id,id'):
+            components[row['item_id']].append(dict(row))
+        def quantity(value):
+            try:
+                result = Decimal(str(value))
+                if not result.is_finite() or result < 0 or result != result.quantize(Decimal('0.0001')):
+                    raise InvalidOperation()
+                return result
+            except (InvalidOperation, ValueError, TypeError):
+                return None
         reservations = defaultdict(list)
         for row in db.execute('''SELECT r.item_id,r.order_id,o.status FROM item_reservations r
           JOIN sales_orders o ON o.id=r.order_id'''):
@@ -42,6 +55,52 @@ def audit_database(database: Path) -> dict:
         for item in items:
             tag = item['tag']; ident = item['id']; state = item['custody']
             reserved = reservations[ident]; held = custody[ident]; active_jobs = jobs[ident]
+            gross = quantity(item['gross_g'])
+            fine_weight = quantity(item['fine_g'])
+            diamonds = quantity(item['diamond_ct'])
+            purity = quantity(item['purity'])
+            if any(x is None for x in (gross, fine_weight, diamonds, purity)) or purity > 100:
+                issue('INVALID_ITEM_QUANTITY',tag,'Invalid gross/fine weight, diamond carats or purity')
+            else:
+                if fine_weight > gross:
+                    issue('FINE_EXCEEDS_GROSS',tag,'Recorded fine weight exceeds gross weight')
+                if item['metal'] == 'NONE' and not components[ident] and fine_weight != 0:
+                    issue('NONMETAL_FINE_WEIGHT',tag,'Item without metal/components has nonzero fine weight')
+            if components[ident]:
+                sum_fine = Decimal(0); sum_metal_gross = Decimal(0)
+                sum_diamond = Decimal(0); sum_gemstone = Decimal(0)
+                valid_components = True
+                for comp in components[ident]:
+                    c_gross = quantity(comp['gross_g']); c_fine = quantity(comp['fine_g'])
+                    c_purity = quantity(comp['purity']); c_carats = quantity(comp['carats'])
+                    if (any(x is None for x in (c_gross,c_fine,c_purity,c_carats))
+                            or c_purity > 100):
+                        issue('INVALID_COMPONENT_QUANTITY',tag,'Component '+comp['id']+' contains an invalid weight, purity or carat quantity')
+                        valid_components = False
+                        continue
+                    if comp['type'] == 'METAL':
+                        if comp['metal'] not in ('GOLD','SILVER','PLATINUM') or c_carats:
+                            issue('INVALID_METAL_COMPONENT',tag,'Metal component has an invalid metal or stone carats')
+                        expected_fine = (c_gross*c_purity/Decimal(100)).quantize(Decimal('0.0001'),rounding=ROUND_HALF_UP)
+                        if c_fine != expected_fine:
+                            issue('COMPONENT_FINE_MISMATCH',tag,'Stored component fine grams disagree with gross weight and purity')
+                        sum_fine += expected_fine; sum_metal_gross += c_gross
+                    else:
+                        if c_fine or c_purity or comp['metal'] not in ('NONE',None):
+                            issue('INVALID_STONE_COMPONENT',tag,'Nonmetal component contains metal fine weight or purity')
+                        if comp['type'] == 'DIAMOND':
+                            sum_diamond += c_carats
+                        elif comp['type'] == 'GEMSTONE':
+                            sum_gemstone += c_carats
+                        elif c_carats:
+                            issue('INVALID_OTHER_COMPONENT',tag,'Other component contains stone carats')
+                if valid_components:
+                    if fine_weight is not None and sum_fine != fine_weight:
+                        issue('ITEM_FINE_MISMATCH',tag,'Item fine weight does not match its individual metal components')
+                    if diamonds is not None and sum_diamond != diamonds:
+                        issue('ITEM_DIAMOND_MISMATCH',tag,'Item diamond carats do not match its diamond components')
+                    if gross is not None and (sum_metal_gross+(sum_diamond+sum_gemstone)/Decimal(5)) > gross+Decimal('0.0001'):
+                        issue('COMPONENT_GROSS_EXCEEDED',tag,'Metal and gemstone components exceed total gross jewellery weight')
             if item['kind'] == 'JEWELLERY' and item['pieces'] != 1:
                 issue('MULTI_PIECE_JEWELLERY',tag,'Finished jewellery requires one unique tag per piece')
             if state == 'OWN_STOCK' and (item['ownership'] != 'OWNED' or
@@ -75,9 +134,18 @@ def audit_database(database: Path) -> dict:
                 issue('PRODUCTION_CONFLICT',tag,'Open production conflicts with another stock commitment')
         # Journal totals must balance separately in every unit. Never add INR and grams.
         running = defaultdict(lambda: Decimal(0))
-        for row in db.execute('''SELECT l.voucher_id,l.unit,l.side,l.amount
-          FROM ledger_lines l ORDER BY l.voucher_id,l.id'''):
+        line_counts = defaultdict(int)
+        for row in db.execute('''SELECT l.voucher_id,l.unit,l.side,l.amount,
+          a.unit AS account_unit FROM ledger_lines l JOIN ledger_accounts a
+          ON a.id=l.account_id ORDER BY l.voucher_id,l.id'''):
             key = (row['voucher_id'], row['unit'])
+            line_counts[row['voucher_id']] += 1
+            if row['unit'] != row['account_unit']:
+                issue('JOURNAL_UNIT_MISMATCH',row['voucher_id'],
+                      'Ledger line unit disagrees with its account denomination')
+            if row['side'] not in ('DR','CR'):
+                issue('BAD_JOURNAL_SIDE',row['voucher_id'],'Ledger line has an invalid debit/credit direction')
+                continue
             try:
                 amount = Decimal(row['amount'])
                 if not amount.is_finite() or amount <= 0:
@@ -85,6 +153,9 @@ def audit_database(database: Path) -> dict:
                 running[key] += amount if row['side'] == 'DR' else -amount
             except (InvalidOperation, TypeError):
                 issue('BAD_JOURNAL_AMOUNT',row['voucher_id'],'Invalid ledger amount')
+        for row in db.execute('SELECT id FROM ledger_vouchers'):
+            if line_counts[row['id']] < 2:
+                issue('INCOMPLETE_VOUCHER',row['id'],'Posted voucher has fewer than two journal lines')
         for (voucher_id,unit),difference in running.items():
             if difference:
                 issue('UNBALANCED_VOUCHER',voucher_id,f'{unit}: debit/credit difference {difference}')

@@ -1,0 +1,36 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+# SMD Jewellery ERP: operator safety and non-destructive stock/accounting reviews.
+language: en-US
+reviews:
+  profile: assertive
+  path_instructions:
+    - path: "app.py"
+      instructions: |
+        Prioritize unique-tag custody correctness, reservations, permission checks,
+        CSRF/session controls, transactional rollback, and one-piece-per-tag enforcement.
+        Reject fixes that silently alter gold weights, ownership, audit history, or books.
+    - path: "operations_v*.py"
+      instructions: |
+        Trace source documents end to end across purchasing, manufacturing, stock
+        counts, Jangad, sales and customer returns. Guard idempotency, stale states,
+        exact Decimal calculations, and reverse-entry consistency.
+    - path: "inventory_audit.py"
+      instructions: |
+        Keep the audit strictly read-only and never alter stock or journals.
+        Report errors without inventing valuations or combining grams, carats, and INR.
+        Test intentional corruption and legitimate Jangad and Karigar states.
+    - path: "recovery.py"
+      instructions: |
+        Verify backup/restore isolation, SQLite snapshot integrity, photo checksums,
+        archive traversal defenses, and refusal to overwrite existing stock.
+        Preserve offline operation, and avoid leaking credentials or sensitive data.
+    - path: "static/**"
+      instructions: |
+        Keep the Windows embedded-webview interface keyboard accessible, fast,
+        offline-ready, and simple for staff who previously used paper or Excel.
+        Preserve approved SMD branding and avoid new remote assets.
+    - path: "tests/**"
+      instructions: |
+        Require focused regression tests for conflicting movements, multi-tag
+        batch rollback, quantity/fineness correctness, immutable postings, and
+        backup corruption. Use fictional stock data only.

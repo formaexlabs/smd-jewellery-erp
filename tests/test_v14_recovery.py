@@ -203,3 +203,73 @@ def test_manifest_rewrite_cannot_hide_photo_tampering(stock):
                 out.writestr(name,original.read(name))
     with pytest.raises(RecoveryError,match='stock record'):
         verify_backup(bad)
+
+
+def test_audit_recognizes_valid_mixed_gold_diamond_and_gemstone(stock):
+    c,h = stock['client'],stock['headers']
+    ring = c.post('/api/items',headers=h,json={
+        'tag':'MIXED-AUDIT-01','sku':'ONE-OF-ONE', 'description':'Gold diamond and ruby ring',
+        'kind':'JEWELLERY','metal':'NONE','purity':'0','gross_g':'8.5000',
+        'pieces':1,'diamond_ct':'0.2500', 'components':[
+            {'type':'METAL','description':'18K gold body','metal':'GOLD','purity':'75','gross_g':'8.0000'},
+            {'type':'DIAMOND','description':'Pave diamonds','pieces':4,'carats':'0.2500'},
+            {'type':'GEMSTONE','description':'Ruby','pieces':1,'carats':'0.5000'}
+        ]})
+    assert ring.status_code == 201, ring.text
+    assert audit_database(stock['db'])['issues_count'] == 0
+
+
+def test_audit_flags_item_and_component_fine_weight_drift(stock):
+    c,h = stock['client'],stock['headers']
+    ring = c.post('/api/items',headers=h,json={
+        'tag':'MIXED-AUDIT-02','sku':'ONE-OF-ONE','description':'18K gold diamond ring',
+        'kind':'JEWELLERY','metal':'NONE','purity':'0','gross_g':'8.2000',
+        'diamond_ct':'0.5000','pieces':1,'components':[
+            {'type':'METAL','description':'Gold','metal':'GOLD','purity':'75','gross_g':'8.0000'},
+            {'type':'DIAMOND','description':'Diamond','carats':'0.5000'}
+        ]})
+    assert ring.status_code == 201,ring.text
+    ident=ring.json()['id']
+    with sqlite3.connect(stock['db']) as con:
+        con.execute("UPDATE items SET fine_g='6.1000',diamond_ct='0.4000' WHERE id=?",(ident,))
+        con.execute("UPDATE components SET fine_g='6.0100' WHERE item_id=? AND type='METAL'",(ident,))
+    report=audit_database(stock['db'])
+    codes={p['code'] for p in report['issues'] if p['tag']=='MIXED-AUDIT-02'}
+    assert {'ITEM_FINE_MISMATCH','ITEM_DIAMOND_MISMATCH','COMPONENT_FINE_MISMATCH'} <= codes
+
+
+def test_audit_detects_booked_fine_exceeding_gross(stock):
+    with sqlite3.connect(stock['db']) as con:
+        con.execute("UPDATE items SET fine_g='9.0000' WHERE tag='RING-0123'")
+    codes={p['code'] for p in audit_database(stock['db'])['issues']}
+    assert 'FINE_EXCEEDS_GROSS' in codes
+
+
+def test_audit_detects_balanced_voucher_with_wrong_account_unit(stock):
+    from uuid import uuid4
+    with sqlite3.connect(stock['db']) as con:
+        user=con.execute('SELECT id FROM users LIMIT 1').fetchone()[0]
+        gold=str(uuid4()); inr=str(uuid4()); vou=str(uuid4())
+        con.execute('INSERT INTO ledger_accounts VALUES(?,?,?,?,?,?)',
+                    (gold,'TEST-GOLD','Test gold account','ASSET','GOLD_FINE_G','2026-11-16'))
+        con.execute('INSERT INTO ledger_accounts VALUES(?,?,?,?,?,?)',
+                    (inr,'TEST-CASH','Test cash account','ASSET','INR','2026-11-16'))
+        con.execute('INSERT INTO ledger_vouchers VALUES(?,?,?,?,?)',
+                    (vou,'BAD-UNIT-1','Wrong account unit','2026-11-16',user))
+        con.execute('INSERT INTO ledger_lines VALUES(?,?,?,?,?,?)',
+                    (str(uuid4()),vou,gold,'DR','INR','100.00'))
+        con.execute('INSERT INTO ledger_lines VALUES(?,?,?,?,?,?)',
+                    (str(uuid4()),vou,inr,'CR','INR','100.00'))
+    codes={p['code'] for p in audit_database(stock['db'])['issues']}
+    assert 'JOURNAL_UNIT_MISMATCH' in codes
+    assert 'UNBALANCED_VOUCHER' not in codes
+
+
+def test_audit_detects_empty_posted_voucher(stock):
+    from uuid import uuid4
+    with sqlite3.connect(stock['db']) as con:
+        user=con.execute('SELECT id FROM users LIMIT 1').fetchone()[0]
+        con.execute('INSERT INTO ledger_vouchers VALUES(?,?,?,?,?)',
+                    (str(uuid4()),'EMPTY-POST','No lines','2026-11-16',user))
+    codes={p['code'] for p in audit_database(stock['db'])['issues']}
+    assert 'INCOMPLETE_VOUCHER' in codes
