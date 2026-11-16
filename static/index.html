@@ -6,6 +6,7 @@
 <meta name="theme-color" content="#111827">
 <title>SMD · Jewellery ERP</title>
 <link rel="stylesheet" href="/static/style.css">
+<link rel="stylesheet" href="/static/ux.css">
 <script defer src="/static/app.js"></script>
 <script defer src="/static/hardware.js"></script>
 <script defer src="/static/operations_v09.js"></script>
@@ -28,43 +29,55 @@
 <div id="app-shell" class="shell" hidden>
   <aside class="sidebar">
     <div class="brand"><span class="brandmark">◆</span><div><strong>SMD</strong><span>JEWELLERY ERP</span></div></div>
-    <div class="side-section">WORKSPACE</div>
-    <nav id="nav">
-      <button data-view="dashboard" class="active"><span>◫</span> Overview</button>
-      <button data-view="inventory"><span>▦</span> Stock inventory</button>
-      <button data-view="purchases"><span>↧</span> Supplier purchases</button>
-      <button data-view="orders"><span>▤</span> Customer orders</button>
-      <button data-view="invoices"><span>↥</span> Sales invoices</button>
-      <button data-view="returns"><span>↩</span> Customer returns</button>
-      <button data-view="lifecycle"><span>◎</span> Piece lifecycle trace</button>
-      <button data-view="diamonds"><span>◇</span> Diamond register</button>
-      <button data-view="ledger"><span>▥</span> Voucher ledger</button>
-      <button data-view="settlements"><span>₹</span> Cash settlements</button>
-      <button data-view="jobs"><span>⌁</span> Manufacturing bags</button>
-      <button data-view="production"><span>⚙</span> Production stages</button>
-      <button data-view="custody"><span>⇄</span> Party custody / Jangad</button>
-      <button data-view="parties"><span>♧</span> Parties & artisans</button>
-      <button data-view="locations"><span>⌂</span> Locations</button>
-      <button data-view="tarij"><span>▤</span> Stock counting</button>
-      <button data-view="reconciliation"><span>◎</span> Discrepancy review</button>
-      <button data-view="hardware"><span>▣</span> Hardware station</button>
-      <button data-view="reports"><span>▥</span> Stock reports</button>
-      <button data-view="audit"><span>⦿</span> Movement audit</button>
+    <div class="nav-caption">YOUR WORKSPACE</div>
+    <nav id="nav" aria-label="Main navigation">
+      <div class="nav-group nav-group-main" aria-label="Daily work">
+        <span class="nav-group-label">Daily work</span>
+        <button type="button" data-view="dashboard" class="active" aria-current="page"><span aria-hidden="true">◫</span> Home</button>
+        <button type="button" data-view="inventory"><span aria-hidden="true">▦</span> Find & manage jewellery</button>
+        <button type="button" data-view="custody"><span aria-hidden="true">⇄</span> Give / receive stock</button>
+        <button type="button" data-view="tarij"><span aria-hidden="true">▤</span> Count physical stock</button>
+        <button type="button" data-view="hardware"><span aria-hidden="true">▣</span> Scan, weigh & print</button>
+      </div>
+      <details class="nav-group">
+        <summary>Buying & selling <span class="nav-arrow" aria-hidden="true">⌄</span></summary>
+        <button type="button" data-view="purchases"><span aria-hidden="true">↧</span> Receive purchase</button>
+        <button type="button" data-view="orders"><span aria-hidden="true">▤</span> Customer orders</button>
+        <button type="button" data-view="invoices"><span aria-hidden="true">↥</span> Sales records</button>
+        <button type="button" data-view="returns"><span aria-hidden="true">↩</span> Customer returns</button>
+      </details>
+      <details class="nav-group">
+        <summary>Workshop <span class="nav-arrow" aria-hidden="true">⌄</span></summary>
+        <button type="button" data-view="jobs"><span aria-hidden="true">⌁</span> Artisan job bags</button>
+        <button type="button" data-view="production"><span aria-hidden="true">⚙</span> Production stages</button>
+        <button type="button" data-view="diamonds"><span aria-hidden="true">◇</span> Diamond register</button>
+      </details>
+      <details class="nav-group">
+        <summary>Records & setup <span class="nav-arrow" aria-hidden="true">⌄</span></summary>
+        <button type="button" data-view="lifecycle"><span aria-hidden="true">◎</span> Piece history</button>
+        <button type="button" data-view="reconciliation"><span aria-hidden="true">◉</span> Resolve discrepancies</button>
+        <button type="button" data-view="reports"><span aria-hidden="true">▥</span> Stock & cost reports</button>
+        <button type="button" data-view="ledger"><span aria-hidden="true">▥</span> Accounts & journals</button>
+        <button type="button" data-view="settlements"><span aria-hidden="true">₹</span> Payments & receipts</button>
+        <button type="button" data-view="parties"><span aria-hidden="true">♧</span> People & businesses</button>
+        <button type="button" data-view="locations"><span aria-hidden="true">⌂</span> Vaults & locations</button>
+        <button type="button" data-view="audit"><span aria-hidden="true">⦿</span> Movement history</button>
+      </details>
     </nav>
-    <div class="side-section">STABILIZATION FOCUS</div>
-    <nav class="disabled-nav">
-      <span>Device commissioning</span><span>Verified backups & restore</span><span>Stock discrepancy approvals</span><span>Material &amp; cost reconciliation</span>
-    </nav>
-    <div class="sidebar-bottom"><span class="signal"></span> LOCAL DESKTOP · v1.0</div>
+    <button id="help-shortcuts" type="button" class="sidebar-help"><span aria-hidden="true">?</span> How to use SMD ERP</button>
+    <div class="sidebar-bottom"><span class="signal"></span> LOCAL DESKTOP · v1.1</div>
   </aside>
   <div class="workspace">
     <header class="topbar">
-      <div class="crumb"><button id="mobile-menu" aria-label="Menu">☰</button><span>Operations</span><span class="chevron">›</span><b id="crumb-label">Overview</b></div>
-      <div class="header-actions"><span class="prototype">PROTOTYPE · NOT LIVE</span><span id="current-user">Owner</span><button id="logout" class="outline tiny">Sign out</button></div>
+      <div class="crumb"><button id="mobile-menu" type="button" aria-label="Open menu" aria-expanded="false">☰</button><span class="desktop-crumb">Workspace</span><span class="chevron desktop-crumb">›</span><b id="crumb-label">Overview</b></div>
+      <div class="topbar-right">
+        <label class="global-find"><span aria-hidden="true">⌕</span><span class="sr-only">Find an item anywhere in the application</span><input id="global-find" autocomplete="off" placeholder="Find a stock tag or design…" aria-label="Find a stock tag or design"><kbd>Ctrl K</kbd></label>
+        <div class="header-actions"><span class="prototype">TEST BUILD</span><span id="current-user">Owner</span><button id="logout" class="outline tiny" type="button">Sign out</button></div>
+      </div>
     </header>
     <main id="content" class="content"></main>
   </div>
 </div>
 <div id="toast" role="status" aria-live="polite"></div>
-<dialog id="modal"><div class="dialog-head"><h2 id="modal-title">Action</h2><button id="close-modal" class="close" aria-label="Close">✕</button></div><div id="modal-body"></div></dialog>
+<dialog id="modal" aria-labelledby="modal-title"><div class="dialog-head"><h2 id="modal-title">Action</h2><button id="close-modal" class="close" aria-label="Close">✕</button></div><div id="modal-body"></div></dialog>
 </body></html>

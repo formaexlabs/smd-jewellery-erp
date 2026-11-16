@@ -1,6 +1,12 @@
-# SMD Jewellery ERP v1.0 — local-first desktop development build
+# SMD Jewellery ERP v1.1 — operator-first desktop development build
 
 An original, local-first ERP developed from publicly documented jewellery, diamond, wholesale, inventory, and manufacturing workflows. This **is not SJE Plus** and does not include its protected source code, assets, or internal implementation. **Prototype / test data only.**
+
+## New in v1.1 — simpler desktop workflow for paper/Excel operators
+
+The existing 20 destinations are organized into **Daily work**, collapsible **Buying & selling**, **Workshop**, and **Records & setup**. The new **Home** screen starts with four tasks: add a piece, find a piece, give stock to someone, and count stock. Use **Ctrl+K** to find any tagged piece. The inventory list now prioritizes photo, identity, gross/fine weight, holder and status; optional specialized filters are expandable. The new-piece form presents a short primary path with optional metal, stone, design and grading sections. Stock saves prevent duplicate submissions and show inline errors without losing entered data. Party issues show how many unique tags have been entered and flag repeated tags before submission. Focus visibility and narrow-screen layouts are improved. See [operator usability and acceptance guide](docs/v11-operator-usability.md).
+
+**Scope and status:** This is a UX/validation pass, not a new business module or a public web deployment. Existing stock-book and accounting safeguards remain. Browser visual testing against the running local server was blocked by administrator policy; validation includes the Python regression tests, generated-interface contract tests and authenticated local route checks. A real Windows workstation acceptance pass remains essential.
 
 ## Integrated stock lifecycle (new in v1.0)
 
@@ -10,7 +16,7 @@ The new **Customer returns** screen allows selected individual sold tags to be r
 
 See [v1.0 lifecycle and acceptance plan](docs/v10-integrated-inventory-lifecycle.md). The optional, **not yet applied or live-tested** PostgreSQL file is `sql/smd_erp_v10_lifecycle_and_returns.sql` and depends on the v0.9 migration. The desktop application continues to use private local SQLite and does not accidentally migrate or connect to Bankverto.
 
-**Current test status:** 63 local automated tests (including end-to-end round-trip stock scenarios and a v0.9 migration fixture). **Still a development prototype**; a Windows binary has not been built or commissioned on real jewellery equipment.
+**v1.0 test status:** 63 local automated tests (including end-to-end round-trip stock scenarios and a v0.9 migration fixture). **Still a development prototype**; a Windows binary has not been built or commissioned on real jewellery equipment.
 
 ## Desktop application (new in v0.9)
 

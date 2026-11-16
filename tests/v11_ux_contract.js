@@ -1,0 +1,105 @@
+// Headless UI contract tests: exercise the exact rendered HTML-producing
+// functions without needing a browser connection or live inventory records.
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
+const vm=require('node:vm');
+const root=path.resolve(__dirname,'..');
+const code=fs.readFileSync(path.join(root,'static/app.js'),'utf8').replace(/\ninit\(\);\s*$/,'');
+const ui=new Map();
+function element(selector){
+ if(!ui.has(selector))ui.set(selector,{
+  innerHTML:'',value:'',textContent:'',hidden:false,open:false,
+  classList:{add(){},remove(){},toggle(){}},
+  addEventListener(){},focus(){},showModal(){this.open=true;},close(){this.open=false;},
+  setAttribute(){},getAttribute(){return null;},querySelector(){return null;},
+  setSelectionRange(){},scrollTop:0,
+ });
+ return ui.get(selector);
+}
+const fakeData={
+ '/api/dashboard':{
+  total_items:51,items_in_vault:1,jangad_out:50,reserved_items:0,
+  fine_metal_g:{GOLD:'150.0000',SILVER:'0',PLATINUM:'0'},diamond_ct:'0',recent:[]
+ },
+};
+const example={id:'item-1',tag:'RING-0001',sku:'R-STYLE',description:'Gold ring & stones <untrusted>',
+ kind:'JEWELLERY',jewellery_type:'RING',metal:'GOLD',purity:'91.6000',purity_grade:'22K916',
+ metal_colour:'YELLOW',gross_g:'5.2500',fine_g:'4.8090',diamond_ct:'0.5000',size_label:'12',
+ custodian_name:'X',location_code:'PARTY-OUT',custody:'JANGAD_OUT',reserved_order_id:null,
+};
+const ctx={
+ hardwareStation:async()=>'',productionView:async()=>'',reconciliationView:async()=>'',
+ settlementsView:async()=>'',lifecycleView:async()=>'',salesReturnsView:async()=>'',
+ URLSearchParams,Number,Array,Set,Object,Date,Math,console,
+ window:{scrollTo(){},setTimeout(){},clearTimeout(){}},
+ setTimeout(){},clearTimeout(){},
+ requestAnimationFrame(){},
+ document:{querySelector:element,addEventListener(){},activeElement:null},
+ fetch:async url=>({ok:true,json:async()=>url.startsWith('/api/inventory/search?')
+   ?{items:[example],total:1,offset:0}:fakeData[url]||{}}),
+};
+vm.createContext(ctx);vm.runInContext(code,ctx);
+async function run(){
+ vm.runInContext(`state.user={username:'owner',csrf:'development-only'};state.locations=[{id:'vault-main',name:'Main Vault',code:'MAIN',kind:'VAULT'}];state.parties=[{id:'person-x',name:'X',kind:'CUSTOMER'}]`,ctx);
+ const dashboard=await vm.runInContext('dashboard()',ctx);
+ assert.match(dashboard,/What would you like to do\?/);
+ assert.equal((dashboard.match(/class="quick-task /g)||[]).length,4);
+ assert.match(dashboard,/Give stock to someone/);
+ assert.match(dashboard,/Count physical stock/);
+ const inventory=await vm.runInContext('inventory()',ctx);
+ assert(inventory.includes('Find &amp; manage jewellery'));
+ assert.match(inventory,/RING-0001/);
+ assert.match(inventory,/With recipient/);
+ assert(inventory.includes('&amp; stones &lt;untrusted&gt;'));
+ assert(!inventory.includes('Gold ring & stones <untrusted>'));
+ assert.match(inventory,/<details class="advanced-filters"/);
+ assert.match(inventory,/Search jewellery/);
+ assert.match(inventory,/Clear filters/);
+ vm.runInContext("openForm('item')",ctx);
+ const modal=element('#modal-body').innerHTML;
+ assert.match(modal,/Identify and weigh the piece/);
+ assert.match(modal,/Add a photo and save/);
+ assert.match(modal,/value="JEWELLERY"/);
+ assert(modal.includes("Design, size & hallmark"));
+ assert.match(modal,/Advanced classification/);
+ assert.match(modal,/form-error/);
+ assert.match(modal,/step="0.0001"/);
+ vm.runInContext("state.parties=[];openForm('custody-issue')",ctx);
+ assert.equal(element('#modal-title').textContent,'Add the recipient first');
+ vm.runInContext("state.parties=[{id:'person-x',name:'X',kind:'CUSTOMER'}];openForm('custody-issue')",ctx);
+ assert(element('#modal-body').innerHTML.includes('id="custody-tags"'));
+ assert(!modal.includes('name="gross_g" type="number"  value="0"'));
+ const parsed=vm.runInContext("parseTagList('RING-0001, RING-0002\\nRING-0003')",ctx);
+ assert.equal(parsed.length,3);
+ const status=vm.runInContext("statusBadge('AT_KARIGAR')",ctx);
+ assert.match(status,/With artisan/);
+ const html=fs.readFileSync(path.join(root,'static/index.html'),'utf8');
+ const views=[...html.matchAll(/data-view="([a-z]+)"/g)].map(x=>x[1]);
+ assert.equal(views.length,20);
+ assert.equal(new Set(views).size,20);
+ assert(html.includes('nav-group') && html.includes('id="global-find"'));
+ assert(html.includes('/static/ux.css'));
+ assert(html.includes('aria-labelledby="modal-title"'));
+ // The second (newer) inventory response must win even when the first request
+ // returns late. This reproduces rapid sorting/searching on a slow work PC.
+ let firstResolve,call=0;
+ ctx.fetch=async url=>{
+  if(url.startsWith('/api/inventory/search?')){
+   call++;
+   if(call===1)return new Promise(resolve=>{firstResolve=resolve});
+   return {ok:true,json:async()=>({items:[],total:0,offset:0})};
+  }
+  return {ok:true,json:async()=>fakeData[url]||{}};
+ };
+ const firstRender=vm.runInContext("state.view='inventory';render()",ctx);
+ const secondRender=vm.runInContext('render()',ctx);
+ await secondRender;
+ const freshest=element('#content').innerHTML;
+ assert(freshest.includes('No matching pieces'));
+ firstResolve({ok:true,json:async()=>({items:[example],total:1,offset:0})});
+ await firstRender;
+ assert.equal(element('#content').innerHTML,freshest);
+ console.log('v1.1 UI contract: 10 generated interface / interaction groups passed');
+}
+run().catch(e=>{console.error(e);process.exitCode=1});

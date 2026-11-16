@@ -1,3 +1,16 @@
+# v1.1 — Operator-first usability stabilization (2026-11-16)
+
+- Reorganized 20 ERP screens into five everyday entries and three collapsible secondary navigation groups, retaining full module access.
+- Added four task-based Home actions: add, find, give/receive, physical count; simple help for paper/Excel operators.
+- Added global Ctrl+K stock search and a compact photo-first inventory table with advanced filters hidden until requested.
+- Simplified one-piece entry to a guided identity/weight + photo flow, with optional stone/design/classification details in expandable sections.
+- Protected search focus and request ordering; stock submission now guards double sends and shows inline errors without clearing the form; closing a modified form asks before discarding data.
+- Added recipient issue tag-count/duplicate hints, accessible navigation and focus styles, reduced motion, and responsive layout refinements.
+- No database migrations, no new public dependencies and no changes to immutable inventory ledger rules. Local-first desktop model preserved.
+- Added operator acceptance guide and generated-UI contract tests. Actual Windows desktop visual/hardware acceptance still pending.
+
+---
+
 # v1.0 — single-tag source traceability and controlled customer returns
 
 - Added read-only **Piece lifecycle trace** with linked purchase costs, manufacturing stages, Karigar transfers, party/Jangad issues and returns, physical count snapshots/discrepancies, source sale invoices, scale observations and later customer returns. Added exception overview for inconsistent stock state.
