@@ -1,0 +1,248 @@
+"""SQLite persistence for the independent, local-only SMD ERP starter.
+
+Every business mutation must run inside a BEGIN IMMEDIATE transaction.
+Stock history and audit events are append-only even to direct SQL UPDATE/DELETE.
+"""
+from __future__ import annotations
+import os
+import sqlite3
+from pathlib import Path
+
+DB_PATH = os.environ.get("SMD_DB_PATH", str(Path(__file__).with_name("smd_data.sqlite3")))
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS users (
+ id TEXT PRIMARY KEY, username TEXT NOT NULL UNIQUE,
+ password_salt TEXT NOT NULL, password_hash TEXT NOT NULL,
+ role TEXT NOT NULL CHECK(role IN ('OWNER','MANAGER','OPERATOR')), created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS sessions (
+ token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id),
+ csrf TEXT NOT NULL, expires_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS parties (
+ id TEXT PRIMARY KEY, name TEXT NOT NULL, kind TEXT NOT NULL
+ CHECK(kind IN ('CUSTOMER','SUPPLIER','KARIGAR','BROKER','OTHER')),
+ phone TEXT, gstin TEXT, created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS locations (
+ id TEXT PRIMARY KEY, code TEXT NOT NULL UNIQUE, name TEXT NOT NULL,
+ kind TEXT NOT NULL CHECK(kind IN ('VAULT','SHOWROOM','DEPARTMENT','EXTERNAL'))
+);
+CREATE TABLE IF NOT EXISTS items (
+ id TEXT PRIMARY KEY, tag TEXT NOT NULL UNIQUE, sku TEXT NOT NULL,
+ description TEXT NOT NULL, kind TEXT NOT NULL
+ CHECK(kind IN ('BULLION','LOOSE_METAL','JEWELLERY','DIAMOND','GEMSTONE','OTHER')),
+ metal TEXT NOT NULL CHECK(metal IN ('GOLD','SILVER','PLATINUM','NONE')),
+ purity TEXT NOT NULL, pieces INTEGER NOT NULL CHECK(pieces > 0),
+ gross_g TEXT NOT NULL, fine_g TEXT NOT NULL, diamond_ct TEXT NOT NULL,
+ location_id TEXT NOT NULL REFERENCES locations(id),
+ custody TEXT NOT NULL CHECK(custody IN (
+ 'OWN_STOCK','JANGAD_OUT','JANGAD_IN','AT_KARIGAR','CLIENT_SAFE_CUSTODY','SOLD')),
+ ownership TEXT NOT NULL CHECK(ownership IN ('OWNED','THIRD_PARTY')),
+ custodian_party_id TEXT REFERENCES parties(id),
+ created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS components (
+ id TEXT PRIMARY KEY, item_id TEXT NOT NULL REFERENCES items(id),
+ type TEXT NOT NULL CHECK(type IN ('METAL','DIAMOND','GEMSTONE','OTHER')),
+ description TEXT NOT NULL, metal TEXT, purity TEXT,
+ gross_g TEXT NOT NULL, fine_g TEXT NOT NULL, carats TEXT NOT NULL,
+ pieces INTEGER NOT NULL, shape TEXT, color TEXT, clarity TEXT,
+ certificate_no TEXT
+);
+CREATE TABLE IF NOT EXISTS movements (
+ id TEXT PRIMARY KEY, item_id TEXT NOT NULL REFERENCES items(id),
+ action TEXT NOT NULL, voucher_no TEXT NOT NULL,
+ before_json TEXT, after_json TEXT NOT NULL,
+ actor_id TEXT NOT NULL REFERENCES users(id), note TEXT NOT NULL,
+ created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_movements_item ON movements(item_id,created_at);
+CREATE TABLE IF NOT EXISTS job_bags (
+ id TEXT PRIMARY KEY, bag_no TEXT NOT NULL UNIQUE,
+ item_id TEXT NOT NULL REFERENCES items(id),
+ party_id TEXT NOT NULL REFERENCES parties(id),
+ process TEXT NOT NULL, status TEXT NOT NULL
+ CHECK(status IN ('ISSUED','RECEIVED','CANCELLED')),
+ note TEXT NOT NULL, created_at TEXT NOT NULL, closed_at TEXT,
+ origin_location_id TEXT NOT NULL REFERENCES locations(id)
+);
+CREATE TABLE IF NOT EXISTS audit_events (
+ id TEXT PRIMARY KEY, actor_id TEXT NOT NULL REFERENCES users(id),
+ event_type TEXT NOT NULL, entity_id TEXT NOT NULL,
+ detail_json TEXT NOT NULL, created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_audit_events_at ON audit_events(created_at);
+CREATE TABLE IF NOT EXISTS stock_counts (
+ id TEXT PRIMARY KEY, location_id TEXT NOT NULL REFERENCES locations(id),
+ status TEXT NOT NULL CHECK(status IN ('OPEN','CLOSED')),
+ started_at TEXT NOT NULL, completed_at TEXT
+);
+CREATE TABLE IF NOT EXISTS stock_count_expected (
+ count_id TEXT NOT NULL REFERENCES stock_counts(id),
+ tag TEXT NOT NULL, PRIMARY KEY(count_id,tag)
+);
+CREATE TABLE IF NOT EXISTS stock_scans (
+ count_id TEXT NOT NULL REFERENCES stock_counts(id),
+ tag TEXT NOT NULL, scanned_at TEXT NOT NULL,
+ PRIMARY KEY(count_id,tag)
+);
+CREATE TRIGGER IF NOT EXISTS no_modify_movements BEFORE UPDATE ON movements
+BEGIN SELECT RAISE(ABORT, 'stock movements are immutable'); END;
+CREATE TRIGGER IF NOT EXISTS no_delete_movements BEFORE DELETE ON movements
+BEGIN SELECT RAISE(ABORT, 'stock movements are immutable'); END;
+CREATE TRIGGER IF NOT EXISTS no_modify_audit BEFORE UPDATE ON audit_events
+BEGIN SELECT RAISE(ABORT, 'audit events are immutable'); END;
+CREATE TRIGGER IF NOT EXISTS no_delete_audit BEFORE DELETE ON audit_events
+BEGIN SELECT RAISE(ABORT, 'audit events are immutable'); END;
+"""
+
+
+def connect() -> sqlite3.Connection:
+    from postgres_adapter import enabled, connect as pg_connect
+    if enabled():
+        return pg_connect()
+    db = sqlite3.connect(DB_PATH, timeout=10, isolation_level=None, check_same_thread=False)
+    db.row_factory = sqlite3.Row
+    db.execute("PRAGMA foreign_keys=ON")
+    db.execute("PRAGMA busy_timeout=10000")
+    return db
+
+
+def init_db():
+    from postgres_adapter import enabled
+    if enabled():
+        # PostgreSQL schema must be initialized separately from SQL migration.
+        with connect() as conn:
+            row=conn.execute("SELECT to_regclass('erp.sales_invoices') IS NOT NULL AS ready").fetchone()
+            if not row or not row['ready']:
+                raise RuntimeError('Apply sql/smd_erp_postgres.sql to a dedicated SMD database')
+        return
+    Path(DB_PATH).parent.mkdir(parents=True, exist_ok=True)
+    with connect() as db:
+        db.executescript(SCHEMA)
+        db.execute("INSERT OR IGNORE INTO locations(id, code, name, kind) VALUES(?,?,?,?)", ("vault-main", "MAIN", "Main Vault", "VAULT"))
+        db.execute("INSERT OR IGNORE INTO locations(id, code, name, kind) VALUES(?,?,?,?)", ("karigar-external", "KARIGAR-OUT", "External Karigar Custody", "EXTERNAL"))
+        db.execute("INSERT OR IGNORE INTO locations(id, code, name, kind) VALUES(?,?,?,?)", ("dispatch-external", "DISPATCHED", "Dispatched to Customer", "EXTERNAL"))
+
+# Schema extension v0.2. Every table is additive so existing v0.1 installations
+# upgrade without rewriting, deleting, or migrating their stock events.
+EXTENSION_SCHEMA = """
+CREATE TABLE IF NOT EXISTS diamond_profiles (
+ item_id TEXT PRIMARY KEY REFERENCES items(id),
+ shape TEXT NOT NULL, color TEXT NOT NULL, clarity TEXT NOT NULL,
+ cut_grade TEXT NOT NULL, lab TEXT NOT NULL, certificate_no TEXT NOT NULL,
+ fluorescence TEXT NOT NULL, treatment TEXT NOT NULL,
+ provenance TEXT NOT NULL, recorded_at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_diamond_cert
+ ON diamond_profiles(lab, certificate_no)
+ WHERE lab <> '' AND certificate_no <> '';
+CREATE TABLE IF NOT EXISTS sales_orders (
+ id TEXT PRIMARY KEY, order_no TEXT NOT NULL UNIQUE,
+ customer_id TEXT NOT NULL REFERENCES parties(id),
+ status TEXT NOT NULL CHECK(status IN ('DRAFT','CONFIRMED','CANCELLED')),
+ note TEXT NOT NULL, created_at TEXT NOT NULL, created_by TEXT NOT NULL REFERENCES users(id),
+ confirmed_at TEXT, cancelled_at TEXT
+);
+CREATE TABLE IF NOT EXISTS sales_order_lines (
+ id TEXT PRIMARY KEY, order_id TEXT NOT NULL REFERENCES sales_orders(id),
+ item_id TEXT NOT NULL REFERENCES items(id), quoted_inr TEXT NOT NULL,
+ UNIQUE(order_id,item_id)
+);
+CREATE INDEX IF NOT EXISTS ix_order_lines_item ON sales_order_lines(item_id);
+CREATE TABLE IF NOT EXISTS item_reservations (
+ item_id TEXT PRIMARY KEY REFERENCES items(id),
+ order_id TEXT NOT NULL REFERENCES sales_orders(id), reserved_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_reservation_order ON item_reservations(order_id);
+CREATE TABLE IF NOT EXISTS ledger_accounts (
+ id TEXT PRIMARY KEY, code TEXT NOT NULL UNIQUE, name TEXT NOT NULL,
+ type TEXT NOT NULL CHECK(type IN ('ASSET','LIABILITY','EQUITY','REVENUE','EXPENSE')),
+ unit TEXT NOT NULL CHECK(unit IN ('INR','GOLD_FINE_G','SILVER_FINE_G','PLATINUM_FINE_G','DIAMOND_CT')),
+ created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS ledger_vouchers (
+ id TEXT PRIMARY KEY, voucher_no TEXT NOT NULL UNIQUE, description TEXT NOT NULL,
+ posted_at TEXT NOT NULL, posted_by TEXT NOT NULL REFERENCES users(id)
+);
+CREATE TABLE IF NOT EXISTS ledger_lines (
+ id TEXT PRIMARY KEY, voucher_id TEXT NOT NULL REFERENCES ledger_vouchers(id),
+ account_id TEXT NOT NULL REFERENCES ledger_accounts(id),
+ side TEXT NOT NULL CHECK(side IN ('DR','CR')),
+ unit TEXT NOT NULL, amount TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_ledger_lines_account ON ledger_lines(account_id);
+CREATE TRIGGER IF NOT EXISTS no_ledger_lines_update BEFORE UPDATE ON ledger_lines
+ BEGIN SELECT RAISE(ABORT,'ledger lines are immutable'); END;
+CREATE TRIGGER IF NOT EXISTS no_ledger_lines_delete BEFORE DELETE ON ledger_lines
+ BEGIN SELECT RAISE(ABORT,'ledger lines are immutable'); END;
+CREATE TRIGGER IF NOT EXISTS no_ledger_vouchers_update BEFORE UPDATE ON ledger_vouchers
+ BEGIN SELECT RAISE(ABORT,'posted vouchers are immutable'); END;
+CREATE TRIGGER IF NOT EXISTS no_ledger_vouchers_delete BEFORE DELETE ON ledger_vouchers
+ BEGIN SELECT RAISE(ABORT,'posted vouchers are immutable'); END;
+"""
+
+_orig_init_db = init_db
+
+def init_db():
+    from postgres_adapter import enabled
+    _orig_init_db()
+    if enabled():
+        return
+    with connect() as db:
+        db.executescript(EXTENSION_SCHEMA)
+
+# v0.3 invoice and purchase source documents: append-only posting documents.
+SALES_EXTENSION_SCHEMA = """
+CREATE TABLE IF NOT EXISTS purchase_receipts (
+ id TEXT PRIMARY KEY, receipt_no TEXT NOT NULL UNIQUE,
+ supplier_id TEXT NOT NULL REFERENCES parties(id),
+ supplier_invoice_no TEXT NOT NULL,
+ item_id TEXT NOT NULL UNIQUE REFERENCES items(id),
+ net_cost_inr TEXT NOT NULL, input_tax_inr TEXT NOT NULL,
+ inventory_account_id TEXT NOT NULL REFERENCES ledger_accounts(id),
+ payable_account_id TEXT NOT NULL REFERENCES ledger_accounts(id),
+ posted_voucher_id TEXT NOT NULL UNIQUE REFERENCES ledger_vouchers(id),
+ received_at TEXT NOT NULL, received_by TEXT NOT NULL REFERENCES users(id)
+);
+CREATE TABLE IF NOT EXISTS sales_invoices (
+ id TEXT PRIMARY KEY, invoice_no TEXT NOT NULL UNIQUE,
+ order_id TEXT NOT NULL UNIQUE REFERENCES sales_orders(id),
+ customer_id TEXT NOT NULL REFERENCES parties(id),
+ subtotal_inr TEXT NOT NULL, output_tax_inr TEXT NOT NULL,
+ cost_inr TEXT NOT NULL,
+ posted_voucher_id TEXT NOT NULL UNIQUE REFERENCES ledger_vouchers(id),
+ dispatched_at TEXT NOT NULL, dispatched_by TEXT NOT NULL REFERENCES users(id),
+ note TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS sales_invoice_items (
+ invoice_id TEXT NOT NULL REFERENCES sales_invoices(id),
+ item_id TEXT NOT NULL UNIQUE REFERENCES items(id),
+ quoted_inr TEXT NOT NULL, cost_inr TEXT NOT NULL,
+ PRIMARY KEY(invoice_id,item_id)
+);
+CREATE TRIGGER IF NOT EXISTS no_purchase_receipts_update BEFORE UPDATE ON purchase_receipts
+ BEGIN SELECT RAISE(ABORT,'purchase receipts are immutable'); END;
+CREATE TRIGGER IF NOT EXISTS no_purchase_receipts_delete BEFORE DELETE ON purchase_receipts
+ BEGIN SELECT RAISE(ABORT,'purchase receipts are immutable'); END;
+CREATE TRIGGER IF NOT EXISTS no_sales_invoices_update BEFORE UPDATE ON sales_invoices
+ BEGIN SELECT RAISE(ABORT,'sales invoices are immutable'); END;
+CREATE TRIGGER IF NOT EXISTS no_sales_invoices_delete BEFORE DELETE ON sales_invoices
+ BEGIN SELECT RAISE(ABORT,'sales invoices are immutable'); END;
+CREATE TRIGGER IF NOT EXISTS no_sales_invoice_items_update BEFORE UPDATE ON sales_invoice_items
+ BEGIN SELECT RAISE(ABORT,'sales invoice lines are immutable'); END;
+CREATE TRIGGER IF NOT EXISTS no_sales_invoice_items_delete BEFORE DELETE ON sales_invoice_items
+ BEGIN SELECT RAISE(ABORT,'sales invoice lines are immutable'); END;
+"""
+
+_prev_init_db = init_db
+
+def init_db():
+    from postgres_adapter import enabled
+    _prev_init_db()
+    if enabled():
+        return
+    with connect() as db:
+        db.executescript(SALES_EXTENSION_SCHEMA)

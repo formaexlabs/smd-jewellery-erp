@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#111827">
+<title>SMD · Jewellery ERP</title>
+<link rel="stylesheet" href="/static/style.css">
+<script defer src="/static/app.js"></script>
+</head>
+<body>
+<div id="login" class="login-page" hidden>
+  <form id="login-form" class="login-panel">
+    <div class="brandmark large">◆</div>
+    <div class="micro">INDEPENDENT ERP DEVELOPMENT PROTOTYPE</div>
+    <h1>Welcome to SMD ERP</h1>
+    <p>Sign in to manage jewellery, diamonds, precious metals and manufacturing stock.</p>
+    <label>Username<input name="username" autocomplete="username" value="owner" required></label>
+    <label>Password<input name="password" type="password" autocomplete="current-password" placeholder="Your owner password" required></label>
+    <button class="primary block" type="submit">Sign in</button>
+    <p class="error" id="login-error"></p>
+    <p class="subtle small">Local-first software · No subscription or cloud connection required</p>
+  </form>
+</div>
+<div id="app-shell" class="shell" hidden>
+  <aside class="sidebar">
+    <div class="brand"><span class="brandmark">◆</span><div><strong>SMD</strong><span>JEWELLERY ERP</span></div></div>
+    <div class="side-section">WORKSPACE</div>
+    <nav id="nav">
+      <button data-view="dashboard" class="active"><span>◫</span> Overview</button>
+      <button data-view="inventory"><span>▦</span> Stock inventory</button>
+      <button data-view="purchases"><span>↧</span> Supplier purchases</button>
+      <button data-view="orders"><span>▤</span> Customer orders</button>
+      <button data-view="invoices"><span>↥</span> Sales invoices</button>
+      <button data-view="diamonds"><span>◇</span> Diamond register</button>
+      <button data-view="ledger"><span>▥</span> Voucher ledger</button>
+      <button data-view="jobs"><span>⌁</span> Manufacturing bags</button>
+      <button data-view="parties"><span>♧</span> Parties & artisans</button>
+      <button data-view="locations"><span>⌂</span> Locations</button>
+      <button data-view="tarij"><span>▤</span> Stock counting</button>
+      <button data-view="reports"><span>▥</span> Stock reports</button>
+      <button data-view="audit"><span>⦿</span> Movement audit</button>
+    </nav>
+    <div class="side-section">PLANNED EXPANSIONS</div>
+    <nav class="disabled-nav">
+      <span>GST-compliant invoice/POS</span><span>Multi-stage manufacturing</span><span>Design & CAD</span><span>Advanced reports</span>
+    </nav>
+    <div class="sidebar-bottom"><span class="signal"></span> LOCAL DEVELOPMENT · v0.3</div>
+  </aside>
+  <div class="workspace">
+    <header class="topbar">
+      <div class="crumb"><button id="mobile-menu" aria-label="Menu">☰</button><span>Operations</span><span class="chevron">›</span><b id="crumb-label">Overview</b></div>
+      <div class="header-actions"><span class="prototype">PROTOTYPE · NOT LIVE</span><span id="current-user">Owner</span><button id="logout" class="outline tiny">Sign out</button></div>
+    </header>
+    <main id="content" class="content"></main>
+  </div>
+</div>
+<div id="toast" role="status" aria-live="polite"></div>
+<dialog id="modal"><div class="dialog-head"><h2 id="modal-title">Action</h2><button id="close-modal" class="close" aria-label="Close">✕</button></div><div id="modal-body"></div></dialog>
+</body></html>

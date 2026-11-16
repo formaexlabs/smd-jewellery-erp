@@ -1,0 +1,77 @@
+# SMD Jewellery ERP v0.3 — independent functional prototype
+
+An original, local-first ERP developed from publicly documented jewellery, diamond, wholesale, inventory, and manufacturing workflows. This **is not SJE Plus** and does not include its protected source code, assets, or internal implementation. **Prototype / test data only.**
+
+## Quick start (local SQLite; no subscriptions)
+
+Requires Python 3.10+.
+
+- **Windows:** extract the release ZIP and run `start_windows.ps1` from the project directory.
+- **Linux/macOS:** run `./start_unix.sh`.
+- Or manually: `pip install -r requirements.txt` then set `SMD_ADMIN_PASSWORD` (a new unique password of at least 12 characters), and run `python -m uvicorn app:app --host 127.0.0.1 --port 8000`.
+
+Open <http://127.0.0.1:8000> and log in as `owner` with your initial password. The password is hashed using scrypt and the stored password is not reset by subsequent env changes. The web server should remain on loopback in this development build.
+
+## Functional modules
+
+- Stock inward, bullion and loose metal splitting, mixed jewellery components, fine metal and diamond weights, physical stock counts, Jangad custody, stock reports and append-only movements.
+- Party, location, loose diamond grading/certificate-reference register.
+- Manufacturing job bags (one item, artisan issue → receipt; no multi-stage wastage/metal yield yet).
+- Customer order drafts, multi-tag atomic reservations, cancellation before dispatch.
+- INR/metal/diamond-unit double-entry journal, posting immutability.
+- **NEW v0.3:** supplier purchase receipt of a newly tagged stock item, automatically posting Inventory + (optional manually verified input tax) versus Supplier Payable.
+- **NEW v0.3:** dispatch a confirmed customer order, permanently recording the sale, moving tags to third-party ownership, removing reservations, and automatically posting Receivable, Sales, manual output tax, Cost of Goods Sold and the corresponding Inventory credit.
+- **NEW v0.3:** purchase and sales source-document registers; fixed the order, diamond-grading and manual journal form submission handlers.
+
+All monetary amounts and metal weights are calculated with Python `Decimal`, not floating point. The posted voucher must balance per unit. The existing records are immutable at the movement/audit, purchase receipt, invoice and journal level. Transaction-level posting rolls back all state changes on validation failure.
+
+### Current constraints
+
+This is **not ready for production finance, taxes or public internet access**. Tax amounts are **manually entered**, not based on certified live GST rules. Invoice records are accounting/prototype documents and are **not** legal e-invoices/IRNs. Purchases currently receive one new stock tag per receipt; sales dispatch only supports tags with tracked source purchase costs. Sales returns/credit notes, multi-stage manufacturing costing, stone splits, weighing equipment, multiuser RBAC, certified statutory formats and fiscal lock/closing are still needed. Never upload sensitive real client or business data for this prototype.
+
+## Optional Supabase PostgreSQL database
+
+A **new separate SMD project** is required. **Do not run the migration on the existing Bankverto database.**
+
+1. Create a separate free Supabase project named something like `SMD-Jewellery-ERP`; do not reuse the Bankverto project. Free tiers can pause and do not include scheduled database backups.
+2. Run [`sql/smd_erp_postgres.sql`](sql/smd_erp_postgres.sql) in the new project's SQL Editor. This creates a private `erp` schema, server-only tables, source-record immutability triggers, and predefined locations. No `public` tables are created and the Data API roles get no access.
+3. Create a dedicated PostgreSQL login with a strong password and **only** permissions on the `erp` schema. Do this in the new project's SQL Editor. For example, using a *secret password you generate and never commit*:
+
+   ```sql
+   create role smd_erp_app login password 'REPLACE_WITH_A_NEW_STRONG_SECRET';
+   grant usage on schema erp to smd_erp_app;
+   grant select,insert,update,delete on all tables in schema erp to smd_erp_app;
+   -- Never grant create, truncate, owner or security definer privileges to the app.
+   ```
+
+   Configure the DB login via the project's **Connect** panel. Ensure TLS (`sslmode=require`), do not expose credentials in JavaScript, and prefer the session pooler for IPv4-only local hosts. The DB role is still a prototype-level service account; production authorization requires tenant isolation, real RBAC and RLS/approved access controls.
+4. Install the optional PostgreSQL dependencies: `pip install -r requirements-postgres.txt`.
+5. Set `SMD_DATABASE_URL` in the **server environment only** (see `.env.postgres.example`), then start the same FastAPI application. It uses PostgreSQL `SERIALIZABLE` transactions for business writes.
+6. To migrate an existing local SQLite prototype database, take a copy, then run the **dry-run** script `python tools/import_sqlite_to_supabase.py path/to/smd_data.sqlite3`. Review counts, then run with `--apply` **only if the new SMD destination is empty**, with the server DB URL set. The script refuses a destination containing existing business records and uses a single atomic transaction.
+
+**Status:** PostgreSQL schema/driver path and importer have been implemented and statically checked; there is no new SMD cloud project connected yet, so the PostgreSQL end-to-end path is **not live-database verified**. Existing Bankverto data and services have not been modified.
+
+## GitHub: separate private repository
+
+Recommended repository: `formaexlabs/smd-jewellery-erp` (**private**, separate from the two Bankverto repositories). If no repository exists yet, create an **empty private** GitHub repository under your account, with no auto-generated README. Then push the supplied source with Git:
+
+```bash
+cd smd-jewellery-erp
+git init -b main
+git add .
+git commit -m "Initial independent SMD Jewellery ERP v0.3"
+git remote add origin https://github.com/formaexlabs/smd-jewellery-erp.git
+git push -u origin main
+```
+
+Never commit `.env`, `.sqlite3` data, `.pem` credentials, exports, customer data, or private Supabase DB URLs. The ZIP intentionally excludes these files and temporary caches. A full Git bundle accompanies this release if you prefer importing the prepared history.
+
+## Testing, audit, backup
+
+```bash
+pytest -q
+node --check static/app.js     # optional if Node.js is installed
+python backup.py             # SQLite only, local copies; restore must be validated
+```
+
+See `docs/rea-evidence-and-parity.md`, `docs/research-and-roadmap.md`, and `docs/architecture-v03.md` for scope and limitations. This is an original software project with no paid runtime APIs.

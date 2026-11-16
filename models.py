@@ -1,0 +1,136 @@
+from pydantic import BaseModel, Field, ConfigDict
+from typing import Literal
+
+class Strict(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+
+class Login(Strict):
+    username: str
+    password: str
+
+class PartyCreate(Strict):
+    name: str = Field(min_length=2, max_length=160)
+    kind: Literal['CUSTOMER','SUPPLIER','KARIGAR','BROKER','OTHER']
+    phone: str = Field(default='', max_length=40)
+    gstin: str = Field(default='', max_length=25)
+
+class LocationCreate(Strict):
+    code: str = Field(min_length=2, max_length=32, pattern=r'^[A-Za-z0-9_-]+$')
+    name: str = Field(min_length=2, max_length=120)
+    kind: Literal['VAULT','SHOWROOM','DEPARTMENT','EXTERNAL']
+
+class ComponentCreate(Strict):
+    type: Literal['METAL','DIAMOND','GEMSTONE','OTHER']
+    description: str = Field(min_length=1, max_length=120)
+    metal: Literal['GOLD','SILVER','PLATINUM','NONE'] = 'NONE'
+    purity: str = '0'
+    gross_g: str = '0'
+    carats: str = '0'
+    pieces: int = Field(default=1, ge=1)
+    shape: str = Field(default='', max_length=40)
+    color: str = Field(default='', max_length=20)
+    clarity: str = Field(default='', max_length=20)
+    certificate_no: str = Field(default='', max_length=80)
+
+class ItemCreate(Strict):
+    tag: str = Field(min_length=3, max_length=80, pattern=r'^[A-Za-z0-9._/-]+$')
+    sku: str = Field(min_length=2, max_length=80)
+    description: str = Field(min_length=2, max_length=200)
+    kind: Literal['BULLION','LOOSE_METAL','JEWELLERY','DIAMOND','GEMSTONE','OTHER']
+    metal: Literal['GOLD','SILVER','PLATINUM','NONE']
+    purity: str = '0'
+    pieces: int = Field(default=1, ge=1)
+    gross_g: str = '0'
+    diamond_ct: str = '0'
+    location_id: str = 'vault-main'
+    custody: Literal['OWN_STOCK','JANGAD_IN','CLIENT_SAFE_CUSTODY'] = 'OWN_STOCK'
+    ownership: Literal['OWNED','THIRD_PARTY'] = 'OWNED'
+    custodian_party_id: str | None = None
+    components: list[ComponentCreate] = Field(default_factory=list, max_length=100)
+
+class Transfer(Strict):
+    location_id: str
+    custody: Literal['OWN_STOCK','JANGAD_OUT','JANGAD_IN','CLIENT_SAFE_CUSTODY']
+    party_id: str | None = None
+    voucher_no: str = Field(min_length=3, max_length=50)
+    note: str = Field(default='', max_length=500)
+
+class Split(Strict):
+    child_tag: str = Field(min_length=3, max_length=80, pattern=r'^[A-Za-z0-9._/-]+$')
+    child_gross_g: str
+    voucher_no: str = Field(min_length=3, max_length=50)
+    note: str = Field(default='', max_length=500)
+
+class JobIssue(Strict):
+    bag_no: str = Field(min_length=3, max_length=80)
+    item_id: str
+    party_id: str
+    process: str = Field(min_length=2, max_length=120)
+    note: str = Field(default='', max_length=500)
+
+class JobReceive(Strict):
+    note: str = Field(default='', max_length=500)
+
+class CountCreate(Strict):
+    location_id: str
+
+class CountScan(Strict):
+    tag: str = Field(min_length=3, max_length=80)
+
+class DiamondProfile(Strict):
+    shape: str = Field(min_length=1, max_length=40)
+    color: str = Field(min_length=1, max_length=30)
+    clarity: str = Field(min_length=1, max_length=30)
+    cut_grade: str = Field(default='', max_length=30)
+    lab: str = Field(default='', max_length=80)
+    certificate_no: str = Field(default='', max_length=100)
+    fluorescence: str = Field(default='', max_length=40)
+    treatment: str = Field(default='', max_length=80)
+    provenance: str = Field(default='', max_length=200)
+
+class OrderLine(Strict):
+    item_id: str
+    quoted_inr: str = '0'
+
+class OrderCreate(Strict):
+    order_no: str = Field(min_length=3, max_length=65)
+    customer_id: str
+    note: str = Field(default='', max_length=500)
+    lines: list[OrderLine] = Field(min_length=1, max_length=100)
+
+class AccountCreate(Strict):
+    code: str = Field(min_length=2, max_length=45, pattern=r'^[A-Za-z0-9._/-]+$')
+    name: str = Field(min_length=2, max_length=140)
+    type: Literal['ASSET','LIABILITY','EQUITY','REVENUE','EXPENSE']
+    unit: Literal['INR','GOLD_FINE_G','SILVER_FINE_G','PLATINUM_FINE_G','DIAMOND_CT']
+
+class LedgerLineCreate(Strict):
+    account_id: str
+    side: Literal['DR','CR']
+    amount: str
+
+class VoucherCreate(Strict):
+    voucher_no: str = Field(min_length=3, max_length=65)
+    description: str = Field(min_length=2, max_length=500)
+    lines: list[LedgerLineCreate] = Field(min_length=2, max_length=100)
+
+# v0.3 procurement and sales. All money is passed as decimal strings.
+class PurchaseReceive(Strict):
+    receipt_no: str = Field(min_length=3, max_length=65)
+    supplier_id: str
+    supplier_invoice_no: str = Field(default='', max_length=80)
+    item: ItemCreate
+    net_cost_inr: str
+    input_tax_inr: str = '0'
+    inventory_account_id: str
+    payable_account_id: str
+    input_tax_account_id: str | None = None
+
+class SalesDispatch(Strict):
+    invoice_no: str = Field(min_length=3, max_length=65)
+    receivable_account_id: str
+    sales_account_id: str
+    cogs_account_id: str
+    output_tax_account_id: str | None = None
+    output_tax_inr: str = '0'
+    note: str = Field(default='', max_length=500)
