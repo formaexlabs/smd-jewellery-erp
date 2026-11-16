@@ -361,6 +361,9 @@ def transfer(item_id:str,body:Transfer,user=Depends(require_user)):
     with transaction() as db:
         item=require_row(db,'items',item_id)
         ensure_not_reserved(db,item_id)
+        # Do not bypass an outstanding multi-piece Jangad voucher with a raw transfer.
+        if db.execute("SELECT 1 FROM party_custody_lines WHERE item_id=? AND status='OUTSTANDING'",(item_id,)).fetchone():
+            raise HTTPException(409,'This tag is outstanding with a party; return or reassign it through Party Custody')
         loc=require_row(db,'locations',body.location_id)
         if body.custody=='JANGAD_OUT' and loc['kind']!='EXTERNAL':
             raise HTTPException(422,'Outgoing Jangad must use an EXTERNAL location')
@@ -1187,7 +1190,7 @@ INVENTORY_SORTS = {
     'gross_weight':'CAST(i.gross_g AS NUMERIC)',
     'fine_weight':'CAST(i.fine_g AS NUMERIC)',
     'diamond_carats':'CAST(i.diamond_ct AS NUMERIC)',
-    'location':'l.code','custody':'i.custody',
+    'location':'l.code','custody':'i.custody','holder':'p.name',
     'fineness':'c.fineness_ppt','purity_grade':'c.purity_grade',
     'metal_colour':'c.metal_colour','metal_form':'c.metal_form',
     'jewellery_style':'c.jewellery_style','setting_style':'c.setting_style',
@@ -1199,7 +1202,7 @@ INVENTORY_SORTS = {
 @app.get('/api/inventory/search')
 def search_inventory(
     q:str=Query('',max_length=120),kind:str='',metal:str='',custody:str='',
-    location_id:str='',jewellery_type:str=Query('',max_length=60),
+    location_id:str='',party_id:str=Query('',max_length=128),jewellery_type:str=Query('',max_length=60),
     purity_grade_filter:str=Query('',max_length=20),metal_colour:str='',metal_form:str='',
     jewellery_style:str='',setting_style:str='',work_stage:str='',stone_origin:str='',
     stone_shape:str='',stone_colour:str=Query('',max_length=40),
@@ -1222,7 +1225,7 @@ def search_inventory(
          OR LOWER(i.description) LIKE LOWER(?) OR LOWER(d.design_code) LIKE LOWER(?)
          OR LOWER(d.hallmark_huid) LIKE LOWER(?) OR LOWER(d.refinery_serial) LIKE LOWER(?))''')
         params += ['%'+q.strip()+'%']*6
-    for col,val in [('i.kind',kind),('i.metal',metal),('i.custody',custody),('i.location_id',location_id)]:
+    for col,val in [('i.kind',kind),('i.metal',metal),('i.custody',custody),('i.location_id',location_id),('i.custodian_party_id',party_id)]:
         if val:
             where.append(col+'=?');params.append(val)
     for name,val in [('metal_colour',metal_colour),('metal_form',metal_form),('jewellery_style',jewellery_style),
@@ -1501,3 +1504,293 @@ def item_label_barcode(item_id:str,user=Depends(require_user)):
     drawing=createBarcodeDrawing('Code128', value=item['tag'],barWidth=0.88,barHeight=32,humanReadable=False)
     return Response(renderSVG.drawToString(drawing),media_type='image/svg+xml',
                     headers={'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'})
+
+
+# -------------------- v0.7: party-wise physical custody / Jangad --------------------
+from models import PartyIssueCreate, PartyReturnCreate, PartyReassignCreate
+
+
+def _custody_editor(user):
+    if user['role'] not in ('OWNER','MANAGER'):
+        raise HTTPException(403,'Only owner/manager may issue or receive entrusted stock')
+
+
+def _doc(db, user, voucher, action, from_party=None, to_party=None, note=''):
+    ident=uid()
+    db.execute('''INSERT INTO party_custody_documents
+        (id,voucher_no,action,from_party_id,to_party_id,created_by,created_at,note)
+        VALUES (?,?,?,?,?,?,?,?)''',
+        (ident,voucher.upper(),action,from_party,to_party,user['user_id'],now(),note))
+    return ident
+
+
+def _line(db, document_id, item, original_location, source_id=None):
+    ident=uid()
+    db.execute('''INSERT INTO party_custody_lines
+      (id,document_id,item_id,source_line_id,origin_location_id,tag_snapshot,
+       gross_g_snapshot,fine_g_snapshot,diamond_ct_snapshot,pieces_snapshot,status,changed_at)
+       VALUES(?,?,?,?,?,?,?,?,?,?,?,?)''',
+       (ident,document_id,item['id'],source_id,original_location,item['tag'],
+        item['gross_g'],item['fine_g'],item['diamond_ct'],item['pieces'],'OUTSTANDING',now()))
+    return ident
+
+
+def _custody_event(db, document_id, line_id, action, user):
+    db.execute('''INSERT INTO party_custody_events
+      (id,document_id,line_id,action,actor_id,created_at) VALUES(?,?,?,?,?,?)''',
+      (uid(),document_id,line_id,action,user['user_id'],now()))
+
+
+def _current_custody_line(db, line_id):
+    line=db.execute('''SELECT l.*,d.to_party_id AS party_id,d.voucher_no AS issue_voucher
+      FROM party_custody_lines l JOIN party_custody_documents d ON d.id=l.document_id
+      WHERE l.id=?''',(line_id,)).fetchone()
+    if not line:
+        raise HTTPException(404,'Custody issue line not found')
+    if line['status']!='OUTSTANDING':
+        raise HTTPException(409,'This piece is no longer outstanding under the selected voucher')
+    return dict(line)
+
+
+def _verify_custody_item(db, line):
+    item=require_row(db,'items',line['item_id'])
+    if (item['custody']!='JANGAD_OUT' or item['ownership']!='OWNED'
+        or item['custodian_party_id']!=line['party_id'] or item['pieces']!=1):
+        raise HTTPException(409,'Stock custody mismatch: reconcile this piece before proceeding')
+    return item
+
+
+def _selected_lines(db, ids):
+    if len(ids)!=len(set(ids)):
+        raise HTTPException(422,'Duplicate issue lines cannot be included in one voucher')
+    lines=[_current_custody_line(db,x) for x in ids]
+    party_ids={l['party_id'] for l in lines}
+    if len(party_ids)!=1:
+        raise HTTPException(422,'One document can process stock from one current holder only')
+    return lines
+
+
+@app.post('/api/party-custody/issue',status_code=201)
+def party_custody_issue(body: PartyIssueCreate, user=Depends(require_user)):
+    _custody_editor(user)
+    tags=[t.strip().upper() for t in body.tags]
+    if any(not re_full_tag(t) for t in tags):
+        raise HTTPException(422,'Every tag must be a valid stock identifier')
+    if len(set(tags))!=len(tags):
+        raise HTTPException(422,'Duplicate stock tags in the same issue')
+    try:
+        with transaction() as db:
+            party=require_row(db,'parties',body.party_id)
+            if party['kind']=='KARIGAR':
+                raise HTTPException(422,'Manufacturing issues to Karigars must use job bags')
+            # Validate ALL tags before any movement; transaction rollback also guards errors.
+            goods=[]
+            for tag in tags:
+                row=db.execute('SELECT * FROM items WHERE tag=?',(tag,)).fetchone()
+                if not row:
+                    raise HTTPException(404,f'Unknown stock tag: {tag}')
+                item=dict(row)
+                if item['custody']!='OWN_STOCK' or item['ownership']!='OWNED':
+                    raise HTTPException(409,f'Tag {tag} is not available in SMD-owned stock')
+                if item['pieces']!=1:
+                    raise HTTPException(422,f'Tag {tag} represents multiple pieces; serialize individually before issue')
+                loc=require_row(db,'locations',item['location_id'])
+                if loc['kind']=='EXTERNAL':
+                    raise HTTPException(409,f'Tag {tag} is not physically on-site')
+                ensure_not_reserved(db,item['id'])
+                if db.execute("SELECT 1 FROM party_custody_lines WHERE item_id=? AND status='OUTSTANDING'",(item['id'],)).fetchone():
+                    raise HTTPException(409,f'Tag {tag} already has an outstanding custody issue')
+                goods.append(item)
+            doc=_doc(db,user,body.voucher_no,'ISSUE',None,body.party_id,body.note)
+            for item in goods:
+                line_id=_line(db,doc,item,item['location_id'])
+                db.execute('''UPDATE items SET custody='JANGAD_OUT',custodian_party_id=?,
+                    location_id='party-external',updated_at=? WHERE id=?''',
+                    (body.party_id,now(),item['id']))
+                after=require_row(db,'items',item['id'])
+                record(db,user,item['id'],'PARTY_ISSUE',body.voucher_no,item,after,body.note)
+                _custody_event(db,doc,line_id,'ISSUED',user)
+        return {'document_id':doc,'voucher_no':body.voucher_no.upper(),'issued':len(goods),'party_id':body.party_id,'tags':tags}
+    except sqlite3.IntegrityError as exc:
+        response_error(exc)
+
+
+@app.post('/api/party-custody/return',status_code=201)
+def party_custody_return(body: PartyReturnCreate, user=Depends(require_user)):
+    _custody_editor(user)
+    try:
+        with transaction() as db:
+            loc=require_row(db,'locations',body.destination_location_id)
+            if loc['kind']=='EXTERNAL':
+                raise HTTPException(422,'Returns must be received at an internal physical location')
+            lines=_selected_lines(db,body.line_ids)
+            goods=[_verify_custody_item(db,l) for l in lines]
+            doc=_doc(db,user,body.voucher_no,'RETURN',lines[0]['party_id'],None,body.note)
+            for line,item in zip(lines,goods):
+                db.execute("UPDATE party_custody_lines SET status='RETURNED',changed_at=? WHERE id=?",
+                           (now(),line['id']))
+                db.execute('''UPDATE items SET custody='OWN_STOCK',custodian_party_id=NULL,
+                    location_id=?,updated_at=? WHERE id=?''',
+                    (body.destination_location_id,now(),item['id']))
+                after=require_row(db,'items',item['id'])
+                record(db,user,item['id'],'PARTY_RETURN',body.voucher_no,item,after,body.note)
+                _custody_event(db,doc,line['id'],'RETURNED',user)
+        return {'document_id':doc,'returned':len(lines),'party_id':lines[0]['party_id']}
+    except sqlite3.IntegrityError as exc:
+        response_error(exc)
+
+
+@app.post('/api/party-custody/transfer',status_code=201)
+def party_custody_reassign(body: PartyReassignCreate, user=Depends(require_user)):
+    _custody_editor(user)
+    try:
+        with transaction() as db:
+            destination=require_row(db,'parties',body.to_party_id)
+            if destination['kind']=='KARIGAR':
+                raise HTTPException(422,'Use manufacturing job bags when assigning stock to a Karigar')
+            lines=_selected_lines(db,body.line_ids)
+            origin_party=lines[0]['party_id']
+            if origin_party==body.to_party_id:
+                raise HTTPException(422,'Source and destination party must differ')
+            goods=[_verify_custody_item(db,l) for l in lines]
+            doc=_doc(db,user,body.voucher_no,'TRANSFER',origin_party,body.to_party_id,body.note)
+            for line,item in zip(lines,goods):
+                db.execute("UPDATE party_custody_lines SET status='TRANSFERRED',changed_at=? WHERE id=?",
+                           (now(),line['id']))
+                new_id=_line(db,doc,item,line['origin_location_id'],line['id'])
+                db.execute('UPDATE items SET custodian_party_id=?,updated_at=? WHERE id=?',
+                           (body.to_party_id,now(),item['id']))
+                after=require_row(db,'items',item['id'])
+                record(db,user,item['id'],'PARTY_REASSIGN',body.voucher_no,item,after,body.note)
+                _custody_event(db,doc,line['id'],'TRANSFERRED',user)
+                _custody_event(db,doc,new_id,'ISSUED',user)
+        return {'document_id':doc,'transferred':len(lines),'from_party_id':origin_party,'to_party_id':body.to_party_id}
+    except sqlite3.IntegrityError as exc:
+        response_error(exc)
+
+
+@app.get('/api/party-custody/outstanding')
+def party_custody_outstanding(party_id:str='',limit:int=Query(200,ge=1,le=500),
+                              offset:int=Query(0,ge=0),user=Depends(require_user)):
+    where=" WHERE l.status='OUTSTANDING'" + (' AND d.to_party_id=?' if party_id else '')
+    params=[party_id] if party_id else []
+    with connect() as db:
+        total=db.execute('''SELECT COUNT(*) AS n FROM party_custody_lines l
+            JOIN party_custody_documents d ON d.id=l.document_id'''+where,params).fetchone()['n']
+        lines=[dict(x) for x in db.execute('''SELECT l.*,d.voucher_no,d.to_party_id AS party_id,
+            d.created_at AS issued_at,p.name AS party_name,i.sku,i.description,i.kind,i.metal,i.custody,
+            i.custodian_party_id,i.location_id
+            FROM party_custody_lines l JOIN party_custody_documents d ON d.id=l.document_id
+            JOIN parties p ON p.id=d.to_party_id JOIN items i ON i.id=l.item_id'''+where+
+            ' ORDER BY d.created_at DESC, l.tag_snapshot ASC LIMIT ? OFFSET ?',params+[limit,offset])]
+    return {'total':total,'items':lines,'limit':limit,'offset':offset}
+
+
+@app.get('/api/party-custody/summary')
+def party_custody_summary(user=Depends(require_user)):
+    # Decimal sums are deliberately computed in Python, not on TEXT-stored quantities.
+    with connect() as db:
+        rows=[dict(x) for x in db.execute('''SELECT l.*,d.to_party_id AS party_id,
+            p.name AS party_name,i.custody,i.custodian_party_id,i.ownership,i.metal
+            FROM party_custody_lines l JOIN party_custody_documents d ON d.id=l.document_id
+            JOIN parties p ON p.id=d.to_party_id JOIN items i ON i.id=l.item_id
+            WHERE l.status='OUTSTANDING' ORDER BY p.name,l.tag_snapshot''')]
+        components=[dict(r) for r in db.execute("SELECT item_id,metal,fine_g FROM components WHERE type='METAL'")]
+        parties=[dict(r) for r in db.execute('SELECT id,name,kind FROM parties ORDER BY name')]
+        untracked=[dict(r) for r in db.execute('''SELECT i.id,i.tag,i.custodian_party_id
+            FROM items i LEFT JOIN party_custody_lines l ON l.item_id=i.id AND l.status='OUTSTANDING'
+            WHERE i.ownership='OWNED' AND i.custody='JANGAD_OUT' AND l.id IS NULL''')]
+    by_item={}
+    for comp in components:
+        by_item.setdefault(comp['item_id'],[]).append(comp)
+    metal_names={'GOLD':'gold_fine_g','SILVER':'silver_fine_g','PLATINUM':'platinum_fine_g'}
+    group={p['id']:{'party_id':p['id'],'party_name':p['name'],'party_kind':p['kind'],
+          'tags':0,'pieces':0,'gross_g':Decimal(0),'fine_g':Decimal(0),
+          'gold_fine_g':Decimal(0),'silver_fine_g':Decimal(0),'platinum_fine_g':Decimal(0),
+          'diamond_ct':Decimal(0),'mismatched_tags':[]} for p in parties}
+    for line in rows:
+        g=group[line['party_id']]
+        g['tags']+=1;g['pieces']+=line['pieces_snapshot']
+        for key,snap in (('gross_g','gross_g_snapshot'),('fine_g','fine_g_snapshot'),('diamond_ct','diamond_ct_snapshot')):
+            g[key]+=Decimal(line[snap])
+        parts=by_item.get(line['item_id'])
+        if parts:
+            for part in parts:
+                key=metal_names.get(part['metal'])
+                if key:g[key]+=Decimal(part['fine_g'])
+        else:
+            key=metal_names.get(line['metal'])
+            if key:g[key]+=Decimal(line['fine_g_snapshot'])
+        if (line['custody']!='JANGAD_OUT' or line['ownership']!='OWNED'
+            or line['custodian_party_id']!=line['party_id']):
+            g['mismatched_tags'].append(line['tag_snapshot'])
+    summary=[]
+    for g in group.values():
+        if g['tags']:
+            for key in ('gross_g','fine_g','gold_fine_g','silver_fine_g','platinum_fine_g','diamond_ct'):
+                g[key]=weight(g[key])
+            summary.append(g)
+    return {'parties':summary,'outstanding_pieces':sum(x['pieces'] for x in summary),
+            'untracked_jangad':untracked}
+
+
+@app.get('/api/party-custody/documents')
+def party_custody_documents(limit:int=Query(100,ge=1,le=500),user=Depends(require_user)):
+    with connect() as db:
+        docs=[dict(x) for x in db.execute('''SELECT d.*,fp.name AS from_party_name,tp.name AS to_party_name
+            FROM party_custody_documents d LEFT JOIN parties fp ON fp.id=d.from_party_id
+            LEFT JOIN parties tp ON tp.id=d.to_party_id
+            ORDER BY d.created_at DESC,d.voucher_no DESC LIMIT ?''',(limit,))]
+        for doc in docs:
+            doc['events']=[dict(x) for x in db.execute('''SELECT e.action,l.tag_snapshot AS tag,
+              l.gross_g_snapshot AS gross_g,l.fine_g_snapshot AS fine_g,l.diamond_ct_snapshot AS diamond_ct
+              FROM party_custody_events e JOIN party_custody_lines l ON l.id=e.line_id
+              WHERE e.document_id=? ORDER BY l.tag_snapshot,e.action''',(doc['id'],))]
+    return docs
+
+
+@app.get('/api/party-custody/documents/{doc_id}/print')
+def print_party_custody_document(doc_id:str,user=Depends(require_user)):
+    # Human-readable voucher: each tag and signature; not a tax invoice.
+    from html import escape
+    with connect() as db:
+        doc=db.execute('''SELECT d.*,fp.name AS from_name,tp.name AS to_name,u.username
+             FROM party_custody_documents d
+             LEFT JOIN parties fp ON fp.id=d.from_party_id
+             LEFT JOIN parties tp ON tp.id=d.to_party_id
+             JOIN users u ON u.id=d.created_by WHERE d.id=?''',(doc_id,)).fetchone()
+        if not doc:
+            raise HTTPException(404,'Custody document not found')
+        events=[dict(e) for e in db.execute('''SELECT l.tag_snapshot AS tag,l.gross_g_snapshot AS gross_g,
+             l.fine_g_snapshot AS fine_g,l.diamond_ct_snapshot AS diamond_ct,
+             i.description AS description,e.action
+             FROM party_custody_events e JOIN party_custody_lines l ON l.id=e.line_id
+             JOIN items i ON i.id=l.item_id WHERE e.document_id=?
+             ORDER BY l.tag_snapshot,e.action''',(doc_id,))]
+    safe=lambda v:escape(str(v or ''),quote=True)
+    # Transfer creates two events per physical item; show each tag exactly once.
+    distinct={}
+    for event in events:
+        distinct.setdefault(event['tag'],event)
+    rows=''.join('<tr><td>'+str(n)+'</td><td>'+safe(e['tag'])+'</td><td>'+safe(e['description'])+
+        '</td><td>'+safe(e['gross_g'])+'</td><td>'+safe(e['fine_g'])+
+        '</td><td>'+safe(e['diamond_ct'])+'</td></tr>' for n,e in enumerate(distinct.values(),1))
+    html='''<!doctype html><html lang="en"><head><meta charset="utf-8">
+    <title>SMD Stock Custody Voucher</title><style>
+    body{font:14px Arial,sans-serif;max-width:950px;margin:24px auto;color:#172031}
+    h1{font-size:24px} table{width:100%;border-collapse:collapse;margin:20px 0}
+    th,td{border:1px solid #a8b3c5;padding:8px;text-align:left;font-size:13px}
+    th{background:#eff3f7}.sign{display:flex;justify-content:space-between;margin-top:80px}
+    .hint{color:#555;font-size:12px}@media print{.noprint{display:none}body{margin:10mm}}
+    </style></head><body>'''
+    html+='<div class="noprint">Use your browser’s Print command (Ctrl+P) to print this document.</div>'
+    html+='<h1>SMD · Physical Stock Custody '+safe(doc['action'])+'</h1>'
+    html+='<p><b>Voucher:</b> '+safe(doc['voucher_no'])+' &nbsp; <b>UTC:</b> '+safe(doc['created_at'])+'</p>'
+    html+=('<p><b>From:</b> '+safe(doc['from_name'] or 'SMD premises')+
+           ' &nbsp; <b>To:</b> '+safe(doc['to_name'] or 'SMD premises')+'</p>')
+    html+='<p><b>Recorded by:</b> '+safe(doc['username'])+' &nbsp; <b>Piece count:</b> '+str(len(distinct))+'</p>'
+    html+='<p><b>Remarks:</b> '+safe(doc['note'])+'</p>'
+    html+='<table><thead><tr><th>#</th><th>Unique tag</th><th>Piece description</th><th>Gross g</th><th>Fine g*</th><th>Diamond ct</th></tr></thead><tbody>'+rows+'</tbody></table>'
+    html+='<p class="hint">*Fine weight is recorded per piece. Do not combine different metal types into one financial settlement. A custody memo is not an invoice and does not transfer legal ownership.</p>'
+    html+='<div class="sign"><span>Issued / authorised by: __________________</span><span>Received by: __________________</span></div></body></html>'
+    return Response(html,media_type='text/html',headers={'Cache-Control':'private, no-store'})

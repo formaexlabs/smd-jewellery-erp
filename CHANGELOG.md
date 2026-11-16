@@ -1,3 +1,16 @@
+# v0.7 — Party-wise tagged custody and Jangad vouchers
+
+- Implemented recipient-wise, immutable source vouchers for issuing up to 250 **individually tagged** pieces to a customer/broker/party; ownership remains with SMD.
+- Added atomic partial returns of selected tags and direct X → Y handover, linked to each original issue line and preserving the complete movement/audit chain.
+- Added a current-holder balance and outstanding-detail screen with paged results and holder search/sorting in the main inventory catalogue.
+- Gold, silver and platinum fine weights appear as separate recipient totals; mixed-metal items are classified through their components.
+- Printable authenticated issue, return and handover slips show unique tags and signature lines; these are **not tax invoices**.
+- Conflict protection: duplicate vouchers/tags, already-outstanding items, reserved items, raw direct-transfer bypass, cross-holder returns, untagged multi-piece lots and external-location receipts are blocked.
+- Deployed the private Supabase custody schema and separate external Jangad placeholder; now **28 ERP tables** in the SMD project with no direct public API access; live FastAPI database connection remains unverified.
+- 41 automated tests pass locally, including the exact 50-to-X, 1-to-Y, partial returns, transfers, rollback, immutability and sample-sheet import scenarios.
+
+---
+
 # v0.6 — Bulk onboarding, gold/diamond taxonomy and stock labels
 
 - CSV/XLSX imports with exact-piece records, validation preview, duplicate checks, atomic application and source audit events; max 2,000 rows per batch.

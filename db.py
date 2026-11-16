@@ -125,6 +125,7 @@ def init_db():
         db.execute("INSERT OR IGNORE INTO locations(id, code, name, kind) VALUES(?,?,?,?)", ("vault-main", "MAIN", "Main Vault", "VAULT"))
         db.execute("INSERT OR IGNORE INTO locations(id, code, name, kind) VALUES(?,?,?,?)", ("karigar-external", "KARIGAR-OUT", "External Karigar Custody", "EXTERNAL"))
         db.execute("INSERT OR IGNORE INTO locations(id, code, name, kind) VALUES(?,?,?,?)", ("dispatch-external", "DISPATCHED", "Dispatched to Customer", "EXTERNAL"))
+        db.execute("INSERT OR IGNORE INTO locations(id, code, name, kind) VALUES(?,?,?,?)", ("party-external", "PARTY-OUT", "Party Jangad / Approval Custody", "EXTERNAL"))
 
 # Schema extension v0.2. Every table is additive so existing v0.1 installations
 # upgrade without rewriting, deleting, or migrating their stock events.
@@ -326,3 +327,69 @@ def init_db():
         return
     with connect() as db:
         db.executescript(TAXONOMY_SCHEMA)
+
+
+# v0.7: Party-wise Jangad / approval stock: one row per unique physical tag.
+# Documents and events are immutable; active line status is maintained only by
+# controlled return/transfer operations in the same DB transaction.
+PARTY_CUSTODY_SCHEMA = """
+CREATE TABLE IF NOT EXISTS party_custody_documents (
+ id TEXT PRIMARY KEY, voucher_no TEXT NOT NULL UNIQUE,
+ action TEXT NOT NULL CHECK(action IN ('ISSUE','RETURN','TRANSFER')),
+ from_party_id TEXT REFERENCES parties(id),
+ to_party_id TEXT REFERENCES parties(id),
+ created_by TEXT NOT NULL REFERENCES users(id),
+ created_at TEXT NOT NULL, note TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS party_custody_lines (
+ id TEXT PRIMARY KEY,
+ document_id TEXT NOT NULL REFERENCES party_custody_documents(id),
+ item_id TEXT NOT NULL REFERENCES items(id),
+ source_line_id TEXT REFERENCES party_custody_lines(id),
+ origin_location_id TEXT NOT NULL REFERENCES locations(id),
+ tag_snapshot TEXT NOT NULL,
+ gross_g_snapshot TEXT NOT NULL, fine_g_snapshot TEXT NOT NULL,
+ diamond_ct_snapshot TEXT NOT NULL, pieces_snapshot INTEGER NOT NULL CHECK(pieces_snapshot=1),
+ status TEXT NOT NULL CHECK(status IN ('OUTSTANDING','RETURNED','TRANSFERRED')),
+ changed_at TEXT NOT NULL,
+ UNIQUE(document_id,item_id)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_party_tag_outstanding ON party_custody_lines(item_id)
+ WHERE status='OUTSTANDING';
+CREATE INDEX IF NOT EXISTS ix_party_line_document ON party_custody_lines(document_id,status);
+CREATE TABLE IF NOT EXISTS party_custody_events (
+ id TEXT PRIMARY KEY, document_id TEXT NOT NULL REFERENCES party_custody_documents(id),
+ line_id TEXT NOT NULL REFERENCES party_custody_lines(id),
+ action TEXT NOT NULL CHECK(action IN ('ISSUED','RETURNED','TRANSFERRED')),
+ actor_id TEXT NOT NULL REFERENCES users(id), created_at TEXT NOT NULL,
+ UNIQUE(document_id,line_id,action)
+);
+CREATE INDEX IF NOT EXISTS ix_party_event_line ON party_custody_events(line_id,created_at);
+CREATE TRIGGER IF NOT EXISTS no_party_docs_update BEFORE UPDATE ON party_custody_documents
+ BEGIN SELECT RAISE(ABORT,'party custody documents are immutable'); END;
+CREATE TRIGGER IF NOT EXISTS no_party_docs_delete BEFORE DELETE ON party_custody_documents
+ BEGIN SELECT RAISE(ABORT,'party custody documents are immutable'); END;
+CREATE TRIGGER IF NOT EXISTS no_party_events_update BEFORE UPDATE ON party_custody_events
+ BEGIN SELECT RAISE(ABORT,'party custody events are immutable'); END;
+CREATE TRIGGER IF NOT EXISTS no_party_events_delete BEFORE DELETE ON party_custody_events
+ BEGIN SELECT RAISE(ABORT,'party custody events are immutable'); END;
+CREATE TRIGGER IF NOT EXISTS no_party_line_delete BEFORE DELETE ON party_custody_lines
+ BEGIN SELECT RAISE(ABORT,'party custody issue lines cannot be deleted'); END;
+CREATE TRIGGER IF NOT EXISTS no_party_line_rewrite BEFORE UPDATE ON party_custody_lines
+ WHEN NEW.id<>OLD.id OR NEW.document_id<>OLD.document_id OR NEW.item_id<>OLD.item_id
+ OR IFNULL(NEW.source_line_id,'')<>IFNULL(OLD.source_line_id,'')
+ OR NEW.origin_location_id<>OLD.origin_location_id OR NEW.tag_snapshot<>OLD.tag_snapshot
+ OR NEW.gross_g_snapshot<>OLD.gross_g_snapshot OR NEW.fine_g_snapshot<>OLD.fine_g_snapshot
+ OR NEW.diamond_ct_snapshot<>OLD.diamond_ct_snapshot OR NEW.pieces_snapshot<>OLD.pieces_snapshot
+ OR NOT (OLD.status='OUTSTANDING' AND NEW.status IN ('RETURNED','TRANSFERRED'))
+ BEGIN SELECT RAISE(ABORT,'party custody identity and history cannot be rewritten'); END;
+"""
+_prev_init_db_party_custody = init_db
+
+def init_db():
+    from postgres_adapter import enabled
+    _prev_init_db_party_custody()
+    if enabled():
+        return
+    with connect() as db:
+        db.executescript(PARTY_CUSTODY_SCHEMA)

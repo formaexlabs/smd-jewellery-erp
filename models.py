@@ -151,3 +151,23 @@ class ItemDetails(Strict):
     refinery_serial: str = Field(default='', max_length=100)
     making_charge_inr: str = Field(default='0', max_length=30)
     remarks: str = Field(default='', max_length=1000)
+
+
+# v0.7 party-wise custody: piece identity, never an anonymous aggregate quantity.
+class PartyIssueCreate(Strict):
+    party_id: str
+    voucher_no: str = Field(min_length=3,max_length=60,pattern=r'^[A-Za-z0-9._/-]+$')
+    tags: list[str] = Field(min_length=1,max_length=250)
+    note: str = Field(default='',max_length=500)
+
+class PartyReturnCreate(Strict):
+    voucher_no: str = Field(min_length=3,max_length=60,pattern=r'^[A-Za-z0-9._/-]+$')
+    line_ids: list[str] = Field(min_length=1,max_length=250)
+    destination_location_id: str
+    note: str = Field(default='',max_length=500)
+
+class PartyReassignCreate(Strict):
+    voucher_no: str = Field(min_length=3,max_length=60,pattern=r'^[A-Za-z0-9._/-]+$')
+    line_ids: list[str] = Field(min_length=1,max_length=250)
+    to_party_id: str
+    note: str = Field(default='',max_length=500)

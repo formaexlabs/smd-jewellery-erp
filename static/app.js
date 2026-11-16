@@ -1,6 +1,6 @@
 /* Original SMD ERP prototype. No external trackers, paid libraries or remote APIs. */
 const $ = s => document.querySelector(s);
-const state = { view:'dashboard', user:null, items:[], locations:[], parties:[], jobs:[], counts:[], orders:[], diamonds:[], accounts:[], vouchers:[], purchases:[], invoices:[], invFilter:{q:'',kind:'',metal:'',custody:'',location_id:'',sort_by:'newest',sort_dir:'desc',limit:50,offset:0,purity_grade_filter:'',metal_colour:'',metal_form:'',jewellery_style:'',stone_shape:'',stone_colour:'',stone_clarity:'',stone_origin:'',stone_cut:'',work_stage:'',jewellery_type:'',min_gross_g:'',max_gross_g:'',min_diamond_ct:'',max_diamond_ct:''},currentPageTags:[],bulkReady:null };
+const state = { view:'dashboard', user:null, items:[], locations:[], parties:[], jobs:[], counts:[], orders:[], diamonds:[], accounts:[], vouchers:[], purchases:[], invoices:[], invFilter:{q:'',kind:'',metal:'',custody:'',location_id:'',party_id:'',sort_by:'newest',sort_dir:'desc',limit:50,offset:0,purity_grade_filter:'',metal_colour:'',metal_form:'',jewellery_style:'',stone_shape:'',stone_colour:'',stone_clarity:'',stone_origin:'',stone_cut:'',work_stage:'',jewellery_type:'',min_gross_g:'',max_gross_g:'',min_diamond_ct:'',max_diamond_ct:''},currentPageTags:[],bulkReady:null,custodyParty:'',custodyOffset:0,custodySelection:[] };
 function esc(v) { return String(v ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 function alertToast(s, error=false) { const t=$('#toast');t.textContent=s;t.className=error?'error':'';t.style.display='block';clearTimeout(window.toastTimer);window.toastTimer=setTimeout(()=>t.style.display='none',4200); }
 async function api(url,method='GET',data){
@@ -28,7 +28,7 @@ async function refresh(){
   } catch(e){alertToast(e.message,true);}
 }
 function go(view){state.view=view;$('.sidebar').classList.remove('open');$('#nav button.active')?.classList.remove('active');$(`#nav button[data-view="${view}"]`)?.classList.add('active');render();}
-function navLabel(){return {dashboard:'Overview',inventory:'Stock Inventory',jobs:'Manufacturing Bags',parties:'Parties & Artisans',locations:'Locations',tarij:'Stock Counting',reports:'Stock Reports',audit:'Movement Audit',orders:'Customer Orders',purchases:'Supplier Purchases',invoices:'Sales Invoices',diamonds:'Diamond Register',ledger:'Voucher Ledger'}[state.view];}
+function navLabel(){return {dashboard:'Overview',inventory:'Stock Inventory',jobs:'Manufacturing Bags',custody:'Party Custody',parties:'Parties & Artisans',locations:'Locations',tarij:'Stock Counting',reports:'Stock Reports',audit:'Movement Audit',orders:'Customer Orders',purchases:'Supplier Purchases',invoices:'Sales Invoices',diamonds:'Diamond Register',ledger:'Voucher Ledger'}[state.view];}
 function header(kicker,title,subtitle,buttons=''){return `<div class="page-head"><div><div class="eyebrow">${esc(kicker)}</div><h1>${esc(title)}</h1><p>${esc(subtitle)}</p></div><div class="head-btns">${buttons}</div></div>`;}
 function button(text,action,style='primary',extra=''){return `<button type="button" class="${style}" data-action="${action}" ${extra}>${text}</button>`;}
 function statusBadge(s){let c=s==='OWN_STOCK'?'own':(s==='JANGAD_OUT'?'out':(s==='AT_KARIGAR'?'job':(s==='SOLD'?'sold':'')));return `<span class="pill ${c}">${esc(s.replaceAll('_',' '))}</span>`;}
@@ -37,7 +37,7 @@ function fmt(v,unit=''){return `${Number(v||0).toLocaleString('en-IN',{minimumFr
 function table(head,body){return `<div class="table-card"><div class="table-wrap"><table><thead><tr>${head.map(h=>`<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${body}</tbody></table></div></div>`;}
 async function render(){
   $('#crumb-label').textContent=navLabel();$('#current-user').textContent=state.user?.username||'Owner';
-  const views={dashboard:dashboard,inventory:inventory,jobs:jobs,parties:parties,locations:locations,tarij:tarij,reports:reports,audit:audit,orders:orders,purchases:purchases,invoices:invoices,diamonds:diamonds,ledger:ledger};
+  const views={dashboard:dashboard,inventory:inventory,jobs:jobs,custody:custody,parties:parties,locations:locations,tarij:tarij,reports:reports,audit:audit,orders:orders,purchases:purchases,invoices:invoices,diamonds:diamonds,ledger:ledger};
   try {$('#content').innerHTML=await views[state.view]();}
   catch(e){$('#content').innerHTML=empty('Unable to load',e.message);}
 }
@@ -65,7 +65,7 @@ async function inventory(){
  <td>${esc(i.size_label||'—')}</td><td>${esc(i.metal)}<br><span class="muted">${esc(i.purity_grade||i.purity+'%')}</span><br><span class="muted">${esc(i.metal_colour||'')}</span></td>
  <td class="stat-n">${fmt(i.gross_g)} g</td><td class="stat-n">${fmt(i.fine_g)} g</td>
  <td class="stat-n">${fmt(i.diamond_ct)} ct<br><span class="muted small">${esc([i.stone_shape,i.stone_colour,i.stone_clarity].filter(Boolean).join(' · '))}</span></td><td>${esc(i.location_code)}</td>
- <td>${statusBadge(i.custody)}${i.reserved_order_id?'<span class="pill out">RESERVED</span>':''}</td>
+ <td>${statusBadge(i.custody)}<div class="muted small">${esc(i.custodian_name||'')}</div>${i.reserved_order_id?'<span class="pill out">RESERVED</span>':''}</td>
  <td>${button('Open piece','detail:'+i.id,'outline tiny')}</td></tr>`).join('');
  const filterSelect=(name,label,opts)=>`<label class="filter-label">${esc(label)}<select data-inv-filter="${name}">${opts.map(([v,t])=>`<option value="${esc(v)}" ${String(f[name])===String(v)?'selected':''}>${esc(t)}</option>`).join('')}</select></label>`;
  return header('Individual piece catalogue','Stock inventory',`Every jewellery piece has its own identity, photos, weights, size and history. ${result.total} matching tags.`,button('+ Add unique piece','item')+button('Bulk CSV / Excel','bulk','outline')+button('Match photo ZIP','bulkphotos','outline')+button('Print page tags','labelpage','outline'))+
@@ -75,6 +75,7 @@ async function inventory(){
  filterSelect('metal','Metal',[['','All metals'],...['GOLD','SILVER','PLATINUM','NONE'].map(v=>[v,v])])+
  filterSelect('custody','Custody',[['','Any custody'],...['OWN_STOCK','JANGAD_OUT','JANGAD_IN','AT_KARIGAR','CLIENT_SAFE_CUSTODY','SOLD'].map(v=>[v,v.replaceAll('_',' ')])])+
  filterSelect('location_id','Location',[['','All locations'],...state.locations.map(l=>[l.id,l.name])])+
+ filterSelect('party_id','Current holder',[['','All people'],...state.parties.map(p=>[p.id,p.name])])+
  filterSelect('purity_grade_filter','Purity grade',[['','All fineness grades'],...['14K585','18K750','20K833','22K916','23K958','24KS995','24KF999','925','990'].map(v=>[v,v])])+
  filterSelect('metal_colour','Metal colour',[['','Any colour'],...['YELLOW','WHITE','ROSE','GREEN','MIXED','NOT_SPECIFIED'].map(v=>[v,v])])+
  filterSelect('metal_form','Gold / metal form',[['','Any form'],...['BAR','COIN','GRAIN','SCRAP','CASTING','SHEET','WIRE','FINISHED_JEWELLERY','OTHER'].map(v=>[v,v])])+
@@ -86,7 +87,7 @@ async function inventory(){
  filterSelect('stone_colour','Diamond colour',[['','All grades'],...['D','E','F','G','H','I','J','K','L','M','N','FANCY'].map(v=>[v,v])])+
  filterSelect('stone_clarity','Clarity',[['','All clarities'],...['FL','IF','VVS1','VVS2','VS1','VS2','SI1','SI2','I1','I2','I3'].map(v=>[v,v])])+
  filterSelect('stone_cut','Cut quality',[['','Any cut'],...['EXCELLENT','VERY_GOOD','GOOD','FAIR','POOR','NOT_GRADED','UNKNOWN'].map(v=>[v,v])])+
- filterSelect('sort_by','Sort by',[['newest','Date added'],['tag','Tag'],['style','Style/SKU'],['jewellery_type','Jewellery type'],['gross_weight','Gross grams'],['fine_weight','Fine grams'],['diamond_carats','Diamond carats'],['location','Location'],['custody','Custody'],['fineness','Fineness (ppt)'],['purity_grade','Purity grade'],['metal_colour','Metal colour'],['metal_form','Material form'],['jewellery_style','Jewellery style'],['stone_origin','Diamond origin'],['stone_shape','Stone shape'],['stone_colour','Stone colour'],['stone_clarity','Clarity'],['stone_cut','Cut grade'],['work_stage','Work stage']])+
+ filterSelect('sort_by','Sort by',[['newest','Date added'],['tag','Tag'],['style','Style/SKU'],['jewellery_type','Jewellery type'],['gross_weight','Gross grams'],['fine_weight','Fine grams'],['diamond_carats','Diamond carats'],['location','Location'],['custody','Custody'],['holder','Current holder'],['fineness','Fineness (ppt)'],['purity_grade','Purity grade'],['metal_colour','Metal colour'],['metal_form','Material form'],['jewellery_style','Jewellery style'],['stone_origin','Diamond origin'],['stone_shape','Stone shape'],['stone_colour','Stone colour'],['stone_clarity','Clarity'],['stone_cut','Cut grade'],['work_stage','Work stage']])+
  filterSelect('sort_dir','Direction',[['desc','Descending'],['asc','Ascending']])+
  `<label class="filter-label">Minimum gross (g)<input type="number" min="0" step="0.0001" data-inv-filter="min_gross_g" value="${esc(f.min_gross_g)}"></label>`+
  `<label class="filter-label">Maximum gross (g)<input type="number" min="0" step="0.0001" data-inv-filter="max_gross_g" value="${esc(f.max_gross_g)}"></label>`+
@@ -104,6 +105,39 @@ async function jobs(){
  `<div class="explain">This first job-bag workflow records custody dispatch and receipt. Department-by-department material consumption, tolerance, loss recovery, labour costing and manufacturing yield will follow in subsequent builds.</div>`+
  table(['Bag','Stock tag','Artisan','Process','Status','Created','Action'],body||`<tr><td colspan="7">${empty('No job bags','Issue an owned stock unit to a registered Karigar to get started.')}</td></tr>`);
 }
+
+// v0.7: Every outward Jangad voucher assigns actual stock tags, not unnamed quantities.
+async function custody(){
+ const qs=new URLSearchParams({limit:'200',offset:String(state.custodyOffset)});
+ if(state.custodyParty)qs.set('party_id',state.custodyParty);
+ const [summary,active,documents]=await Promise.all([
+  api('/api/party-custody/summary'),
+  api('/api/party-custody/outstanding?'+qs.toString()),
+  api('/api/party-custody/documents?limit=60')
+ ]);
+ state.custodyVisible=active.items;
+ const partyOptions=[['','All recipients'],...state.parties.map(p=>[p.id,p.name+' ('+p.kind+')'])];
+ const partySel=`<label class="filter-label">Recipient<select id="party-custody-filter">${partyOptions.map(([id,title])=>`<option value="${esc(id)}" ${state.custodyParty===id?'selected':''}>${esc(title)}</option>`).join('')}</select></label>`;
+ const summaryRows=summary.parties.map(p=>`<tr><td><strong>${esc(p.party_name)}</strong><div class="muted small">${esc(p.party_kind)}</div></td><td class="stat-n">${p.pieces}</td><td class="stat-n">${fmt(p.gross_g)} g</td><td class="stat-n">${fmt(p.gold_fine_g)} g</td><td class="stat-n">${fmt(p.silver_fine_g)} g</td><td class="stat-n">${fmt(p.platinum_fine_g)} g</td><td class="stat-n">${fmt(p.diamond_ct)} ct</td><td>${p.mismatched_tags.length?'<span class="pill out">RECONCILE</span>':'<span class="pill own">Matched</span>'}</td></tr>`).join('');
+ const rows=active.items.map(l=>`<tr><td><input type="checkbox" class="custody-line" value="${esc(l.id)}" aria-label="Select ${esc(l.tag_snapshot)}"></td>
+ <td><strong class="code">${esc(l.tag_snapshot)}</strong><div class="muted small">${esc(l.sku)} · ${esc(l.description)}</div></td>
+ <td>${esc(l.party_name)}</td><td class="code">${esc(l.voucher_no)}</td><td class="stat-n">${fmt(l.gross_g_snapshot)} g</td><td class="stat-n">${fmt(l.fine_g_snapshot)} g</td>
+ <td class="stat-n">${fmt(l.diamond_ct_snapshot)} ct</td><td>${esc(l.issued_at.slice(0,10))}</td></tr>`).join('');
+ const docRows=documents.map(d=>`<tr><td><strong class="code">${esc(d.voucher_no)}</strong></td><td>${esc(d.action)}</td><td>${esc(d.from_party_name||'SMD vault')} → ${esc(d.to_party_name||'SMD vault')}</td><td class="stat-n">${new Set(d.events.map(e=>e.tag)).size}</td><td>${esc(d.created_at.slice(0,16).replace('T',' '))}</td><td>${button('Print','custody-print:'+d.id,'outline tiny')}</td></tr>`).join('');
+ const alert=summary.untracked_jangad.length?`<div class="explain" role="alert"><strong>${summary.untracked_jangad.length} legacy/untracked Jangad pieces:</strong> These appear as out of vault in the stock book, but have no matching new custody issue voucher. Investigate; no automatic migration or reassignment has been performed.</div>`:'';
+ return header('Jangad / approval desk','Party-wise piece custody',`Outstanding: ${summary.outstanding_pieces} pieces · ${summary.parties.length} recipients`,button('+ Issue tagged pieces','custody-issue'))+
+ `<div class="explain"><strong>50 to X, 1 to Y:</strong> scan/paste the 50 unique stock tags into a voucher issued to X, then issue the other tag to Y. Every piece keeps its photo, purity, cost, location history and individual tag. For Karigars use Manufacturing Bags. A Jangad issue is <strong>not a sale or invoice</strong>.</div>`+
+ `<div class="section-title" style="margin:18px 0 10px">Who currently holds our stock?</div>`+
+ table(['Holder','Pieces','Gross weight','Gold fine g','Silver fine g','Platinum fine g','Diamond ct','Validation'],summaryRows||`<tr><td colspan="8">${empty('No outstanding pieces','Use + Issue tagged pieces to assign stock to a recipient.')}</td></tr>`)+alert+
+ `<div class="section-title" style="margin:20px 0 10px">Outstanding individual tags</div>`+
+ `<div class="inventory-filters">${partySel}<div class="head-btns" style="align-self:end">${button('Receive selected','custody-return','outline')}${button('Transfer selected','custody-transfer','outline')}</div></div>`+
+ `<p class="small muted">Select individual rows for partial returns or direct handover to another recipient. All selected rows must belong to the same current recipient.</p>`+
+ table(['Select','Unique tag / description','Current holder','Original / transfer voucher','Gross','Fine','Diamond','Issued'],rows||`<tr><td colspan="8">${empty('No outstanding tags','All pieces currently match their available/vault states.')}</td></tr>`)+
+ `<div class="row" style="justify-content:space-between;align-items:center;margin:12px 0"><span class="muted small">${active.total?state.custodyOffset+1:0}–${Math.min(active.total,state.custodyOffset+active.items.length)} of ${active.total} records</span><div>${button('Previous','custody-page:'+Math.max(0,state.custodyOffset-200),'outline tiny',state.custodyOffset===0?'disabled':'')}${button('Next','custody-page:'+(state.custodyOffset+200),'outline tiny',state.custodyOffset+200>=active.total?'disabled':'')}</div></div>`+
+ `<div class="section-title" style="margin:20px 0 10px">Recent issue / return / handover vouchers</div>`+
+ table(['Voucher','Action','From → To','Affected tags','UTC time','Slip'],docRows||`<tr><td colspan="6">${empty('No documents','Custody vouchers will be listed here.')}</td></tr>`);
+}
+
 async function parties(){const body=state.parties.map(p=>`<tr><td><strong>${esc(p.name)}</strong></td><td><span class="tag">${esc(p.kind)}</span></td><td>${esc(p.phone||'—')}</td><td>${esc(p.gstin||'—')}</td><td>${esc(p.created_at.slice(0,10))}</td></tr>`).join('');
  return header('Business master','Parties & artisans','Manage customers, suppliers, brokers and jewellery manufacturing workers.',button('+ Add party','party'))+
  table(['Legal / display name','Role','Contact','GSTIN','Created'],body||`<tr><td colspan="5">${empty('No parties created','Register an artisan, client or supplier.')}</td></tr>`);
@@ -327,6 +361,28 @@ function openForm(action){
   formInput('output_tax_account_id','Output tax liability (if tax > 0)',{options:[['','No tax'],...acc('LIABILITY')]})+
   formInput('note','Dispatch notes',{wide:true});
  }
+ if(action==='custody-issue'){
+  title='Issue unique tagged pieces to a recipient';submit='Post Jangad issue (all or nothing)';
+  const recipients=state.parties.filter(p=>p.kind!=='KARIGAR').map(p=>[p.id,p.name+' ('+p.kind+')']);
+  inner=formInput('voucher_no','Unique issue voucher',{required:true,placeholder:'JNG-X-0001'})+
+    formInput('party_id','Issue to party',{required:true,options:recipients,value:state.custodyParty||''})+
+    `<label class="wide">Unique stock tags (one per line; paste scanner list)<textarea name="tags" rows="9" placeholder="RING-0001\nRING-0002\nRING-0003" required></textarea><small>Up to 250 tags. Each tag represents exactly one item; no implicit grouping or issuing the same piece twice. Commas and line breaks are accepted.</small></label>`+
+    formInput('note','Jangad / approval purpose',{wide:true});
+ }
+ if(action==='custody-return'){
+  title='Receive selected items back from recipient';submit='Record physical receipt';
+  inner=`<div class="wide explain"><b>${state.custodySelection.length} unique pieces</b> selected. Check the pieces and weights physically before saving.</div>`+
+    formInput('voucher_no','Return voucher',{required:true,placeholder:'JNG-RET-0001'})+
+    formInput('destination_location_id','Receive into internal location',{required:true,options:state.locations.filter(l=>l.kind!=='EXTERNAL').map(l=>[l.id,l.name])})+
+    formInput('note','Received condition / discrepancies',{wide:true});
+ }
+ if(action==='custody-transfer'){
+  title='Handover selected items to another recipient';submit='Post party-to-party handover';
+  inner=`<div class="wide explain"><b>${state.custodySelection.length} unique pieces</b> selected. A handover changes the current holder, not SMD ownership.</div>`+
+    formInput('voucher_no','Transfer voucher',{required:true,placeholder:'X-TO-Y-0001'})+
+    formInput('to_party_id','New recipient',{required:true,options:state.parties.filter(p=>p.kind!=='KARIGAR').map(p=>[p.id,p.name])})+
+    formInput('note','Handover notes',{wide:true});
+ }
  if(action==='job'){
   title='Issue manufacturing job bag';submit='Issue to artisan';inner=formInput('bag_no','Unique job bag number',{required:true,placeholder:'JB-000001'})+
   formInput('item_id','Stock item',{options:selectItems()})+formInput('party_id','Karigar / artisan',{options:selectParties('KARIGAR')})+
@@ -457,6 +513,21 @@ async function submitForm(e){
      inventory_account_id:data.inventory_account_id,payable_account_id:data.payable_account_id,
      input_tax_account_id:data.input_tax_account_id||null};
   }
+  else if(action==='custody-issue'){
+    endpoint='/api/party-custody/issue';
+    body={voucher_no:data.voucher_no,party_id:data.party_id,
+      tags:data.tags.split(/[\s,;]+/).map(s=>s.trim()).filter(Boolean),note:data.note||''};
+  }
+  else if(action==='custody-return'){
+    endpoint='/api/party-custody/return';
+    body={voucher_no:data.voucher_no,destination_location_id:data.destination_location_id,
+      line_ids:[...state.custodySelection],note:data.note||''};
+  }
+  else if(action==='custody-transfer'){
+    endpoint='/api/party-custody/transfer';
+    body={voucher_no:data.voucher_no,to_party_id:data.to_party_id,
+      line_ids:[...state.custodySelection],note:data.note||''};
+  }
   else if(action==='job')endpoint='/api/job-bags';
   else if(action==='order'){
    endpoint='/api/orders';
@@ -542,9 +613,19 @@ async function actionClick(action){
  if(action.startsWith('labelone:')){
    window.open('/api/inventory/labels?tags='+encodeURIComponent(action.split(':').slice(1).join(':')),'_blank','noopener,noreferrer');return;
  }
+ if(action.startsWith('custody-print:')){window.open('/api/party-custody/documents/'+encodeURIComponent(action.split(':')[1])+'/print','_blank','noopener,noreferrer');return;}
+ if(action.startsWith('custody-page:')){state.custodyOffset=Number(action.split(':')[1]);await render();return;}
+ if(['custody-return','custody-transfer'].includes(action)){
+   const selected=Array.from(document.querySelectorAll('.custody-line:checked')).map(x=>x.value);
+   if(!selected.length){alertToast('Select one or more outstanding stock tags',true);return;}
+   const lines=selected.map(id=>state.custodyVisible?.find(l=>l.id===id));
+   if(lines.some(l=>!l)||new Set(lines.map(l=>l.party_id)).size!==1){alertToast('Select tags belonging to one current recipient only',true);return;}
+   state.custodySelection=selected;
+   openForm(action);return;
+ }
  if(action.startsWith('invpage:')){state.invFilter.offset=Number(action.split(':')[1]);await render();return;}
 
- if(['party','location','item','purchase','job','newcount','order','account','voucher','bulk','bulkphotos'].includes(action)||action.startsWith('classify:')||action.startsWith('details:')||action.startsWith('diamond:')||action.startsWith('dispatch:')){openForm(action);return;}
+ if(['party','location','item','purchase','job','newcount','order','account','voucher','bulk','bulkphotos','custody-issue'].includes(action)||action.startsWith('classify:')||action.startsWith('details:')||action.startsWith('diamond:')||action.startsWith('dispatch:')){openForm(action);return;}
  if(action==='dismiss'){$('#modal').close();return;}
  if(action.startsWith('detail:')){await openDetail(action.split(':')[1]);return;}
  if(action.startsWith('transfer:')){await openTransfer(action.split(':')[1]);return;}
@@ -611,6 +692,7 @@ document.addEventListener('change',e=>{
  if(e.target.matches('[data-inv-filter]')){
   state.invFilter[e.target.dataset.invFilter]=e.target.value;state.invFilter.offset=0;render();
  }
+ if(e.target.id==='party-custody-filter'){state.custodyParty=e.target.value;state.custodyOffset=0;render();}
  if(e.target.id==='bulk-file'){state.bulkReady=null;const b=$('[data-action^="bulkapply:"]');if(b)b.disabled=true;}
  if(e.target.matches('#action-form select[name="kind"]') && e.target.value==='JEWELLERY'){
   const pieces=e.target.form.querySelector('input[name="pieces"]');

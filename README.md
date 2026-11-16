@@ -1,4 +1,4 @@
-# SMD Jewellery ERP v0.6 — independent functional prototype
+# SMD Jewellery ERP v0.7 — independent functional prototype
 
 An original, local-first ERP developed from publicly documented jewellery, diamond, wholesale, inventory, and manufacturing workflows. This **is not SJE Plus** and does not include its protected source code, assets, or internal implementation. **Prototype / test data only.**
 
@@ -11,6 +11,16 @@ Requires Python 3.10+.
 - Or manually: `pip install -r requirements.txt` then set `SMD_ADMIN_PASSWORD` (a new unique password of at least 12 characters), and run `python -m uvicorn app:app --host 127.0.0.1 --port 8000`.
 
 Open <http://127.0.0.1:8000> and log in as `owner` with your initial password. The password is hashed using scrypt and the stored password is not reset by subsequent env changes. The web server should remain on loopback in this development build.
+
+## Party-wise stock custody / Jangad (new in v0.7)
+
+Your client's requirement **"50 unique jewellery pieces with X, 1 piece with Y"** is implemented as a single voucher with many **distinct tagged items**, not a generic quantity adjustment. Use the **Party custody / Jangad** sidebar screen to issue up to 250 tags per voucher, review a party-by-party outstanding balance, receive selected pieces, or transfer selected outstanding pieces directly from X to Y. Each movement preserves SMD ownership, a separate history for each tag, and a link to the original receipt and recipient. Printable issue/return/handover vouchers contain one row for each affected tag and signature spaces.
+
+For a fictional example import `templates/example-party-custody-51-rings.csv` (51 independent rings of the same design), add X and Y as parties, issue the first 50 tags to X and the remaining one to Y. If X returns 7, outstanding is 43 with X and 1 with Y. If X then hands 10 of its outstanding tags to Y, outstanding becomes 33 with X and 11 with Y. Any untagged multi-piece lot is blocked rather than pretending that 50 pieces are traceable by a single tag. The Stock Inventory catalogue can now filter/sort by current holder.
+
+**Preserved rules:** issue/return/reassignment occurs atomically and is recorded in immutable source documents, custody events and stock movements. Returns require a physical internal location. Legacy Jangad records without a custody voucher are reported as exceptions rather than silently rewritten. Artisan manufacturing moves remain job bags, not approvals. Gold/silver/platinum fine weight is reported separately; diamonds remain in carats. See [party custody user guide](docs/party-wise-custody-v07.md).
+
+The private PostgreSQL migration `sql/smd_erp_v07_party_custody.sql` has been applied to project `uvdsppbrlizdlgsncnvi` (now **28 private ERP tables**). The live app-to-Supabase runtime has **not yet been end-to-end tested**. Continue using fictional stock data until auth roles, backups, audit approvals, photo storage and on-premise/cloud access controls are production hardened.
 
 ## Bulk importing and detailed sorting (new in v0.6)
 
