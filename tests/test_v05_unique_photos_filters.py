@@ -36,6 +36,9 @@ def test_unique_jewellery_piece_and_shared_style(env):
     a=create(c,h,jewellery())
     b=create(c,h,jewellery('RING-0002',size='16'))
     assert a!=b
+    with db.connect() as direct:
+        with pytest.raises(Exception,match='exactly one piece'):
+            direct.execute('UPDATE items SET pieces=2 WHERE id=?',(a,))
     ar=c.get('/api/items/'+a).json()
     br=c.get('/api/items/'+b).json()
     assert ar['details']['design_code']==br['details']['design_code']=='MODEL-ALPHA'

@@ -40,3 +40,5 @@
 - Added gemstone component entry alongside metal and diamond components.
 - New PostgreSQL migration `sql/smd_erp_v05_item_details_images.sql` applied to the **separate SMD Supabase project**, bringing it to 24 tables. No changes to Bankverto.
 - 27 automated backend tests pass, including cloud-transport mocks. Manual local backup now includes a photo archive and checksum manifest. Chromium UI smoke testing could not access localhost due to an administrator restriction in this environment; user-interface behavior should be verified on a local workstation before real use.
+
+- Applied independent PostgreSQL CHECK constraint and local SQLite triggers to enforce one finished jewellery piece per record even outside the API.

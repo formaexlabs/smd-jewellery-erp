@@ -249,6 +249,12 @@ def init_db():
 
 # v0.5: unique jewellery-piece details, plus metadata for authenticated private images.
 MEDIA_SCHEMA = """
+CREATE TRIGGER IF NOT EXISTS one_jewellery_piece_insert BEFORE INSERT ON items
+WHEN NEW.kind='JEWELLERY' AND NEW.pieces<>1
+BEGIN SELECT RAISE(ABORT, 'finished jewellery requires exactly one piece per tag'); END;
+CREATE TRIGGER IF NOT EXISTS one_jewellery_piece_update BEFORE UPDATE OF kind,pieces ON items
+WHEN NEW.kind='JEWELLERY' AND NEW.pieces<>1
+BEGIN SELECT RAISE(ABORT, 'finished jewellery requires exactly one piece per tag'); END;
 CREATE TABLE IF NOT EXISTS item_details (
  item_id TEXT PRIMARY KEY REFERENCES items(id),
  jewellery_type TEXT NOT NULL DEFAULT '',
