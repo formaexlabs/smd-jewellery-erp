@@ -168,7 +168,7 @@ def home():
 
 @app.get('/api/health')
 def health():
-    return {'status': 'ok', 'mode': 'local-development', 'version': '0.6.0'}
+    return {'status': 'ok', 'mode': 'local-development', 'version': '0.8.0'}
 
 
 @app.post('/api/login')
@@ -1451,13 +1451,25 @@ def item_label_qr(item_id:str,user=Depends(require_user)):
 
 
 @app.get('/api/inventory/labels')
-def printable_stock_labels(tags:str=Query('',max_length=6000),user=Depends(require_user)):
+def printable_stock_labels(
+    tags: str=Query('',max_length=6000),
+    layout: str=Query('a4',pattern=r'^(a4|thermal_60x40|thermal_50x30)$'),
+    copies: int=Query(1,ge=1,le=5),
+    user=Depends(require_user)
+):
+    """Printer-driver-compatible HTML; never silently print or issue raw USB commands.
+
+    Select paper size and Actual Size in the operating system's printer driver.
+    Verify actual scan quality and paper alignment with the client's equipment.
+    """
     from html import escape
     requested=[x.strip().upper() for x in tags.split(',') if x.strip()]
     if not requested or len(requested)>100 or len(set(requested))!=len(requested):
         raise HTTPException(422,'Choose 1–100 unique stock tags to print')
     if any(not re_full_tag(tag) for tag in requested):
         raise HTTPException(422,'Invalid stock tag')
+    if layout!='a4' and any(len(tag)>36 for tag in requested):
+        raise HTTPException(422,'Thermal label tag is too long; use an A4 sheet or shorter stock tags')
     with connect() as db:
         found={}
         for tag in requested:
@@ -1465,28 +1477,54 @@ def printable_stock_labels(tags:str=Query('',max_length=6000),user=Depends(requi
                              d.size_label,c.purity_grade
                              FROM items i LEFT JOIN item_details d ON d.item_id=i.id
                              LEFT JOIN item_classifications c ON c.item_id=i.id WHERE i.tag=?''',(tag,)).fetchone()
-            if not row:raise HTTPException(404,'Stock tag not found: '+tag)
+            if not row:
+                raise HTTPException(404,'Stock tag not found: '+tag)
             found[tag]=dict(row)
     cards=[]
     for tag in requested:
         i=found[tag]
-        cards.append('<article class="label"><img alt="QR tag" src="/api/items/'+escape(i['id'])+'/label/qr">'
-                     +'<section><strong>'+escape(tag)+'</strong><p>'+escape(i['description'][:65])+'</p>'
-                     +'<small>Design: '+escape(i['design_code'] or '-')+'</small><small>'
-                     +escape(i['gross_g'])+' g · '+escape(i['purity_grade'] or i['purity']+'%')+'</small>'
-                     +'<small>Size: '+escape(i['size_label'] or '-')+'</small><img class="barcode" alt="Code 128 barcode" src="/api/items/'+escape(i['id'])+'/label/barcode"></section></article>')
-    html='''<!doctype html><html><head><meta charset="utf-8"><title>SMD Stock Tags</title>
-    <style>body{font:12px Arial,sans-serif;color:#111;margin:12px}header{margin-bottom:15px}
-    .sheet{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5mm}
-    .label{width:100%;min-height:33mm;border:1px dashed #aaa;display:flex;align-items:center;gap:3mm;
-    padding:3mm;box-sizing:border-box;break-inside:avoid}.label img{width:24mm;height:24mm;object-fit:contain}
-    .label section{min-width:0}.label strong{font-size:14px}.label p{font-size:10px;margin:2px 0;
-    max-height:3em;overflow:hidden}.label small{display:block;font-size:9px}.label img.barcode{width:100%;height:9mm;object-fit:contain;max-width:40mm}
-    @media print{header{display:none}body{margin:0}.label{border:1px dashed #bbb}}
-    </style></head><body><header><h2>SMD Inventory Labels</h2>
-    Use your browser's Print command (Ctrl+P) and match paper size to your labels.</header><main class="sheet">'''
-    html+=''.join(cards)+'</main></body></html>'
-    return Response(html,media_type='text/html',headers={'Cache-Control':'private, no-store'})
+        qr='<img class="qr" alt="Stock QR tag" src="/api/items/'+escape(i['id'])+'/label/qr">'
+        barcode='<img class="barcode" alt="Code128 barcode" src="/api/items/'+escape(i['id'])+'/label/barcode">'
+        details=('<section><strong>'+escape(tag)+'</strong><p>'+escape(i['description'][:65])+'</p>'
+                 +'<small>Style: '+escape(i['design_code'] or '-')+'</small><small>'
+                 +escape(i['gross_g'])+' g · '+escape(i['purity_grade'] or i['purity']+'%')+'</small>'
+                 +'<small>Size: '+escape(i['size_label'] or '-')+'</small>'+barcode+'</section>')
+        for _ in range(copies):
+            cards.append('<article class="label">'+qr+details+'</article>')
+    if layout=='a4':
+        paper_css='''@page{size:A4;margin:8mm}body{margin:0}
+        .sheet{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3mm}
+        .label{width:100%;height:36mm;border:1px dashed #b9c2cb;padding:2mm;gap:2mm}
+        .qr{width:21mm;height:21mm}.label strong{font-size:11px}
+        .label p{font-size:8px}.label small{font-size:7px}.barcode{width:37mm;height:9mm}'''
+    else:
+        w,h=('60mm','40mm') if layout=='thermal_60x40' else ('50mm','30mm')
+        paper_css=f'''@page{{size:{w} {h};margin:0}}
+        html,body{{margin:0;padding:0}}.sheet{{display:block}}.label{{width:{w};height:{h};
+        border:0;padding:2mm;gap:2mm;page-break-after:always}}
+        .qr{{width:17mm;height:17mm}}.label strong{{font-size:11px}}
+        .label p{{font-size:8px}}.label small{{font-size:7px}}
+        .barcode{{width:39mm;height:9mm}}'''
+        if layout=='thermal_50x30':
+            paper_css+='''.qr{display:none}.label{display:block}
+            .label section{width:100%}.barcode{height:9mm;width:44mm}
+            .label p{max-height:1em}.label small{display:inline-block;margin-right:2mm}'''
+    html='''<!doctype html><html lang="en"><head><meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>SMD Stock Tag Labels</title><style>
+    *{box-sizing:border-box}body{font:12px Arial,sans-serif;color:#111}
+    header{padding:10px 15px;background:#edf1f5;margin-bottom:8px;font-size:12px}
+    .label{display:flex;align-items:center;overflow:hidden;break-inside:avoid}
+    .qr{flex:none;object-fit:contain}.label section{min-width:0;flex:1;overflow:hidden}
+    .label strong{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .label p{margin:2px 0;line-height:1.15;max-height:2.3em;overflow:hidden}
+    .label small{display:block;line-height:1.1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .barcode{display:block;object-fit:contain;max-width:100%;margin-top:2mm}
+    @media print{header{display:none}}'''+paper_css+'''</style></head><body>
+    <header><b>SMD · Stock labels</b> · Choose printer, Actual Size / 100%, and paper matching the selected template. Disable browser print headers/footers. Print a test first. Press Ctrl+P.</header>
+    <main class="sheet">'''+''.join(cards)+'''</main></body></html>'''
+    return Response(html,media_type='text/html',headers={'Cache-Control':'private, no-store',
+                    'X-Content-Type-Options':'nosniff'})
 
 
 def re_full_tag(tag):
@@ -1794,3 +1832,83 @@ def print_party_custody_document(doc_id:str,user=Depends(require_user)):
     html+='<p class="hint">*Fine weight is recorded per piece. Do not combine different metal types into one financial settlement. A custody memo is not an invoice and does not transfer legal ownership.</p>'
     html+='<div class="sign"><span>Issued / authorised by: __________________</span><span>Received by: __________________</span></div></body></html>'
     return Response(html,media_type='text/html',headers={'Cache-Control':'private, no-store'})
+
+# ---------------- v0.8: scanner lookup + operator-confirmed scale evidence ----------------
+from hardware_io import WeighingCapture, ScaleFramePreview, normalize_tag, parse_scale_frame
+
+@app.post('/api/hardware/parse')
+def hardware_preview_scale_frame(body: ScaleFramePreview, user=Depends(require_user)):
+    try: measured, stability = parse_scale_frame(body.raw_frame)
+    except ValueError as exc: raise HTTPException(422, str(exc)) from exc
+    return {'measured_g':measured,'stability':stability,'note':'Read-only preview, no stock updated.'}
+
+
+@app.get('/api/hardware/lookup')
+def hardware_lookup(tag: str = Query(..., max_length=96), user=Depends(require_user)):
+    try:
+        cleaned = normalize_tag(tag)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    with connect() as db:
+        row=db.execute('''SELECT i.id,i.tag,i.sku,i.description,i.kind,i.metal,
+            i.gross_g,i.fine_g,i.diamond_ct,i.pieces,i.custody,i.ownership,
+            l.code AS location_code,p.name AS holder,
+            r.order_id AS reserved_order_id
+            FROM items i JOIN locations l ON l.id=i.location_id
+            LEFT JOIN parties p ON p.id=i.custodian_party_id
+            LEFT JOIN item_reservations r ON r.item_id=i.id
+            WHERE i.tag=?''',(cleaned,)).fetchone()
+    if not row:
+        raise HTTPException(404,'Stock barcode not registered: '+cleaned)
+    return dict(row)
+
+
+@app.post('/api/hardware/weighings', status_code=201)
+def capture_scale_reading(body: WeighingCapture, user=Depends(require_user)):
+    """Reconcile with the immutable booked weight; do not change item quantities."""
+    try:
+        measured,stability = parse_scale_frame(body.raw_frame)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    with transaction() as db:
+        item=db.execute('SELECT id,tag,gross_g FROM items WHERE tag=?',(body.tag,)).fetchone()
+        if not item:
+            raise HTTPException(404,'Stock barcode not registered: '+body.tag)
+        recorded=Decimal(item['gross_g'])
+        difference=Decimal(measured)-recorded
+        tolerance=body.tolerance_g
+        assessment='MATCH' if abs(difference)<=tolerance else 'MISMATCH'
+        ident=uid()
+        db.execute('''INSERT INTO scale_weighings
+            (id,item_id,tag_snapshot,raw_frame,measured_g,recorded_g,difference_g,
+             tolerance_g,stability,assessment,device_label,actor_id,captured_at)
+            VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)''',
+            (ident,item['id'],item['tag'],body.raw_frame,measured,str(recorded),
+             weight(difference),weight(tolerance),stability,assessment,
+             body.device_label,user['user_id'],now()))
+        db.execute('INSERT INTO audit_events VALUES(?,?,?,?,?,?)',
+           (uid(),user['user_id'],'SCALE_READING',item['id'],
+            js({'capture_id':ident,'tag':item['tag'],'measured_g':measured,
+                'stability':stability,'assessment':assessment}),now()))
+    return {'id':ident,'tag':body.tag,'measured_g':measured,'recorded_g':weight(recorded),
+            'difference_g':weight(difference),'tolerance_g':weight(tolerance),
+            'stability':stability,'assessment':assessment,
+            'note':'Observation only: the inventory weight has not changed.'}
+
+
+@app.get('/api/hardware/weighings')
+def scale_readings(tag: str = Query('',max_length=96),limit:int=Query(30,ge=1,le=100),
+                   user=Depends(require_user)):
+    with connect() as db:
+        if tag:
+            try:cleaned=normalize_tag(tag)
+            except ValueError as exc:raise HTTPException(422,str(exc)) from exc
+            rows=db.execute('''SELECT w.*,u.username AS operator FROM scale_weighings w
+                 JOIN users u ON u.id=w.actor_id
+                 WHERE w.tag_snapshot=? ORDER BY w.captured_at DESC,w.id DESC LIMIT ?''',
+                 (cleaned,limit)).fetchall()
+        else:
+            rows=db.execute('''SELECT w.*,u.username AS operator FROM scale_weighings w
+                 JOIN users u ON u.id=w.actor_id
+                 ORDER BY w.captured_at DESC,w.id DESC LIMIT ?''',(limit,)).fetchall()
+    return [dict(r) for r in rows]

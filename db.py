@@ -393,3 +393,37 @@ def init_db():
         return
     with connect() as db:
         db.executescript(PARTY_CUSTODY_SCHEMA)
+
+# v0.8: immutable observations from operator-confirmed digital-scale readings.
+# This is evidence only: measured values cannot overwrite booked item weights.
+HARDWARE_SCHEMA = """
+CREATE TABLE IF NOT EXISTS scale_weighings (
+ id TEXT PRIMARY KEY,
+ item_id TEXT NOT NULL REFERENCES items(id),
+ tag_snapshot TEXT NOT NULL,
+ raw_frame TEXT NOT NULL,
+ measured_g TEXT NOT NULL,
+ recorded_g TEXT NOT NULL,
+ difference_g TEXT NOT NULL,
+ tolerance_g TEXT NOT NULL,
+ stability TEXT NOT NULL CHECK(stability IN ('STABLE','UNSTABLE','UNVERIFIED')),
+ assessment TEXT NOT NULL CHECK(assessment IN ('MATCH','MISMATCH')),
+ device_label TEXT NOT NULL,
+ actor_id TEXT NOT NULL REFERENCES users(id),
+ captured_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_scale_weighings_item ON scale_weighings(item_id,captured_at);
+CREATE TRIGGER IF NOT EXISTS no_modify_scale_weighings BEFORE UPDATE ON scale_weighings
+ BEGIN SELECT RAISE(ABORT,'scale evidence is immutable'); END;
+CREATE TRIGGER IF NOT EXISTS no_delete_scale_weighings BEFORE DELETE ON scale_weighings
+ BEGIN SELECT RAISE(ABORT,'scale evidence is immutable'); END;
+"""
+_prev_init_db_hardware = init_db
+
+def init_db():
+    from postgres_adapter import enabled
+    _prev_init_db_hardware()
+    if enabled():
+        return
+    with connect() as db:
+        db.executescript(HARDWARE_SCHEMA)

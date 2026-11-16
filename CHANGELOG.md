@@ -1,3 +1,15 @@
+# v0.8 — barcode scanner, digital scale and label-printer workbench
+
+- Added Hardware station navigation with keyboard-wedge barcode scanning, exact authenticated stock lookup, duplicate prevention, and up-to-250 scanned tags used to prefill Jangad issues or populate open stock counts.
+- Added optional camera-based QR/Code128 scanner using `BarcodeDetector` and local camera access; a keyboard scanner always remains a fallback.
+- Added user-permissioned Web Serial for line-based ASCII scales, selectable baud rate, raw-frame previews and connect/disconnect controls. Supports an explicit verified-stability frame to prefill new item gross grams after operator confirmation.
+- Added server-side gram parser with strict unit/range/ambiguity checks, operator-confirmed immutable weight observations and explicit mismatch alerts; **never** silently updates stock weights.
+- Added A4, thermal 60×40 mm and compact thermal 50×30 mm driver-based barcode-print layouts with controlled copy counts; QR and Code128 endpoints remain authenticated.
+- Deployed private `erp.scale_weighings` in SMD Supabase (29 tables), checked no Data API role access and no advisor findings. Runtime cloud connection and physical hardware remain unverified.
+- 47 automated tests pass. Added device-specific commissioning and limits documentation.
+
+---
+
 # v0.7 — Party-wise tagged custody and Jangad vouchers
 
 - Implemented recipient-wise, immutable source vouchers for issuing up to 250 **individually tagged** pieces to a customer/broker/party; ownership remains with SMD.

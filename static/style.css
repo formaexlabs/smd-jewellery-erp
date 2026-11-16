@@ -19,3 +19,21 @@
 .form-section{margin:10px 0 14px;border-top:1px solid #e7edf2;padding-top:18px}
 .history-line{font-size:12px;color:#526276;padding:8px 3px;border-bottom:1px solid #edf0f4}
 @media(max-width:720px){.inventory-filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.filter-search{grid-column:1/-1}.photo-gallery{grid-template-columns:repeat(2,1fr)}}
+
+/* v0.8 scanner, scale and driver-based jewellery label desk */
+.hardware-grid{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:16px}
+.hardware-panel{min-width:0;display:flex;flex-direction:column;gap:14px}
+.hardware-inline{display:flex;gap:10px;align-items:end;flex-wrap:wrap}
+.hardware-inline .filter-label{flex:1 1 150px}
+.hardware-wrap{flex-wrap:wrap}
+.hardware-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.camera-box{background:#0f172a;border-radius:9px;padding:12px;color:#fff}
+.camera-box video{width:100%;max-height:300px;object-fit:contain;background:#060d16}
+.scale-display{padding:15px;border:1px solid #cfdde9;border-radius:9px;background:#f6f9fc;display:flex;flex-direction:column;gap:8px}
+.scale-display strong{font-size:26px;color:#19334b;font-variant-numeric:tabular-nums}
+.scale-display code{overflow-wrap:anywhere;color:#657381;font-size:12px}
+#hw-scan-tag{font-size:16px;min-width:210px}
+.hardware-grid .formgrid{grid-template-columns:1fr}
+.hardware-grid .formgrid label{margin:0}
+.hardware-grid .formgrid input,.hardware-grid .formgrid select{width:100%;height:40px;padding:9px;border:1px solid #dce2e9;border-radius:7px}
+@media(max-width:1100px){.hardware-grid{grid-template-columns:1fr}}

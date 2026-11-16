@@ -1,4 +1,4 @@
-# SMD Jewellery ERP v0.7 — independent functional prototype
+# SMD Jewellery ERP v0.8 — independent functional prototype
 
 An original, local-first ERP developed from publicly documented jewellery, diamond, wholesale, inventory, and manufacturing workflows. This **is not SJE Plus** and does not include its protected source code, assets, or internal implementation. **Prototype / test data only.**
 
@@ -12,6 +12,16 @@ Requires Python 3.10+.
 
 Open <http://127.0.0.1:8000> and log in as `owner` with your initial password. The password is hashed using scrypt and the stored password is not reset by subsequent env changes. The web server should remain on loopback in this development build.
 
+## Hardware station — scanner, weighing scale and printer (new in v0.8)
+
+**Open Hardware station from the sidebar.** This adds an authenticated hardware workbench without paid services or external JavaScript. For USB barcode scanners configured as keyboards, focus the scan input and scan a unique stock label; the trailing Enter submits the exact tag. Optional camera scanning works only where `BarcodeDetector` and permissioned video capture are available. The scan batch supports a party-wise Jangad voucher or recorded physical stock-count scans.
+
+**Serial scales:** Compatible USB-serial/RS-232 ASCII scales can send gram readings to a supported Web Serial browser. You must select the serial port yourself, check the raw frame and explicitly confirm the comparison. Booked item weights are **never automatically altered**; approved stable readings may prefill **new** item entry. All existing-item observations are recorded in an append-only audit table. USB-HID-only and proprietary devices require another adapter. Manual fallback frames are not independently verified measurements.
+
+**Label printing:** Driver-based label templates now support an A4 3-column sheet, 60×40 mm and 50×30 mm thermal stock with 1–5 copies per tag. The print preview uses the browser's Print dialog and OS printer driver; printer calibration and scan-back verification are required on-site. The app does not directly program a printer.
+
+See [hardware integration, operating guide and limits](docs/hardware-integration-v08.md). The additional PostgreSQL migration `sql/smd_erp_v08_hardware_weighings.sql` is deployed to the dedicated SMD project (now **29 private ERP tables**). **Hardware devices and live application-to-Supabase connectivity are not yet verified.** This remains a local/test-data development build.
+
 ## Party-wise stock custody / Jangad (new in v0.7)
 
 Your client's requirement **"50 unique jewellery pieces with X, 1 piece with Y"** is implemented as a single voucher with many **distinct tagged items**, not a generic quantity adjustment. Use the **Party custody / Jangad** sidebar screen to issue up to 250 tags per voucher, review a party-by-party outstanding balance, receive selected pieces, or transfer selected outstanding pieces directly from X to Y. Each movement preserves SMD ownership, a separate history for each tag, and a link to the original receipt and recipient. Printable issue/return/handover vouchers contain one row for each affected tag and signature spaces.
@@ -20,7 +30,7 @@ For a fictional example import `templates/example-party-custody-51-rings.csv` (5
 
 **Preserved rules:** issue/return/reassignment occurs atomically and is recorded in immutable source documents, custody events and stock movements. Returns require a physical internal location. Legacy Jangad records without a custody voucher are reported as exceptions rather than silently rewritten. Artisan manufacturing moves remain job bags, not approvals. Gold/silver/platinum fine weight is reported separately; diamonds remain in carats. See [party custody user guide](docs/party-wise-custody-v07.md).
 
-The private PostgreSQL migration `sql/smd_erp_v07_party_custody.sql` has been applied to project `uvdsppbrlizdlgsncnvi` (now **28 private ERP tables**). The live app-to-Supabase runtime has **not yet been end-to-end tested**. Continue using fictional stock data until auth roles, backups, audit approvals, photo storage and on-premise/cloud access controls are production hardened.
+The private PostgreSQL migration `sql/smd_erp_v07_party_custody.sql` has been applied to project `uvdsppbrlizdlgsncnvi` (3 tables installed in v0.7; the project has **29 private ERP tables** after v0.8). The live app-to-Supabase runtime has **not yet been end-to-end tested**. Continue using fictional stock data until auth roles, backups, audit approvals, photo storage and on-premise/cloud access controls are production hardened.
 
 ## Bulk importing and detailed sorting (new in v0.6)
 
@@ -72,7 +82,7 @@ All monetary amounts and metal weights are calculated with Python `Decimal`, not
 
 ### Current constraints
 
-This is **not ready for production finance, taxes or public internet access**. Tax amounts are **manually entered**, not based on certified live GST rules. Invoice records are accounting/prototype documents and are **not** legal e-invoices/IRNs. Purchases currently receive one new stock tag per receipt; sales dispatch only supports tags with tracked source purchase costs. Sales returns/credit notes, multi-stage manufacturing costing, stone splits, weighing equipment, multiuser RBAC, certified statutory formats and fiscal lock/closing are still needed. Never upload sensitive real client or business data for this prototype.
+This is **not ready for production finance, taxes or public internet access**. Tax amounts are **manually entered**, not based on certified live GST rules. Invoice records are accounting/prototype documents and are **not** legal e-invoices/IRNs. Purchases currently receive one new stock tag per receipt; sales dispatch only supports tags with tracked source purchase costs. Sales returns/credit notes, multi-stage manufacturing costing, stone splits, hardware model-specific adapters, multiuser RBAC, certified statutory formats and fiscal lock/closing are still needed. Never upload sensitive real client or business data for this prototype.
 
 ## Optional Supabase PostgreSQL database
 

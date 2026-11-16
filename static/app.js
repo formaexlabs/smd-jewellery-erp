@@ -27,8 +27,8 @@ async function refresh(){
     render();
   } catch(e){alertToast(e.message,true);}
 }
-function go(view){state.view=view;$('.sidebar').classList.remove('open');$('#nav button.active')?.classList.remove('active');$(`#nav button[data-view="${view}"]`)?.classList.add('active');render();}
-function navLabel(){return {dashboard:'Overview',inventory:'Stock Inventory',jobs:'Manufacturing Bags',custody:'Party Custody',parties:'Parties & Artisans',locations:'Locations',tarij:'Stock Counting',reports:'Stock Reports',audit:'Movement Audit',orders:'Customer Orders',purchases:'Supplier Purchases',invoices:'Sales Invoices',diamonds:'Diamond Register',ledger:'Voucher Ledger'}[state.view];}
+function go(view){if(state.view==='hardware'&&view!=='hardware'&&typeof hardwareStopDevices==='function')hardwareStopDevices();state.view=view;$('.sidebar').classList.remove('open');$('#nav button.active')?.classList.remove('active');$(`#nav button[data-view="${view}"]`)?.classList.add('active');render();}
+function navLabel(){return {dashboard:'Overview',inventory:'Stock Inventory',jobs:'Manufacturing Bags',custody:'Party Custody',parties:'Parties & Artisans',locations:'Locations',tarij:'Stock Counting',reports:'Stock Reports',audit:'Movement Audit',orders:'Customer Orders',purchases:'Supplier Purchases',invoices:'Sales Invoices',diamonds:'Diamond Register',ledger:'Voucher Ledger',hardware:'Hardware Station'}[state.view];}
 function header(kicker,title,subtitle,buttons=''){return `<div class="page-head"><div><div class="eyebrow">${esc(kicker)}</div><h1>${esc(title)}</h1><p>${esc(subtitle)}</p></div><div class="head-btns">${buttons}</div></div>`;}
 function button(text,action,style='primary',extra=''){return `<button type="button" class="${style}" data-action="${action}" ${extra}>${text}</button>`;}
 function statusBadge(s){let c=s==='OWN_STOCK'?'own':(s==='JANGAD_OUT'?'out':(s==='AT_KARIGAR'?'job':(s==='SOLD'?'sold':'')));return `<span class="pill ${c}">${esc(s.replaceAll('_',' '))}</span>`;}
@@ -37,7 +37,7 @@ function fmt(v,unit=''){return `${Number(v||0).toLocaleString('en-IN',{minimumFr
 function table(head,body){return `<div class="table-card"><div class="table-wrap"><table><thead><tr>${head.map(h=>`<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${body}</tbody></table></div></div>`;}
 async function render(){
   $('#crumb-label').textContent=navLabel();$('#current-user').textContent=state.user?.username||'Owner';
-  const views={dashboard:dashboard,inventory:inventory,jobs:jobs,custody:custody,parties:parties,locations:locations,tarij:tarij,reports:reports,audit:audit,orders:orders,purchases:purchases,invoices:invoices,diamonds:diamonds,ledger:ledger};
+  const views={dashboard:dashboard,inventory:inventory,jobs:jobs,custody:custody,parties:parties,locations:locations,tarij:tarij,reports:reports,audit:audit,orders:orders,purchases:purchases,invoices:invoices,diamonds:diamonds,ledger:ledger,hardware:hardwareStation};
   try {$('#content').innerHTML=await views[state.view]();}
   catch(e){$('#content').innerHTML=empty('Unable to load',e.message);}
 }
@@ -604,6 +604,7 @@ async function doBulk(mode,type){
 }
 
 async function actionClick(action){
+ if(action.startsWith('hw-')){await hardwareAction(action);return;}
  if(action.startsWith('bulkpreview:')){await doBulk('preview',action.split(':')[1]);return;}
  if(action.startsWith('bulkapply:')){await doBulk('apply',action.split(':')[1]);return;}
  if(action==='labelpage'){
@@ -679,7 +680,7 @@ document.addEventListener('submit',async e=>{
 $('#nav').addEventListener('click',e=>{const b=e.target.closest('button[data-view]');if(b)go(b.dataset.view);});
 $('#close-modal').addEventListener('click',()=>$('#modal').close());
 $('#mobile-menu').addEventListener('click',()=>$('.sidebar').classList.toggle('open'));
-$('#logout').addEventListener('click',async()=>{try{await api('/api/logout','POST');}catch{}state.user=null;showLogin();});
+$('#logout').addEventListener('click',async()=>{if(typeof hardwareStopDevices==='function')hardwareStopDevices();try{await api('/api/logout','POST');}catch{}state.user=null;showLogin();});
 let inventorySearchDebounce;
 document.addEventListener('input',e=>{
  if(e.target.id==='inventory-search'){
