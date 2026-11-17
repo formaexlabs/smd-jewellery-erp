@@ -2,6 +2,9 @@
 # Uses an isolated temporary Python virtualenv and a temporary SQLite/photo path.
 # No GitHub Actions minutes and no Windows executable build required.
 $ErrorActionPreference = 'Stop'
+# PowerShell 7+: do not turn native process exit codes into terminating errors
+# during Python candidate probing. All required commands check $LASTEXITCODE.
+$PSNativeCommandUseErrorActionPreference = $false
 Set-Location $PSScriptRoot
 
 # Locate a usable interpreter. The Windows 'py' launcher can exist even
