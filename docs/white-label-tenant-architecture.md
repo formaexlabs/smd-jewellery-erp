@@ -179,7 +179,7 @@ adding an unscoped `SMD_DATABASE_URL` to the present desktop adapter.
 ## Phase D: rebrand and desktop authentication — NOT IMPLEMENTED
 
 - Separate the SMD client brand from the neutral software core.
-- After a verified magic-link session, select branding from the signed
+- After a verified trusted-device session, select branding from the signed
   licence/tenant context and render the approved logo, receipt header and theme.
 - Produce separate per-client branded installers (for Windows icons) from the
   same source when needed; alternatively dynamic branding can apply after login.
