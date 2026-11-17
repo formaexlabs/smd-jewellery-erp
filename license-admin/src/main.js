@@ -266,7 +266,9 @@ root.addEventListener('input', event => {
 });
 
 root.addEventListener('change', event => {
-  if (event.target.name === 'email' && state.mode !== 'approve') {
+  // Login email fields must never trigger a re-render and erase credentials.
+  if (state.session && (state.mode === 'renew' || state.mode === 'brand') &&
+      event.target.matches('select[name="email"]')) {
     state.selectedEmail = event.target.value;
     render();
   }
