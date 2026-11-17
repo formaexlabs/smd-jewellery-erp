@@ -50,15 +50,20 @@ invoice, disposal or sale is posted.
 - Local SQLite: `init_db()` adds the
   `party_custody_line_terms` table and immutable update/delete guards,
   without rewriting existing Jangad documents or stock rows.
-- Private PostgreSQL (optional separate app mode): apply
-  `sql/smd_erp_zero_charge_party_issues.sql` to the isolated SMD project
-  before running this version on PostgreSQL. Never run it on Bankverto.
+- Private PostgreSQL (optional separate app mode): migration
+  `sql/smd_erp_zero_charge_party_issues.sql` was applied and verified on
+  17 November 2026 to the dedicated SMD Supabase project, creating the
+  private `erp.party_custody_line_terms` table with an immutability trigger.
+  On new isolated SMD projects, apply the same migration before using
+  the PostgreSQL adapter. Never run it on Bankverto.
 - Older issue lines without terms remain shown as
   **Legacy / unspecified**; no false purpose or due date is invented.
 
-The Jangad outstanding list and printed custody vouchers show purpose,
-return dates, and ₹0 charge. Existing item printing, cost valuation and
-authorizations remain unchanged.
+The Jangad outstanding list and printed custody vouchers show purpose
+and return dates. Printed vouchers show ₹0 **only when every line has
+recorded zero-charge terms**. Older or mixed-evidence vouchers show
+"Not recorded" instead of inventing an amount. Existing item printing,
+cost valuation and authorizations remain unchanged.
 
 ## Acceptance gate
 
