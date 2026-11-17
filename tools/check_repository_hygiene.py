@@ -12,7 +12,7 @@ import json
 import re
 from html.parser import HTMLParser
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit, urljoin
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -55,8 +55,61 @@ class StaticReferences(HTMLParser):
         url = data.get("src") if tag in {"script", "img"} else (
             data.get("href") if tag == "link" else None
         )
-        if url and url.startswith("/static/"):
-            self.assets.append(urlsplit(url).path.lstrip("/"))
+        if not url:
+            return
+        parsed = urlsplit(url)
+        if parsed.scheme or parsed.netloc or not parsed.path:
+            return  # Ignore external/CDN assets and fragment links.
+        # Browser serves index.html at /, not /static/index.html; resolve
+        # src="static/app.js" and src="/static/app.js" identically.
+        local_path = urljoin("/", parsed.path)
+        if local_path.startswith("/static/"):
+            self.assets.append(local_path.lstrip("/"))
+
+
+def _powershell_commands(source: str) -> str:
+    """Remove PS comments and string *contents* before auditing executable tokens.
+
+    This is a conservative read-only check, not a full PowerShell parser.
+    It avoids rejecting safe documentation strings or '# git push' comments.
+    """
+    commands = []
+    in_block_comment = False
+    for line in source.splitlines():
+        output = []
+        i = 0
+        while i < len(line):
+            if in_block_comment:
+                end = line.find("#>", i)
+                if end < 0:
+                    break
+                in_block_comment = False
+                i = end + 2
+                continue
+            if line.startswith("<#", i):
+                in_block_comment = True
+                i += 2
+                continue
+            char = line[i]
+            if char == "#":
+                break
+            if char in ("'", '"'):
+                quote = char
+                output.append(" ARG ")
+                i += 1
+                while i < len(line):
+                    if line[i] == quote:
+                        if i + 1 < len(line) and line[i + 1] == quote:
+                            i += 2
+                            continue
+                        i += 1
+                        break
+                    i += 1
+                continue
+            output.append(char)
+            i += 1
+        commands.append("".join(output))
+    return "\n".join(commands)
 
 
 def audit_repository(root: Path = ROOT) -> dict:
@@ -73,15 +126,15 @@ def audit_repository(root: Path = ROOT) -> dict:
         path = root / name
         if path.is_file():
             source = path.read_text(encoding="utf-8")
-            # No release script should initialise, commit, stage, push or
-            # create the GitHub repository. Keep these actions in reviewed PRs.
+            # Look for executed commands, not prose, quoted examples or comments.
+            commands = _powershell_commands(source)
             for expression in (
-                r"\bgit\s+(?:init|add|commit|push)\b",
-                r"\bgh\s+repo\s+create\b",
+                r"\b(?:git(?:\.exe)?)\s+(?:(?:(?:-C|-c|--git-dir|--work-tree)\s+\S+|--[\w-]+)\s+)*(?:init|add|commit|push)\b",
+                r"\b(?:gh(?:\.exe)?)\s+repo\s+create\b",
                 r"\-PublishGitHub\b",
                 r"\-SkipGitHub\b",
             ):
-                if re.search(expression, source, re.I):
+                if re.search(expression, commands, re.I):
                     errors.append(f"Unsafe publication operation in {name}: {expression}")
     html = root / "static" / "index.html"
     assets: list[str] = []
