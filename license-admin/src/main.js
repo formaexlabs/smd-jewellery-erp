@@ -223,11 +223,13 @@ async function api(body) {
 async function refresh() {
   const userId = state.session?.user?.id;
   const requestEpoch = state.authEpoch || 0;
+  const requestSequence = state.refreshSequence = (state.refreshSequence || 0) + 1;
   if (!userId) { state.clients = []; return; }
   const records = await api();
-  // An old request must never restore client data after sign-out, or
-  // disclose the previous owner's directory after an account switch.
-  if (state.session?.user?.id !== userId || (state.authEpoch || 0) !== requestEpoch) return;
+  // Discard old reads after a user switch, sign-out, mutation, or newer read.
+  if (state.session?.user?.id !== userId ||
+      (state.authEpoch || 0) !== requestEpoch ||
+      state.refreshSequence !== requestSequence) return;
   state.clients = Array.isArray(records) ? records : [];
 }
 
@@ -288,6 +290,8 @@ root.addEventListener('submit', async event => {
   const values = Object.fromEntries(new FormData(form));
   const action = form.dataset.form;
   state.busy = true;
+  // Invalidate in-flight directory loads before mutating licensing state.
+  state.refreshSequence = (state.refreshSequence || 0) + 1;
   resetMessages();
   render();
   try {
@@ -355,17 +359,22 @@ async function initialize() {
   if (!supabase) { render(); return; }
   const epoch = state.authEpoch || 0;
   const { data } = await supabase.auth.getSession();
-  // Do not restore an old session if a sign-out or user switch happened
-  // while loading the initial session.
+  // Do not restore an old session if sign-out or user switch happened.
   if ((state.authEpoch || 0) !== epoch) return;
   state.session = data.session;
-  if (state.session) {
-    try { await refresh(); } catch (error) {
+  const initialUserId = data.session?.user?.id;
+  if (initialUserId) {
+    try {
+      await refresh();
+    } catch (error) {
+      if ((state.authEpoch || 0) !== epoch ||
+          state.session?.user?.id !== initialUserId) return;
       state.clients = [];
       state.error = error.message || 'Could not fetch licenses';
     }
   }
-  render();
+  if ((state.authEpoch || 0) === epoch &&
+      state.session?.user?.id === initialUserId) render();
 }
 
 initialize();
