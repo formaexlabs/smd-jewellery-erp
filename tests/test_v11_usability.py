@@ -33,9 +33,9 @@ def test_all_21_destinations_accessible_in_two_workspaces():
     p=Navigation();p.feed(html)
     assert len(p.views)==21
     assert len(set(p.views))==21
-    assert p.summary==2  # Jewellery Inventory and Accounting are collapsible.
-    assert '<summary>Jewellery Inventory' in html
-    assert '<summary>Accounting' in html
+    assert p.summary==0  # All inventory and accounting pages stay visible.
+    assert '<h2 class="nav-group-label" id="nav-inventory-heading">Jewellery Inventory' in html
+    assert '<h2 class="nav-group-label" id="nav-accounting-heading">Accounting' in html
     assert p.views.count('issue')==1 and p.views.count('custody')==1
     assert 'id="global-find"' in html
     assert 'aria-current="page"' in html
@@ -48,6 +48,9 @@ def test_new_user_steps_have_no_new_public_dependencies():
     assert 'What would you like to do?' in js
     assert 'One piece = one tag.' in js
     assert 'id="inventory-advanced"' in js
+    assert 'Detailed stock filters' in js
+    assert '<section class="wide form-expander"' in js
+    assert 'Nothing is hidden behind an expert mode' in js
     assert 'data-action="inventory-reset"' not in js  # generated through action builder
     assert 'inventory-reset' in js and 'form-error' in js
     assert "ticket!==renderSerial" in js  # don't render stale asynchronous results
