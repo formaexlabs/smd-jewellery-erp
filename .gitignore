@@ -33,3 +33,9 @@ photos/
 client-data/
 *.bak
 release-output/
+
+# Protect the private licensing portal's local secrets and build output.
+license-admin/.env*
+!license-admin/.env.example
+license-admin/node_modules/
+license-admin/dist/

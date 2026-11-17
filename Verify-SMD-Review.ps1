@@ -78,7 +78,7 @@ try {
     $env:SMD_ADMIN_PASSWORD = 'SMD-TEST-ONLY-' + [Guid]::NewGuid().ToString('N')
 
     Write-Host 'Running SMD Python compilation checks...' -ForegroundColor Cyan
-    & $python -m compileall -q app.py inventory_audit.py recovery.py tests
+    & $python -m compileall -q app.py inventory_audit.py recovery.py license_contract.py tests
     if ($LASTEXITCODE -ne 0) { throw 'Python compilation checks failed.' }
 
     Write-Host 'Running all SMD regression tests with disposable test data...' -ForegroundColor Cyan
@@ -90,6 +90,13 @@ try {
         Write-Host 'Checking JavaScript syntax...' -ForegroundColor Cyan
         & $node.Source --check (Join-Path $PSScriptRoot 'static\app.js')
         if ($LASTEXITCODE -ne 0) { throw 'JavaScript syntax check failed.' }
+        foreach ($relative in @('license-admin\\api\\licenses.js','license-admin\\src\\main.js')) {
+            $source = Join-Path $PSScriptRoot $relative
+            if (Test-Path $source -PathType Leaf) {
+                & $node.Source --check $source
+                if ($LASTEXITCODE -ne 0) { throw ('Admin portal JavaScript syntax failed: ' + $relative) }
+            }
+        }
     } else {
         Write-Warning 'Node.js is unavailable; JavaScript syntax check was skipped.'
     }
