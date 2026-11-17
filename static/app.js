@@ -358,12 +358,18 @@ const classOptions={metal_form:['BAR','COIN','GRAIN','SCRAP','CASTING','SHEET','
  stone_treatment:['NONE_REPORTED','TREATED','UNKNOWN'],stone_lab:['GIA','IGI','HRD','OTHER','NONE']};
 const classKeys=[...Object.keys(classOptions),'stone_colour','stone_clarity','stone_certificate'];
 function classFields(d={}){
- let html='<div class="wide section-title">Advanced gold / diamond / jewellery classification</div>';
+ const labels={metal_form:'Metal form',metal_colour:'Metal colour',
+  jewellery_style:'Jewellery style',setting_style:'Setting style',
+  work_stage:'Work stage',stone_origin:'Stone origin',
+  stone_shape:'Stone shape',stone_cut:'Stone cut quality',
+  stone_treatment:'Stone treatment',stone_lab:'Stone grading laboratory'};
+ let html='<div class="wide section-title">Metal, design and stage <small>Use only applicable fields</small></div>';
  for(const [key,opts] of Object.entries(classOptions)){
-   html+=formInput('class_'+key,key.replaceAll('_',' '),{options:[['','Unspecified'],...opts.map(x=>[x,x.replaceAll('_',' ')])],value:d[key]||''});
+   if(key==='stone_origin')html+='<div class="wide section-title">Stones and certification <small>Use reported grades, not guesses</small></div>';
+   html+=formInput('class_'+key,labels[key]||key.replaceAll('_',' '),{options:[['','Not recorded'],...opts.map(x=>[x,x.replaceAll('_',' ')])],value:d[key]||''});
  }
- html+=formInput('class_stone_colour','Stone colour (e.g. D / FANCY)',{value:d.stone_colour||''})+
-  formInput('class_stone_clarity','Diamond clarity (e.g. VS1)',{value:d.stone_clarity||''})+
+ html+=formInput('class_stone_colour','Stone colour grade',{value:d.stone_colour||'',hint:'Record exactly as supplied by the grading report'})+
+  formInput('class_stone_clarity','Stone clarity grade',{value:d.stone_clarity||'',hint:'Leave blank if not independently graded'})+
   formInput('class_stone_certificate','Stone certificate / report number',{value:d.stone_certificate||''});
  return html;
 }
@@ -399,7 +405,7 @@ function openForm(action){
  if(action==='location'){title='New location';inner=formInput('code','Location code',{required:true,placeholder:'SHOP-02'})+formInput('name','Location name',{required:true})+formInput('kind','Location type',{options:['VAULT','SHOWROOM','DEPARTMENT','EXTERNAL']});}
  if(action==='item'){
   title='Add a unique stock piece';submit='Save this piece';inner=
-  `<div class="wide onboarding-step"><span>PART 1 · ITEM AND WEIGHT</span><strong>Identify and weigh the piece</strong><p>Record each physical piece separately. All sections are available below; complete only the details that apply to this piece.</p></div>`+
+  `<div class="wide onboarding-step"><span>START HERE · ITEM AND WEIGHT</span><strong>Identify and weigh the piece</strong><p>Record each physical piece separately. All sections are available below; complete only the details that apply to this piece.</p></div>`+
   formInput('tag','Unique stock tag',{required:true,placeholder:'RING-0001'})+
   formInput('sku','Design or style code (can repeat)',{required:true,placeholder:'CLASSIC-22K'})+
   formInput('description','Item description',{required:true,wide:true,placeholder:'22K gold ring with diamonds'})+
@@ -413,7 +419,7 @@ function openForm(action){
   formInput('ownership','Ownership',{options:['OWNED','THIRD_PARTY']})+
   formInput('custody','Custody',{options:['OWN_STOCK','JANGAD_IN','CLIENT_SAFE_CUSTODY']})+
   formInput('custodian_party_id','Custodian / owner party',{options:[['','No assigned party'],...selectParties()]})+
-  `<div class="wide onboarding-step"><span>PART 2 · PHOTOGRAPHS</span><strong>Photograph the piece</strong><p>Photos help identify stock accurately. This section is optional.</p></div>`+imagePicker()+
+  `<div class="wide onboarding-step"><span>VISUAL IDENTIFICATION · PHOTOGRAPHS</span><strong>Photograph the piece</strong><p>Photos help identify stock accurately. This section is optional.</p></div>`+imagePicker()+
   `<section class="wide form-expander" aria-labelledby="materials-heading"><h3 id="materials-heading">Materials & stones <small>Use for mixed-material jewellery</small></h3><div class="component-editor"><div class="section-title">Jewellery components <small>Optional for single-material items</small></div>
     <p class="hint">Build a detailed item with one line for each metal, diamond or gemstone component. Fine metal is computed only from metal component weights. Diamond carats must match the total above.</p>
     <div id="component-list"></div>
