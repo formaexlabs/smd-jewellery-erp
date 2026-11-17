@@ -9,15 +9,18 @@ or replace the local login until the *entire* migration gate below passes.
 
 - The product is not named SMD. **SMD is the first jeweller/customer.**
 - One product, one all-features subscription; **no tiers** and no online billing.
-- The operator collects **cash in person** and then manually extends a specific
-  approved email's subscription by **one calendar year**.
-- The customer enters only their email. **No password or typed OTP**.
-- Email address alone is never authorization: first use on each trusted device
-  requires clicking a short-lived, single-use **email magic link** (no code to
-  enter). Subsequent access can reuse a securely stored, renewable session.
-  Lost-device revocation and re-authentication must be supported.
+- The operator collects **cash in person** and then grants or extends the
+  approved email for exactly **6 months, 12 months, or Permanent**.
+- The customer-facing ERP asks only for an email: **no password, typed OTP,
+  or email magic link** is sent to the customer.
+- A typed email is a **licence lookup key, NOT identity verification**. Access
+  to a jewellery business's actual inventory requires a registered device
+  approved **in person** by the software owner, with private-key proof of
+  possession after enrollment. This does not require email messages or codes
+  from the customer. A new or revoked device must fail closed. This device
+  enrollment mechanism is NOT yet implemented in the desktop application.
 - No self-service registration and no employee/staff account system for this release.
-- One approved Auth identity corresponds to **one jeweller tenant** initially.
+- One approved email corresponds to **one jeweller tenant** initially. A verified trusted-device credential is required before tenant data access.
 - Each jeweller has their own logo, trade name, colours, invoice/receipt
   presentation and optionally their own per-client Windows installer icon.
 - The customers **share one Supabase project/Postgres database**, but **cannot**
@@ -36,11 +39,12 @@ or replace the local login until the *entire* migration gate below passes.
 | `erp_control.cash_renewals` | Append-only cash receipt history and past/new expiry |
 | `erp_control.branding` | Approved trade name, colours, logo key and receipt footer |
 
-`erp_control.admin_renew_one_year(email, unique_receipt_reference,
-cash_amount_inr, note)` is **admin-only** (SECURITY INVOKER, no public/client
-EXECUTE) and updates the expiry and inserts an immutable receipt in one
-transaction. It uses `GREATEST(existing_expiry, now()) + interval '1 year'`.
-The same receipt reference cannot be processed twice.
+The original `erp_control.admin_renew_one_year` remains as a private
+compatibility function; the new `erp_control.admin_apply_subscription` handles
+6 months, 12 months, and Permanent. Every grant or renewal writes an immutable
+`subscription_events` receipt atomically. 6- or 12-month extensions start at
+the later of the existing expiry and current date, and a Permanent licence
+has **no expiry date**. Duplicate receipt references are rejected.
 
 The control schema has RLS enabled **without public/client policies** and all
 permissions revoked from `anon`, `authenticated`, `service_role` and
@@ -48,21 +52,21 @@ permissions revoked from `anon`, `authenticated`, `service_role` and
 trusted administrative tools may provision customers or call the renewal
 function. **Never put a database password or Supabase secret key in the EXE.**
 
-No real customer email, magic-link configuration, tenant, subscription, cash
-receipt or branding has been seeded.
+No real customer email, tenant, subscription, cash receipt, or branding has
+been seeded, and no email delivery mechanism is being added for customers.
 
 ### Manual payment and renewal workflow (future operator action)
 
 1. The operator confirms cash collection *outside* the software and records a
    genuine unique receipt reference.
-2. The operator specifies the approved customer's email and says to extend it
-   by one year.
+2. The operator selects the approved customer's email and **6 months, 12
+   months, or Permanent**.
 3. The trusted admin integration verifies that the email is approved and the
    existing licence is not suspended, then invokes the private renewal.
 4. A unique receipt is recorded atomically. The response returns the old and
    new expiries. Retries with the same receipt cannot extend twice.
-5. Customer access checks use licence state, current expiry, verified Auth ID,
-   and a verified business context. Expired licences stop **new writes** and
+5. Customer access checks must use licence state, current expiry or Permanent
+   status, a verified **registered-device signature**, and the tenant context. Expired licences stop **new writes** and
    preserve read-only access and data export; the exact offline grace policy
    requires separate security review.
 
@@ -102,6 +106,21 @@ SELECT * FROM erp_control.admin_renew_one_year(
 
 Do not call these functions from any customer executable. This section is
 an operator procedure and **not** evidence of completed tenant data sync.
+
+### Owner-only administration website — source implemented, hosting pending
+
+`license-admin/` is a dedicated admin web application (separate from the
+customer-facing EXE). Its owner login uses Supabase Auth **email/password only
+for the owner** and requires a separately configured immutable admin user UUID
+on the server. Client emails never log into the administrative website.
+
+It supports listing approved emails, whitelisting new jewellers, selecting
+**6 months, 12 months, or Permanent**, logging cash receipt references,
+extending existing subscriptions, and updating per-jeweller display names and
+colours. Server-side API endpoints validate an owner Supabase Auth session
+before calling narrowly-granted, **service-role-only** database functions.
+No privileged key is shipped in browser source or customer executables.
+The site is NOT yet hosted or configured with owner credentials.
 
 ## Phase B: data isolation — NOT IMPLEMENTED
 
@@ -174,7 +193,8 @@ Do not claim this feature is live merely because the control schema exists.
 Before any commercial release, require:
 
 - Fully tenantized ERP schema, composite foreign keys and active RLS
-- Verified email-magic-link sessions; no password or typed OTP required
+- In-person approved, cryptographically verified trusted-device sessions;
+  customers enter email only, with no password, OTP, or magic link
 - Active/suspended/expired manual licences and audited cash renewals
 - Full branding, receipts, and per-client asset packaging tests
 - Local/cloud sync idempotency, reconciliation and offline security checks
