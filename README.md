@@ -54,7 +54,7 @@ These areas exist in code but **have not all passed real operator and hardware a
 | `tools/` | Explicit development/brand and migration utilities |
 | `docs/` | Current guides, release/tenant design and preserved historical development notes |
 
-The folder and script inventory is documented in [repository maintenance and audit](docs/repository-maintenance.md). Historical design decisions and the old long README are preserved in [the documentation archive](docs/archive/README-development-history.md), not treated as current operating instructions.
+Browse the [documentation index](docs/README.md) or the [repository maintenance and audit](docs/repository-maintenance.md) for active files, ownership boundaries and safe cleanup decisions. Historical design decisions and the old long README are preserved in [the documentation archive](docs/archive/README-development-history.md), not treated as current operating instructions.
 
 ## Critical data and security rules
 
