@@ -48,10 +48,11 @@ An AST-level scan of current root Python source shows:
   `models`, `operations_v09`, `operations_v10`, `bulk_inventory`,
   `catalog_taxonomy`, `inventory_media`, `hardware_io` and the optional
   `postgres_adapter`. These are **not dead modules**.
-- `backup.py → recovery.py → desktop.py`; `restore_backup.py` and
-  `inventory_audit.py` also import `recovery.py`. This is a meaningful
-  dependency to untangle in a separate tested refactor: data-directory
-  resolution should eventually be independent of the desktop shell.
+- `backup.py → recovery.py → smd_core.storage`; `restore_backup.py`
+  and `inventory_audit.py` also import `recovery.py`. Desktop startup
+  separately imports `smd_core.storage`. This tested pure data-location
+  boundary avoids importing the desktop/WebView2 shell during offline
+  backup or restore; the old paths and desktop exports remain compatible.
 - `license_contract.py` currently has no inbound import from the active
   local desktop service, but its pure validation functions are exercised in
   tests and are part of the planned licence contract. Treat it as **not wired
@@ -69,7 +70,7 @@ the basis of grep/AST alone.
 | HTTP controllers | Extract `app.py` endpoints in topic slices: auth, inventory, custody, purchasing, manufacturing, reporting. Preserve URL/method, CSRF, authentication, status codes, response schemas and transaction scope |
 | Ledger and stock services | Separate source-document posting from HTTP handlers; introduce exact Decimal, unit conservation, concurrency and rollback tests before any functional change |
 | Desktop UI | Replace one very large `static/app.js` with clearly loaded functional modules; verify script ordering, keyboard navigation, focus and every generated view |
-| Packaging | If moving Windows scripts into `scripts/windows/`, preserve an obvious top-level release entrypoint and run physical Windows build, install, upgrade and uninstall tests |
+| Packaging | `smd_core/storage.py` now isolates shared local data paths from the GUI. If moving Windows scripts into `scripts/windows/`, preserve root entrypoints and run physical Windows build, install, upgrade and uninstall tests |
 | Cloud/tenant work | Introduce separately reviewed authentication, tenant-isolation, RLS and licensing contracts. Do not use typed email as authentication |
 | Docs | Mark old v0.x notes historical; maintain one current index rather than deleting migration, recovery or licensing design records |
 
