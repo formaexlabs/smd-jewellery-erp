@@ -43,10 +43,31 @@ def test_hygiene_scan_rejects_broken_static_path(tmp_path):
 
 def test_documentation_is_not_mistaken_for_current_release_script():
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
-    assert "Source control and release safety" not in readme or "repository" in readme
+    assert len(readme) < 12000  # Current entrypoint stays readable; history is archived.
     assert "controlled pilot" in readme.lower()
     archive = ROOT / "docs" / "archive" / "README-development-history.md"
     assert archive.is_file()
     assert "Historical reference only" in archive.read_text(encoding="utf-8")
     release = (ROOT / "release_smd_windows.ps1").read_text(encoding="utf-8")
     assert "GitHub source is never published by this script" in release
+
+
+def test_supported_operator_scripts_use_verified_python_probe():
+    helper = (ROOT / "tools" / "windows_python.ps1").read_text(encoding="utf-8")
+    assert "foreach ($name in @('python', 'py', 'python3'))" in helper
+    assert "SMD_PYTHON_OK" in helper
+    assert "($marker -contains 'SMD_PYTHON_OK')" in helper
+    assert "function Test-SMDVenv" in helper
+    assert "sys.prefix != sys.base_prefix" in helper
+    assert "pip --version" in helper
+    for script in (
+        "Backup-SMD-Data.ps1", "Audit-SMD-Stock.ps1",
+        "start_desktop_windows.ps1", "install_smd_brand_windows.ps1",
+    ):
+        source = (ROOT / script).read_text(encoding="utf-8")
+        assert "tools\\windows_python.ps1" in source
+        assert "Resolve-SMDPython" in source
+        assert "py -3 -m venv" not in source
+    assert "Backup succeeded" not in (ROOT / "Backup-SMD-Data.ps1").read_text()
+    assert "if ($LASTEXITCODE -ne 0)" in (ROOT / "Backup-SMD-Data.ps1").read_text()
+    assert "if ($LASTEXITCODE -ne 0)" in (ROOT / "Audit-SMD-Stock.ps1").read_text()
