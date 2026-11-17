@@ -80,3 +80,9 @@ def test_windows_builder_detects_false_successful_python_launcher():
     assert "if (-not $created)" in script
     assert "py -3 -m venv .venv" not in script
     assert "PyInstaller returned success but the expected Windows executable was not found" in script
+
+
+def test_review_prefers_installed_python_before_broken_launcher():
+    verifier = (ROOT / 'Verify-SMD-Review.ps1').read_text(encoding='utf-8')
+    assert "foreach ($commandName in @('python', 'py', 'python3'))" in verifier
+    assert "($venvStatus -eq 0 -and (Test-Path $python -PathType Leaf))" in verifier
