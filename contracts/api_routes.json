@@ -1,0 +1,406 @@
+{
+  "schema_version": 1,
+  "description": "SMD ERP HTTP method, route path, and default status baseline before safe module extraction",
+  "routes": [
+    {
+      "method": "GET",
+      "path": "/",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/dashboard",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/diamonds",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/hardware/lookup",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "path": "/api/hardware/parse",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/hardware/weighings",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "path": "/api/hardware/weighings",
+      "status": 201
+    },
+    {
+      "method": "GET",
+      "path": "/api/health",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "path": "/api/inventory/import/apply",
+      "status": 201
+    },
+    {
+      "method": "POST",
+      "path": "/api/inventory/import/preview",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/inventory/import/template",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/inventory/labels",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "path": "/api/inventory/photos/apply",
+      "status": 201
+    },
+    {
+      "method": "POST",
+      "path": "/api/inventory/photos/preview",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/inventory/search",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/items",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "path": "/api/items",
+      "status": 201
+    },
+    {
+      "method": "GET",
+      "path": "/api/items/{item_id}",
+      "status": 200
+    },
+    {
+      "method": "PUT",
+      "path": "/api/items/{item_id}/classification",
+      "status": 200
+    },
+    {
+      "method": "PUT",
+      "path": "/api/items/{item_id}/details",
+      "status": 200
+    },
+    {
+      "method": "PUT",
+      "path": "/api/items/{item_id}/diamond-profile",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "path": "/api/items/{item_id}/images",
+      "status": 201
+    },
+    {
+      "method": "GET",
+      "path": "/api/items/{item_id}/images/{image_id}",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/items/{item_id}/label/barcode",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/items/{item_id}/label/qr",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "path": "/api/items/{item_id}/split",
+      "status": 201
+    },
+    {
+      "method": "POST",
+      "path": "/api/items/{item_id}/transfer",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/job-bags",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "path": "/api/job-bags",
+      "status": 201
+    },
+    {
+      "method": "POST",
+      "path": "/api/job-bags/{job_id}/receive",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/ledger/accounts",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "path": "/api/ledger/accounts",
+      "status": 201
+    },
+    {
+      "method": "GET",
+      "path": "/api/ledger/party-settlements",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "path": "/api/ledger/party-settlements",
+      "status": 201
+    },
+    {
+      "method": "GET",
+      "path": "/api/ledger/trial-balance",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/ledger/vouchers",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "path": "/api/ledger/vouchers",
+      "status": 201
+    },
+    {
+      "method": "GET",
+      "path": "/api/lifecycle/{tag:path}",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/locations",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "path": "/api/locations",
+      "status": 201
+    },
+    {
+      "method": "POST",
+      "path": "/api/login",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "path": "/api/logout",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/me",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/movements",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/orders",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "path": "/api/orders",
+      "status": 201
+    },
+    {
+      "method": "POST",
+      "path": "/api/orders/{order_id}/cancel",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "path": "/api/orders/{order_id}/confirm",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "path": "/api/orders/{order_id}/dispatch",
+      "status": 201
+    },
+    {
+      "method": "GET",
+      "path": "/api/parties",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "path": "/api/parties",
+      "status": 201
+    },
+    {
+      "method": "GET",
+      "path": "/api/party-custody/documents",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/party-custody/documents/{doc_id}/print",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "path": "/api/party-custody/issue",
+      "status": 201
+    },
+    {
+      "method": "GET",
+      "path": "/api/party-custody/outstanding",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "path": "/api/party-custody/return",
+      "status": 201
+    },
+    {
+      "method": "GET",
+      "path": "/api/party-custody/summary",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "path": "/api/party-custody/transfer",
+      "status": 201
+    },
+    {
+      "method": "GET",
+      "path": "/api/production",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "path": "/api/production",
+      "status": 201
+    },
+    {
+      "method": "POST",
+      "path": "/api/production/{order_id}/complete-stage",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/purchases",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "path": "/api/purchases",
+      "status": 201
+    },
+    {
+      "method": "POST",
+      "path": "/api/purchases/batch",
+      "status": 201
+    },
+    {
+      "method": "GET",
+      "path": "/api/purchases/batches",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/reconciliation/cases",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "path": "/api/reconciliation/cases/{case_id}/review",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/reports/lifecycle-exceptions",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/reports/stock",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/reports/stock-position",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/reports/stock-valuation",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/reports/trading-summary",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/sales-invoices",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/sales/returns",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "path": "/api/sales/returns",
+      "status": 201
+    },
+    {
+      "method": "GET",
+      "path": "/api/stock-counts",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "path": "/api/stock-counts",
+      "status": 201
+    },
+    {
+      "method": "POST",
+      "path": "/api/stock-counts/{count_id}/close",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "path": "/api/stock-counts/{count_id}/scan",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/stock-counts/{count_id}/variance",
+      "status": 200
+    }
+  ]
+}
