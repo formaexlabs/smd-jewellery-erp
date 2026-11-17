@@ -23,7 +23,7 @@ be opened repeatedly without reinstalling anything.
 website or a whitelisted customer's email login.** The desktop's secure
 multi-tenant email-licence access has not yet been implemented. Do not
 replace it with unverified email-only access to business records. See
-[Windows installation and local login](docs/windows-installation-and-local-login.md).
+[Windows installation and local login](../windows-installation-and-local-login.md).
 
 ## Desktop workspace reorganization and zero-charge custody issues (development)
 
@@ -35,7 +35,7 @@ altered by this handover. Accounting retains the Jangad outstanding/return/
 transfer register, manufacturing, imports and reports. The same stock import
 form is accessible from either workspace.
 
-See [two-workspace and zero-charge-issue guide](docs/two-workspaces-zero-charge-issues.md)
+See [two-workspace and zero-charge-issue guide](../two-workspaces-zero-charge-issues.md)
 for the exact contract, outstanding release checks, private Postgres migration,
 and explicit exclusion of permanent gifts or paid sales from the custody issue
 endpoint. **This is not yet a Windows-tested commercial desktop release.**
@@ -54,17 +54,17 @@ or successful Vercel deployment does not prove a CodeRabbit review completed.
 
 ## v1.3.1 — Windows release verification helpers (no business logic changes)
 
-`release_smd_windows.ps1` is a Windows-only local release helper. It runs disposable regression tests, builds the branded `SMD-Jewellery-ERP.exe`, checks the PE file and bundled logo, launches the Windows app and checks loopback health. **It does not contain any GitHub publication, repository creation or push functionality.** Git changes belong in the normal private pull-request workflow, never in a Windows packaging command. See [Windows release gates](docs/v13-windows-release-gates.md).
+`release_smd_windows.ps1` is a Windows-only local release helper. It runs disposable regression tests, builds the branded `SMD-Jewellery-ERP.exe`, checks the PE file and bundled logo, launches the Windows app and checks loopback health. **It does not contain any GitHub publication, repository creation or push functionality.** Git changes belong in the normal private pull-request workflow, never in a Windows packaging command. See [Windows release gates](../v13-windows-release-gates.md).
 
 **The private GitHub repository exists, and the latest isolated Linux regression run passed 121 tests. A Windows executable has NOT yet been compiled or hardware-tested.** Linux source tests and static interface previews are not substitutes for Windows/WebView2 acceptance. The SMD desktop remains local-first and all user stock data is private to the machine by default.
 
 ## v1.4 — verified backup, safe restore and read-only stock audit
 
-**No new business features:** This is an existing-stock reliability release. Run `Backup-SMD-Data.ps1` to create a SHA-256 verified SQLite-plus-photo backup of the **actual Windows desktop data directory**. Use `restore_backup.py --verify-only` to inspect an archive and `--destination <NEW folder>` for an offline restoration that cannot overwrite existing records. Use `Audit-SMD-Stock.ps1` for non-destructive custody/valuation inconsistency checks. **Read [v1.4 data-safety guide](docs/v14-stabilization-and-disaster-recovery.md) before restoring any data.** The ZIP is confidential and unencrypted, so keep it securely offline. Restoring clears old sessions but retains password hashes. This has no live PostgreSQL connection, Windows EXE or hardware verification claims.
+**No new business features:** This is an existing-stock reliability release. Run `Backup-SMD-Data.ps1` to create a SHA-256 verified SQLite-plus-photo backup of the **actual Windows desktop data directory**. Use `restore_backup.py --verify-only` to inspect an archive and `--destination <NEW folder>` for an offline restoration that cannot overwrite existing records. Use `Audit-SMD-Stock.ps1` for non-destructive custody/valuation inconsistency checks. **Read [v1.4 data-safety guide](../v14-stabilization-and-disaster-recovery.md) before restoring any data.** The ZIP is confidential and unencrypted, so keep it securely offline. Restoring clears old sessions but retains password hashes. This has no live PostgreSQL connection, Windows EXE or hardware verification claims.
 
 ## New in v1.1 — simpler desktop workflow for paper/Excel operators
 
-The original operator-facing destinations were regrouped into **Jewellery Inventory** and **Accounting**. The new **Home** screen starts with four tasks: add a piece, find a piece, give stock to someone, and count stock. Use **Ctrl+K** to find any tagged piece. The inventory list now prioritizes photo, identity, gross/fine weight, holder and status; optional specialized filters are expandable. The new-piece form presents a short primary path with optional metal, stone, design and grading sections. Stock saves prevent duplicate submissions and show inline errors without losing entered data. Party issues show how many unique tags have been entered and flag repeated tags before submission. Focus visibility and narrow-screen layouts are improved. See [operator usability and acceptance guide](docs/v11-operator-usability.md).
+The original operator-facing destinations were regrouped into **Jewellery Inventory** and **Accounting**. The new **Home** screen starts with four tasks: add a piece, find a piece, give stock to someone, and count stock. Use **Ctrl+K** to find any tagged piece. The inventory list now prioritizes photo, identity, gross/fine weight, holder and status; optional specialized filters are expandable. The new-piece form presents a short primary path with optional metal, stone, design and grading sections. Stock saves prevent duplicate submissions and show inline errors without losing entered data. Party issues show how many unique tags have been entered and flag repeated tags before submission. Focus visibility and narrow-screen layouts are improved. See [operator usability and acceptance guide](../v11-operator-usability.md).
 
 **Scope and status:** This is a UX/validation pass, not a new business module or a public web deployment. Existing stock-book and accounting safeguards remain. Browser visual testing against the running local server was blocked by administrator policy; validation includes the Python regression tests, generated-interface contract tests and authenticated local route checks. A real Windows workstation acceptance pass remains essential.
 
@@ -74,7 +74,7 @@ The original operator-facing destinations were regrouped into **Jewellery Invent
 
 The new **Customer returns** screen allows selected individual sold tags to be received back into an internal location against their original untaxed internal invoice. A reversing INR voucher and stock movement are posted atomically. The original sales document stays immutable, and the item can be sold again without erasing its previous history. No cash refund or statutory tax credit note is issued automatically. Gross and net sales/book cost are reported separately. The SQLite data update is **idempotent** and preserves earlier sale-line records; take a backup before upgrading any non-demo data.
 
-See [v1.0 lifecycle and acceptance plan](docs/v10-integrated-inventory-lifecycle.md). The optional, **not yet applied or live-tested** PostgreSQL file is `sql/smd_erp_v10_lifecycle_and_returns.sql` and depends on the v0.9 migration. The desktop application continues to use private local SQLite and does not accidentally migrate or connect to Bankverto.
+See [v1.0 lifecycle and acceptance plan](../v10-integrated-inventory-lifecycle.md). The optional, **not yet applied or live-tested** PostgreSQL file is `sql/smd_erp_v10_lifecycle_and_returns.sql` and depends on the v0.9 migration. The desktop application continues to use private local SQLite and does not accidentally migrate or connect to Bankverto.
 
 **v1.0 test status:** 63 local automated tests (including end-to-end round-trip stock scenarios and a v0.9 migration fixture). **Still a development prototype**; a Windows binary has not been built or commissioned on real jewellery equipment.
 
@@ -82,7 +82,7 @@ See [v1.0 lifecycle and acceptance plan](docs/v10-integrated-inventory-lifecycle
 
 The **user-approved transparent SMD navy/gold logo** (with the full company name) is included in `static/branding/smd-logo.png`, and a custom gold-accented **S** icon is included as `static/branding/smd-icon.ico`. No download or one-time logo installation is required. The full lockup is used on login, the desktop sidebar, and printed custody slips. It has transparent pixels rather than a white screenshot backdrop; an ivory UI backing panel makes dark lettering readable against the navy sidebar.
 
-The app stays **local-first Windows desktop software**, not a public website. Source launch: `start_desktop_windows.ps1`. Build an executable on Windows with `build_windows_desktop.ps1`. `install_smd_brand_windows.ps1` is only needed when replacing the artwork in the future. See [v1.3 brand implementation guide](docs/v13-approved-smd-logo.md).
+The app stays **local-first Windows desktop software**, not a public website. Source launch: `start_desktop_windows.ps1`. Build an executable on Windows with `build_windows_desktop.ps1`. `install_smd_brand_windows.ps1` is only needed when replacing the artwork in the future. See [v1.3 brand implementation guide](../v13-approved-smd-logo.md).
 
 No inventory database migrations or hosted service are required by the branding changes. Windows EXE appearance still needs on-device validation.
 
@@ -104,7 +104,7 @@ No inventory database migrations or hosted service are required by the branding 
 - **Purchased stock batches:** Receive up to 100 distinct stock tags in one atomic supplier receipt, each with its own INR source cost and immutable voucher. A single duplicate fails and rolls back the full batch. Main purchase form still handles detailed components and photographs; the quick batch form uses one piece per line.
 - **Book-cost valuation and trading summary:** Company-owned tagged stock is valued **only** when a source purchase cost exists. Unvalued opening stock is shown separately. Reported gross trading margin excludes overhead and should not be mistaken for net profit.
 
-See [desktop and operational acceptance guide](docs/v09-desktop-and-operations.md) and optional (NOT APPLIED) PostgreSQL schema `sql/smd_erp_v09_desktop_operations.sql`.
+See [desktop and operational acceptance guide](../v09-desktop-and-operations.md) and optional (NOT APPLIED) PostgreSQL schema `sql/smd_erp_v09_desktop_operations.sql`.
 
 ## Quick start (local SQLite; no subscriptions)
 
@@ -123,7 +123,7 @@ Open <http://127.0.0.1:8000> and log in as `owner` with your initial password. T
 
 **Label printing:** Driver-based label templates now support an A4 3-column sheet, 60×40 mm and 50×30 mm thermal stock with 1–5 copies per tag. The print preview uses the browser's Print dialog and OS printer driver; printer calibration and scan-back verification are required on-site. The app does not directly program a printer.
 
-See [hardware integration, operating guide and limits](docs/hardware-integration-v08.md). The additional PostgreSQL migration `sql/smd_erp_v08_hardware_weighings.sql` is deployed to the dedicated SMD project (now **29 private ERP tables**). **Hardware devices and live application-to-Supabase connectivity are not yet verified.** This remains a local/test-data development build.
+See [hardware integration, operating guide and limits](../hardware-integration-v08.md). The additional PostgreSQL migration `sql/smd_erp_v08_hardware_weighings.sql` is deployed to the dedicated SMD project (now **29 private ERP tables**). **Hardware devices and live application-to-Supabase connectivity are not yet verified.** This remains a local/test-data development build.
 
 ## Party-wise stock custody / Jangad (new in v0.7)
 
@@ -131,7 +131,7 @@ Your client's requirement **"50 unique jewellery pieces with X, 1 piece with Y"*
 
 For a fictional example import `templates/example-party-custody-51-rings.csv` (51 independent rings of the same design), add X and Y as parties, issue the first 50 tags to X and the remaining one to Y. If X returns 7, outstanding is 43 with X and 1 with Y. If X then hands 10 of its outstanding tags to Y, outstanding becomes 33 with X and 11 with Y. Any untagged multi-piece lot is blocked rather than pretending that 50 pieces are traceable by a single tag. The Stock Inventory catalogue can now filter/sort by current holder.
 
-**Preserved rules:** issue/return/reassignment occurs atomically and is recorded in immutable source documents, custody events and stock movements. Returns require a physical internal location. Legacy Jangad records without a custody voucher are reported as exceptions rather than silently rewritten. Artisan manufacturing moves remain job bags, not approvals. Gold/silver/platinum fine weight is reported separately; diamonds remain in carats. See [party custody user guide](docs/party-wise-custody-v07.md).
+**Preserved rules:** issue/return/reassignment occurs atomically and is recorded in immutable source documents, custody events and stock movements. Returns require a physical internal location. Legacy Jangad records without a custody voucher are reported as exceptions rather than silently rewritten. Artisan manufacturing moves remain job bags, not approvals. Gold/silver/platinum fine weight is reported separately; diamonds remain in carats. See [party custody user guide](../party-wise-custody-v07.md).
 
 The private PostgreSQL migration `sql/smd_erp_v07_party_custody.sql` has been applied to project `uvdsppbrlizdlgsncnvi` (3 tables installed in v0.7; the project has **29 private ERP tables** after v0.8). The live app-to-Supabase runtime has **not yet been end-to-end tested**. Continue using fictional stock data until auth roles, backups, audit approvals, photo storage and on-premise/cloud access controls are production hardened.
 
@@ -141,14 +141,14 @@ The inventory catalogue now supports **up to 2,000 individual stock rows per bat
 
 **Photos:** Open **Stock Inventory → Match photo ZIP**. Place images such as `RING-0001.jpg` and `RING-0001__2.png` inside a flat ZIP. The preview matches filenames to existing tags before writing. At most 100 pictures per ZIP, 8 per item, with private authenticated retrieval and metadata stripping.
 
-**Detailed sorting:** Filter by gold/metal form, recorded fineness, metal colour, jewellery type, style, work stage, diamond shape/colour/clarity/cut/origin, custody/location, gross-weight and diamond-carat ranges. These are recorded descriptions, **not independently verified BIS/GIA certifications**. Printable labels include an authenticated QR code and linear Code128 barcode. Search results and labels are paginated/printable by individual tag. See [v0.6 inventory guide](docs/bulk-stock-onboarding-v06.md).
+**Detailed sorting:** Filter by gold/metal form, recorded fineness, metal colour, jewellery type, style, work stage, diamond shape/colour/clarity/cut/origin, custody/location, gross-weight and diamond-carat ranges. These are recorded descriptions, **not independently verified BIS/GIA certifications**. Printable labels include an authenticated QR code and linear Code128 barcode. Search results and labels are paginated/printable by individual tag. See [v0.6 inventory guide](../bulk-stock-onboarding-v06.md).
 
 The v0.6 private `erp.item_classifications` table has been deployed to the dedicated SMD Supabase project. **25 ERP tables verified** with no anonymous/API-role access to the new table. The application has not yet been authenticated or connected end-to-end to the live PostgreSQL project, and storage still requires private bucket setup if cloud hosting is chosen.
 
 ## Unique rings, photos and individual item details (v0.5)
 
 
-See [piece-inventory user guide](docs/unique-piece-inventory-v05.md) for step-by-step instructions and a 500-ring example.
+See [piece-inventory user guide](../unique-piece-inventory-v05.md) for step-by-step instructions and a 500-ring example.
 
 **Example: 500 rings = 500 separate entries.** Each receives a **different stock tag** (`RING-0001` through `RING-0500`, etc.), even if all share a style/SKU (`SMD-CLASSIC-RING`). Finished `JEWELLERY` requires `pieces=1`. Loose gold, bullion and generic raw materials can still be tracked in weight lots; their movements are separate from finished piece records.
 
