@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import sqlite3
+from decimal import Decimal
 
 from fastapi.testclient import TestClient
 
@@ -42,6 +43,22 @@ def test_unlocated_tag_stays_visible_in_inventory_and_stock_reports(tmp_path, mo
         normal = client.get('/api/inventory/search', params={'q': 'ORPHAN-VISIBLE-01'})
         assert normal.status_code == 200 and normal.json()['total'] == 1
         assert normal.json()['items'][0]['location_code'] == 'MAIN'
+        initial = normal.json()['items'][0]
+        recorded_gross = Decimal(initial['gross_g'])
+        recorded_fine = Decimal(initial['fine_g'])
+        assert recorded_gross == Decimal('5.2500')
+        assert recorded_fine == Decimal('4.8090')
+
+        original_report = client.get('/api/reports/stock')
+        assert original_report.status_code == 200
+        original_gold = [
+            row for row in original_report.json()
+            if row['kind'] == 'JEWELLERY' and row['metal'] == 'GOLD'
+        ]
+        assert len(original_gold) == 1
+        assert original_gold[0]['pieces'] == 1
+        assert Decimal(original_gold[0]['gross_g']) == recorded_gross
+        assert Decimal(original_gold[0]['fine_g']) == recorded_fine
 
         # Simulate a damaged foreign key from an unsafe external editor.
         with sqlite3.connect(database) as con:
@@ -55,6 +72,8 @@ def test_unlocated_tag_stays_visible_in_inventory_and_stock_reports(tmp_path, mo
         assert len(simple.json()) == 1
         assert simple.json()[0]['tag'] == 'ORPHAN-VISIBLE-01'
         assert simple.json()[0]['location_code'] is None
+        assert Decimal(simple.json()[0]['gross_g']) == recorded_gross
+        assert Decimal(simple.json()[0]['fine_g']) == recorded_fine
 
         catalog = client.get('/api/inventory/search', params={'q': 'ORPHAN-VISIBLE-01'})
         assert catalog.status_code == 200
@@ -62,13 +81,19 @@ def test_unlocated_tag_stays_visible_in_inventory_and_stock_reports(tmp_path, mo
         assert len(catalog.json()['items']) == 1
         assert catalog.json()['items'][0]['tag'] == 'ORPHAN-VISIBLE-01'
         assert catalog.json()['items'][0]['location_code'] is None
+        assert Decimal(catalog.json()['items'][0]['gross_g']) == recorded_gross
+        assert Decimal(catalog.json()['items'][0]['fine_g']) == recorded_fine
 
         report = client.get('/api/reports/stock')
         assert report.status_code == 200
         missing = [row for row in report.json()
                    if row['location'] == '[Missing location]']
         assert len(missing) == 1
-        assert missing[0]['pieces'] == 1
+        assert missing[0]['pieces'] == original_gold[0]['pieces']
+        assert Decimal(missing[0]['gross_g']) == Decimal(original_gold[0]['gross_g'])
+        assert Decimal(missing[0]['fine_g']) == Decimal(original_gold[0]['fine_g'])
+        assert Decimal(missing[0]['gross_g']) == recorded_gross
+        assert Decimal(missing[0]['fine_g']) == recorded_fine
 
         # Read-only requests never repair the broken reference behind the scenes.
         with sqlite3.connect(database) as con:
