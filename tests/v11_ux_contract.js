@@ -94,6 +94,10 @@ async function run(){
  assert(html.includes('nav-group') && html.includes('id="global-find"'));
  assert(html.includes('id="nav-inventory-heading">Jewellery Inventory') && html.includes('id="nav-accounting-heading">Accounting'));
  assert(!html.includes('<summary>Jewellery Inventory'));
+ const directoryTargets=[...dashboard.matchAll(/data-action="goto:([a-z]+)"/g)].map(x=>x[1]);
+ for(const destination of views.filter(v=>v!=='dashboard')){
+  assert(directoryTargets.includes(destination),'Not in task directory: '+destination);
+ }
  assert.equal(views.filter(x=>x==='issue').length,1);
  assert(html.includes('/static/ux.css'));
  assert(html.includes('aria-labelledby="modal-title"'));
