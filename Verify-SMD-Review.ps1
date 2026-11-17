@@ -4,12 +4,22 @@
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
 
-$pythonLauncher = Get-Command py -ErrorAction SilentlyContinue
-if (-not $pythonLauncher) {
-    $pythonLauncher = Get-Command python -ErrorAction SilentlyContinue
+# Locate a usable interpreter. The Windows 'py' launcher can exist even
+# when there is no Python runtime installed. Do not select it just by its name.
+$candidates = @()
+foreach ($commandName in @('py', 'python', 'python3')) {
+    $candidate = Get-Command $commandName -CommandType Application -ErrorAction SilentlyContinue |
+        Select-Object -First 1
+    if ($candidate) {
+        $candidates += [PSCustomObject]@{
+            Name = $commandName
+            Path = $candidate.Source
+            Args = if ($commandName -eq 'py') { @('-3') } else { @() }
+        }
+    }
 }
-if (-not $pythonLauncher) {
-    throw 'Python 3.10+ is required. Install Python for Windows first.'
+if (-not $candidates) {
+    throw 'Python was not found. Install Python 3.10+ from python.org, enable the Python launcher, then reopen PowerShell.'
 }
 
 $tempRoot = Join-Path ([System.IO.Path]::GetTempPath()) ('smd-review-' + [Guid]::NewGuid().ToString('N'))
@@ -24,16 +34,32 @@ foreach ($name in $names) {
 
 try {
     $venv = Join-Path $tempRoot 'venv'
-    if ($pythonLauncher.Name -eq 'py.exe' -or $pythonLauncher.Name -eq 'py') {
-        & $pythonLauncher.Source -3 -m venv $venv
-    } else {
-        & $pythonLauncher.Source -m venv $venv
-    }
-    if ($LASTEXITCODE -ne 0) { throw 'Could not create temporary test environment.' }
-
     $python = Join-Path $venv 'Scripts\python.exe'
-    if (-not (Test-Path $python -PathType Leaf)) {
-        throw 'Temporary Python environment is incomplete.'
+    $success = $false
+    foreach ($candidate in $candidates) {
+        Write-Host ("Checking Python candidate: " + $candidate.Name + " (" + $candidate.Path + ")") -ForegroundColor Cyan
+        $argsForPython = @($candidate.Args)
+        & $candidate.Path @argsForPython -c 'import sys, venv; print(sys.version); sys.exit(0 if sys.version_info >= (3, 10) else 2)'
+        if ($LASTEXITCODE -ne 0) {
+            Write-Warning ("Python candidate " + $candidate.Name + " is missing, too old, or cannot import venv.")
+            continue
+        }
+
+        # A failed interpreter may leave a partially-created venv. It is safe
+        # to clear only the disposable folder created by this script.
+        if (Test-Path $venv) { Remove-Item -LiteralPath $venv -Recurse -Force }
+        Write-Host ("Creating isolated environment using " + $candidate.Name + "...") -ForegroundColor Cyan
+        & $candidate.Path @argsForPython -m venv $venv
+        $venvStatus = $LASTEXITCODE
+        if ($venvStatus -eq 0 -and (Test-Path $python -PathType Leaf)) {
+            $success = $true
+            break
+        }
+        Write-Warning ("Virtual environment creation failed for " + $candidate.Name +
+            " (exit code " + $venvStatus + "). Check Python's venv/ensurepip installation.")
+    }
+    if (-not $success) {
+        throw 'Could not create a temporary Python environment with any installed interpreter. Run py -0p, py -3 --version and python --version in a new PowerShell window; install or repair Python 3.10+ (including pip and venv), then retry.'
     }
 
     & $python -m pip install --disable-pip-version-check -r requirements.txt
