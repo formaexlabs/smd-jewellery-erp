@@ -33,7 +33,7 @@ function go(view){
  $('.sidebar').classList.remove('open');$('#mobile-menu').setAttribute('aria-expanded','false');
  $('#nav button.active')?.classList.remove('active');$('#nav button[aria-current=page]')?.removeAttribute('aria-current');
  const link=$(`#nav button[data-view="${view}"]`);
- link?.classList.add('active');link?.setAttribute('aria-current','page');link?.closest('details')?.setAttribute('open','');
+ link?.classList.add('active');link?.setAttribute('aria-current','page');
  window.scrollTo({top:0,behavior:'auto'});
  render();
 }
@@ -57,8 +57,6 @@ async function render(){
  const searchInput=$('#inventory-search');
  const rememberFocus=document.activeElement===searchInput && searchInput;
  const cursor=rememberFocus?{start:searchInput.selectionStart,end:searchInput.selectionEnd}:null;
- // Keep the operator's advanced filters open while a search or filter refreshes.
- if($('#inventory-advanced'))state.inventoryAdvancedOpen=$('#inventory-advanced').open;
  try {
   const html=await views[state.view]();
   if(ticket!==renderSerial)return; // Older asynchronous results must not replace a newer screen.
@@ -114,7 +112,7 @@ async function inventory(){
  filterSelect('location_id','Location',[['','All locations'],...state.locations.map(l=>[l.id,l.name])])+
  filterSelect('party_id','Current holder',[['','All people'],...state.parties.map(p=>[p.id,p.name])])+
  filterSelect('sort_by','Sort by',[['newest','Date added'],['tag','Tag'],['style','Style/SKU'],['jewellery_type','Jewellery type'],['gross_weight','Gross grams'],['fine_weight','Fine grams'],['diamond_carats','Diamond carats'],['location','Location'],['custody','Custody'],['holder','Current holder'],['fineness','Fineness (ppt)'],['purity_grade','Purity grade'],['metal_colour','Metal colour'],['metal_form','Material form'],['jewellery_style','Jewellery style'],['stone_origin','Diamond origin'],['stone_shape','Stone shape'],['stone_colour','Stone colour'],['stone_clarity','Clarity'],['stone_cut','Cut grade'],['work_stage','Work stage']])+
- `<details class="advanced-filters" id="inventory-advanced" ${state.inventoryAdvancedOpen?'open':''}><summary>More filters <span>Purity, design, diamond grades & weight ranges</span></summary><div class="advanced-fields">`+
+ `<section class="advanced-filters" id="inventory-advanced" aria-labelledby="advanced-filter-heading"><div class="advanced-heading"><h2 id="advanced-filter-heading">Detailed stock filters</h2><p>All options are available. Choose only those you need; blank values do not narrow the results.</p></div><div class="advanced-fields">`+
  filterSelect('purity_grade_filter','Purity grade',[['','All fineness grades'],...['14K585','18K750','20K833','22K916','23K958','24KS995','24KF999','925','990'].map(v=>[v,v])])+
  filterSelect('metal_colour','Metal colour',[['','Any colour'],...['YELLOW','WHITE','ROSE','GREEN','MIXED','NOT_SPECIFIED'].map(v=>[v,v])])+
  filterSelect('metal_form','Gold / metal form',[['','Any form'],...['BAR','COIN','GRAIN','SCRAP','CASTING','SHEET','WIRE','FINISHED_JEWELLERY','OTHER'].map(v=>[v,v])])+
@@ -131,7 +129,7 @@ async function inventory(){
  `<label class="filter-label">Maximum gross (g)<input type="number" min="0" step="0.0001" data-inv-filter="max_gross_g" value="${esc(f.max_gross_g)}"></label>`+
  `<label class="filter-label">Minimum diamonds (ct)<input type="number" min="0" step="0.0001" data-inv-filter="min_diamond_ct" value="${esc(f.min_diamond_ct)}"></label>`+
  `<label class="filter-label">Maximum diamonds (ct)<input type="number" min="0" step="0.0001" data-inv-filter="max_diamond_ct" value="${esc(f.max_diamond_ct)}"></label>`+
- `</div></details><div class="filter-footer">${button('Clear filters','inventory-reset','outline tiny')}<span>${result.total} matches</span></div></div>`+
+ `</div></section><div class="filter-footer">${button('Clear filters','inventory-reset','outline tiny')}<span>${result.total} matches</span></div></div>`+
  `<div class="table-card"><div class="table-toolbar"><div><strong>${result.total}</strong> matching individual records · showing ${result.total?result.offset+1:0}–${Math.min(result.offset+result.items.length,result.total)}</div><div class="row">`+
  button('← Previous','invpage:'+Math.max(0,result.offset-f.limit),'outline tiny',result.offset===0?'disabled':'')+
  button('Next →','invpage:'+(result.offset+f.limit),'outline tiny',result.offset+f.limit>=result.total?'disabled':'')+
@@ -362,7 +360,7 @@ function openForm(action){
  if(action==='location'){title='New location';inner=formInput('code','Location code',{required:true,placeholder:'SHOP-02'})+formInput('name','Location name',{required:true})+formInput('kind','Location type',{options:['VAULT','SHOWROOM','DEPARTMENT','EXTERNAL']});}
  if(action==='item'){
   title='Add a unique stock piece';submit='Save this piece';inner=
-  `<div class="wide onboarding-step"><span>STEP 1 OF 2</span><strong>Identify and weigh the piece</strong><p>Give this ring or jewellery item its own tag. Fields marked with * are required. You can add advanced details later.</p></div>`+
+  `<div class="wide onboarding-step"><span>PART 1 · ITEM AND WEIGHT</span><strong>Identify and weigh the piece</strong><p>Record each physical piece separately. All sections are available below; complete only the details that apply to this piece.</p></div>`+
   formInput('tag','Unique stock tag',{required:true,placeholder:'RING-0001'})+
   formInput('sku','Design or style code (can repeat)',{required:true,placeholder:'CLASSIC-22K'})+
   formInput('description','Item description',{required:true,wide:true,placeholder:'22K gold ring with diamonds'})+
@@ -376,14 +374,14 @@ function openForm(action){
   formInput('ownership','Ownership',{options:['OWNED','THIRD_PARTY']})+
   formInput('custody','Custody',{options:['OWN_STOCK','JANGAD_IN','CLIENT_SAFE_CUSTODY']})+
   formInput('custodian_party_id','Custodian / owner party',{options:[['','No assigned party'],...selectParties()]})+
-  `<div class="wide onboarding-step"><span>STEP 2 OF 2</span><strong>Add a photo and save</strong><p>Use photos to recognize pieces quickly. Advanced design and stone fields are optional.</p></div>`+imagePicker()+
-  `<details class="wide form-expander"><summary>Metal, diamond & gemstone breakdown <span>Optional</span></summary><div class="component-editor"><div class="section-title">Jewellery components <small>Optional for single-material items</small></div>
+  `<div class="wide onboarding-step"><span>PART 2 · PHOTOGRAPHS</span><strong>Photograph the piece</strong><p>Photos help identify stock accurately. This section is optional.</p></div>`+imagePicker()+
+  `<section class="wide form-expander" aria-labelledby="materials-heading"><h3 id="materials-heading">Materials & stones <small>Use for mixed-material jewellery</small></h3><div class="component-editor"><div class="section-title">Jewellery components <small>Optional for single-material items</small></div>
     <p class="hint">Build a detailed item with one line for each metal, diamond or gemstone component. Fine metal is computed only from metal component weights. Diamond carats must match the total above.</p>
     <div id="component-list"></div>
     <div class="row">${button('+ Metal component','addcompmetal','outline tiny')}${button('+ Diamond component','addcompdiamond','outline tiny')}${button('+ Gemstone component','addcompgemstone','outline tiny')}</div>
-  </div></details>`+
-  `<details class="wide form-expander"><summary>Design, size & hallmark <span>Optional</span></summary><div class="formgrid">${detailsFields()}</div></details>`+
-  `<details class="wide form-expander"><summary>Advanced classification <span>Optional</span></summary><div class="formgrid">${classFields()}</div></details>`;
+  </div></section>`+
+  `<section class="wide form-expander" aria-labelledby="design-heading"><h3 id="design-heading">Design, size & hallmark <small>Identify this individual piece</small></h3><div class="formgrid">${detailsFields()}</div></section>`+
+  `<section class="wide form-expander" aria-labelledby="classification-heading"><h3 id="classification-heading">Classification & grading <small>Metal, finish, diamonds and stones</small></h3><p class="section-help">Use the applicable grades. Leave unrelated fields unspecified; classifications never change the recorded weight.</p><div class="formgrid">${classFields()}</div></section>`;
  }
  if(action==='purchase'){
   title='Receive supplier purchase';submit='Receive stock & post journal';
