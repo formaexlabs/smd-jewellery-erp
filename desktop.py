@@ -14,7 +14,7 @@ from pathlib import Path
 
 
 # Re-export stable names for legacy code and tests; implementation is GUI-free.
-from local_storage import data_directory, configure_local_data
+from smd_core.storage import data_directory, configure_local_data
 
 
 def setup_initial_password(base:Path) -> None:
