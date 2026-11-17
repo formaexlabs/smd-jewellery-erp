@@ -52,7 +52,13 @@ def test_brand_packaging_is_windows_exe_and_does_not_use_web_hosting():
     pack=(ROOT/'build_windows_desktop.ps1').read_text(encoding='utf-8')
     launcher=(ROOT/'desktop.py').read_text(encoding='utf-8')
     assert 'smd-icon.ico' in pack and '--icon' in pack
-    assert 'install_smd_brand_windows.ps1' in pack
+    # The approved logo and icon are already bundled. The optional logo installer
+    # is only for a separately approved replacement and is NOT a build dependency.
+    assert "Test-Path 'static\\branding\\smd-logo.png' -PathType Leaf" in pack
+    assert "Test-Path 'static\\branding\\smd-icon.ico' -PathType Leaf" in pack
+    assert "--add-data 'static:static'" in pack
+    assert (ROOT/'install_smd_brand_windows.ps1').is_file()
+    assert '& (Join-Path $PSScriptRoot \'install_smd_brand_windows.ps1\')' not in pack
     assert "webview.create_window('SMD Jewellery ERP'" in launcher
     assert "sock.bind(('127.0.0.1',0))" in launcher
     assert "os.environ.pop('SMD_DATABASE_URL',None)" in launcher
