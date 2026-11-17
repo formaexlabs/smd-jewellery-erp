@@ -40,6 +40,28 @@ Do not revive a launcher merely to restore obsolete documentation. To test FastA
 - `Backup-SMD-Data.ps1`, `recovery.py`, `inventory_audit.py` and active tests intentionally remain accessible. A smaller file count must **never** be achieved by cutting recovery checks or audit evidence.
 - The old `PUBLISH_TO_GITHUB.md` claimed a repository still needed to be created, which is false. Source publication now occurs only through the normal private PR flow.
 
+## Actual Python import graph (source inspection)
+
+An AST-level scan of current root Python source shows:
+
+- `desktop.py → app.py`; the HTTP application imports `db`, `domain`,
+  `models`, `operations_v09`, `operations_v10`, `bulk_inventory`,
+  `catalog_taxonomy`, `inventory_media`, `hardware_io` and the optional
+  `postgres_adapter`. These are **not dead modules**.
+- `backup.py → recovery.py → desktop.py`; `restore_backup.py` and
+  `inventory_audit.py` also import `recovery.py`. This is a meaningful
+  dependency to untangle in a separate tested refactor: data-directory
+  resolution should eventually be independent of the desktop shell.
+- `license_contract.py` currently has no inbound import from the active
+  local desktop service, but its pure validation functions are exercised in
+  tests and are part of the planned licence contract. Treat it as **not wired
+  to customer login yet**, not automatically safe to delete.
+
+This scan does **not** prove every function is used or unused; dynamically
+registered FastAPI endpoints, browser event listeners, data migrations and
+external entrypoints need explicit verification. Do not claim code is dead on
+the basis of grep/AST alone.
+
 ## Follow-up decomposition — *not silently performed in this PR*
 
 | Next phase | Contract and required tests |
