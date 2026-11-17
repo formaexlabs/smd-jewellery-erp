@@ -63,3 +63,20 @@ def test_release_is_not_misrepresented_as_windows_tested():
     assert 'Verify-SMD-Review.ps1' in script
     assert '[switch]$PublishGitHub' in script
     assert 'if ($PublishGitHub -and -not $SkipGitHub)' in script
+
+
+def test_windows_builder_detects_false_successful_python_launcher():
+    # A Windows Python launcher can return exit code 0 without creating a venv.
+    # The builder must verify a usable local python.exe and pip, then try the
+    # next candidate (including the user-installed python command).
+    script = (ROOT / 'build_windows_desktop.ps1').read_text(encoding='utf-8')
+    assert "foreach ($name in @('python', 'py', 'python3'))" in script
+    assert "function Test-SMDPythonVenv" in script
+    assert "Test-Path -LiteralPath $Interpreter -PathType Leaf" in script
+    assert "sys.prefix != sys.base_prefix" in script
+    assert "return ($LASTEXITCODE -eq 0)" in script
+    assert "-m venv --clear $venv" in script
+    assert "$venvExit -eq 0 -and (Test-SMDPythonVenv -Interpreter $python)" in script
+    assert "if (-not $created)" in script
+    assert "py -3 -m venv .venv" not in script
+    assert "PyInstaller returned success but the expected Windows executable was not found" in script

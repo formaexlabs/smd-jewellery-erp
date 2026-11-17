@@ -50,6 +50,29 @@ Do not move the `.exe` out of its accompanying `dist\SMD-Jewellery-ERP`
 folder. The distribution still requires Windows installer packaging and code
 signing for commercial customer delivery.
 
+## If a Windows Python launcher leaves a broken virtual environment
+
+The build now validates the generated `.venv\\Scripts\\python.exe`
+**and pip** before using it. Some systems have an old `py` launcher in
+`C:\\Windows\\system32` that reports success without producing the expected
+virtual environment. The script first checks the working `python` command,
+then other candidates; an incomplete project `.venv` is regenerated with
+`python -m venv --clear .venv` as needed.
+
+From inside the SMD repository, if the interpreter still needs repair:
+
+```powershell
+python --version
+python -m venv --clear .venv
+Test-Path .\\.venv\\Scripts\\python.exe
+.\\release_smd_windows.ps1
+```
+
+The `Test-Path` command should report `True`. Do not run build commands
+from `C:\\Windows\\system32` or attempt to modify the machine's system Python
+installation as a workaround. The generated `.venv` contains only development
+dependencies; the ERP's local inventory and photos are stored separately.
+
 ## Physical Windows acceptance checklist
 
 1. Open the app; confirm SMD branding, secure local owner login, and correct
