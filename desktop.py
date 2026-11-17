@@ -13,28 +13,8 @@ import time
 from pathlib import Path
 
 
-def data_directory(platform=None, home=None, environ=None) -> Path:
-    platform = platform or sys.platform
-    home = Path(home) if home is not None else Path.home()
-    env = os.environ if environ is None else environ
-    if platform == 'win32':
-        base=Path(env.get('LOCALAPPDATA') or home/'AppData'/'Local')
-        return base/'SMD Jewellery ERP'
-    if platform == 'darwin':
-        return home/'Library'/'Application Support'/'SMD Jewellery ERP'
-    return Path(env.get('XDG_DATA_HOME') or home/'.local'/'share')/'smd-jewellery-erp'
-
-
-def configure_local_data(base:Path|None=None) -> Path:
-    base=base or data_directory()
-    base.mkdir(parents=True,exist_ok=True)
-    (base/'photos').mkdir(exist_ok=True)
-    # Desktop always uses local-first storage, even when shell inherited cloud vars.
-    os.environ.pop('SMD_DATABASE_URL',None)
-    os.environ['SMD_PHOTO_STORE']='local'
-    os.environ['SMD_DB_PATH']=str(base/'smd.sqlite3')
-    os.environ['SMD_UPLOAD_DIR']=str(base/'photos')
-    return base
+# Re-export stable names for legacy code and tests; implementation is GUI-free.
+from local_storage import data_directory, configure_local_data
 
 
 def setup_initial_password(base:Path) -> None:
