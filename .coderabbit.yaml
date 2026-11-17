@@ -34,3 +34,17 @@ reviews:
         Require focused regression tests for conflicting movements, multi-tag
         batch rollback, quantity/fineness correctness, immutable postings, and
         backup corruption. Use fictional stock data only.
+    - path: "sql/white_label_*"
+      instructions: |
+        These migrations are for a PRIVATE shared Supabase database. Reject
+        public schema grants, missing RLS, unsafe SECURITY DEFINER routines,
+        duplicate cash receipt processing, direct EXE database secrets,
+        forged email-only logins, or migration of existing inventory without
+        verified tenant mapping. Never confuse licensing tables with complete
+        row-level isolation of the 29 legacy ERP business tables.
+    - path: "license_contract.py"
+      instructions: |
+        Check timezone-safe annual renewal semantics, leap dates, strict
+        validated Auth identity binding, and directory traversal prevention.
+        A typed whitelisted email must never grant access without verified
+        ownership. No passwords or typed OTPs in the proposed client UX.
