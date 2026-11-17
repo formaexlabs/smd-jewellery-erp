@@ -2,6 +2,21 @@
 
 An original, local-first ERP developed from publicly documented jewellery, diamond, wholesale, inventory, and manufacturing workflows. This **is not SJE Plus** and does not include its protected source code, assets, or internal implementation. **Prototype / test data only.**
 
+## Desktop workspace reorganization and zero-charge custody issues (development)
+
+The sidebar now groups the existing modules under **Jewellery Inventory** and
+**Accounting**. Issue tagged pieces from Jewellery Inventory for returnable
+exhibitions, events, samples, approvals and Jangad at **₹0 charged**, with an
+optional return date. The original stock cost, ownership and ledger are not
+altered by this handover. Accounting retains the Jangad outstanding/return/
+transfer register, manufacturing, imports and reports. The same stock import
+form is accessible from either workspace.
+
+See [two-workspace and zero-charge-issue guide](docs/two-workspaces-zero-charge-issues.md)
+for the exact contract, outstanding release checks, private Postgres migration,
+and explicit exclusion of permanent gifts or paid sales from the custody issue
+endpoint. **This is not yet a Windows-tested commercial desktop release.**
+
 ## v1.5 — Inventory and accounting diagnostics; CodeRabbit readiness
 
 The read-only `inventory_audit.py` now checks component-level fine gold/silver/platinum
