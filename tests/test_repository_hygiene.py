@@ -56,6 +56,8 @@ def test_supported_operator_scripts_use_verified_python_probe():
     helper = (ROOT / "tools" / "windows_python.ps1").read_text(encoding="utf-8")
     assert "foreach ($name in @('python', 'py', 'python3'))" in helper
     assert "SMD_PYTHON_OK" in helper
+    assert "sys.prefix == sys.base_prefix" in helper
+    assert 'print(\'SMD_PYTHON_OK\'' in helper
     assert "($marker -contains 'SMD_PYTHON_OK')" in helper
     assert "function Test-SMDVenv" in helper
     assert "sys.prefix != sys.base_prefix" in helper
@@ -71,3 +73,44 @@ def test_supported_operator_scripts_use_verified_python_probe():
     assert "Backup succeeded" not in (ROOT / "Backup-SMD-Data.ps1").read_text()
     assert "if ($LASTEXITCODE -ne 0)" in (ROOT / "Backup-SMD-Data.ps1").read_text()
     assert "if ($LASTEXITCODE -ne 0)" in (ROOT / "Audit-SMD-Stock.ps1").read_text()
+
+
+def test_hygiene_rejects_relative_missing_desktop_assets(tmp_path):
+    static = tmp_path / "static"
+    static.mkdir()
+    (static / "index.html").write_text(
+        '<script src="static/missing.js?v=2"></script>'
+        '<link rel="stylesheet" href="./static/missing.css">'
+        '<img src="/static/missing.png">',
+        encoding="utf-8",
+    )
+    report = audit_repository(tmp_path)
+    for path in ("static/missing.js", "static/missing.css", "static/missing.png"):
+        assert f"Broken desktop HTML asset path: {path}" in report["errors"]
+
+
+def test_hygiene_detects_git_global_flags_and_real_commands(tmp_path):
+    script = tmp_path / "release_smd_windows.ps1"
+    script.write_text(
+        '# Never run git push from a release\n'
+        'Write-Host "Do not execute git push"\n'
+        'git.exe -C . push origin main\n'
+        '& gh.exe repo create accidental-repo\n',
+        encoding="utf-8",
+    )
+    result = audit_repository(tmp_path)
+    issues = [s for s in result["errors"] if s.startswith("Unsafe publication operation")]
+    assert len(issues) >= 2
+
+
+def test_hygiene_allows_comments_and_message_literals(tmp_path):
+    script = tmp_path / "release_smd_windows.ps1"
+    script.write_text(
+        '# Never run git push from release scripts.\n'
+        'Write-Host "Warning: do not run git -C . push"\n'
+        "Write-Host 'No gh repo create allowed.'\n"
+        '<# git.exe -C . commit is also unsafe #>\n',
+        encoding="utf-8",
+    )
+    report = audit_repository(tmp_path)
+    assert not any("Unsafe publication operation" in msg for msg in report["errors"])
