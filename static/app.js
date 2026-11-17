@@ -149,17 +149,20 @@ async function inventory(){
  filterSelect('party_id','Current holder',[['','All people'],...state.parties.map(p=>[p.id,p.name])])+
  filterSelect('sort_by','Sort by',[['newest','Date added'],['tag','Tag'],['style','Style/SKU'],['jewellery_type','Jewellery type'],['gross_weight','Gross grams'],['fine_weight','Fine grams'],['diamond_carats','Diamond carats'],['location','Location'],['custody','Custody'],['holder','Current holder'],['fineness','Fineness (ppt)'],['purity_grade','Purity grade'],['metal_colour','Metal colour'],['metal_form','Material form'],['jewellery_style','Jewellery style'],['stone_origin','Diamond origin'],['stone_shape','Stone shape'],['stone_colour','Stone colour'],['stone_clarity','Clarity'],['stone_cut','Cut grade'],['work_stage','Work stage']])+
  `<section class="advanced-filters" id="inventory-advanced" aria-labelledby="advanced-filter-heading"><div class="advanced-heading"><h2 id="advanced-filter-heading">Detailed stock filters</h2><p>All options are available. Choose only those you need; blank values do not narrow the results.</p></div><div class="advanced-fields">`+
+ `<h3 class="filter-group-heading">Metal, design and production stage</h3>`+
  filterSelect('purity_grade_filter','Purity grade',[['','All fineness grades'],...['14K585','18K750','20K833','22K916','23K958','24KS995','24KF999','925','990'].map(v=>[v,v])])+
  filterSelect('metal_colour','Metal colour',[['','Any colour'],...['YELLOW','WHITE','ROSE','GREEN','MIXED','NOT_SPECIFIED'].map(v=>[v,v])])+
  filterSelect('metal_form','Gold / metal form',[['','Any form'],...['BAR','COIN','GRAIN','SCRAP','CASTING','SHEET','WIRE','FINISHED_JEWELLERY','OTHER'].map(v=>[v,v])])+
  filterSelect('jewellery_type','Jewellery type',[['','All types'],...['RING','BANGLE','BRACELET','NECKLACE','EARRING','CHAIN','PENDANT','MANGALSUTRA','NOSE_PIN','OTHER'].map(v=>[v,v])])+
  filterSelect('jewellery_style','Style',[['','All styles'],...['TRADITIONAL','BRIDAL','CONTEMPORARY','MINIMAL','TEMPLE','ANTIQUE','EVERYDAY','OTHER'].map(v=>[v,v])])+
  filterSelect('work_stage','Stock stage',[['','Any stage'],...['RAW','WORK_IN_PROGRESS','FINISHED','REPAIR','OTHER'].map(v=>[v,v])])+
+ `<h3 class="filter-group-heading">Diamonds and stones</h3>`+
  filterSelect('stone_origin','Diamond origin',[['','Any origin'],...['NATURAL','LAB_GROWN','UNKNOWN'].map(v=>[v,v])])+
  filterSelect('stone_shape','Stone shape',[['','Any shape'],...['ROUND','OVAL','CUSHION','PEAR','PRINCESS','EMERALD','MARQUISE','RADIANT','HEART','ASSCHER','OTHER','UNKNOWN'].map(v=>[v,v])])+
  filterSelect('stone_colour','Diamond colour',[['','All grades'],...['D','E','F','G','H','I','J','K','L','M','N','FANCY'].map(v=>[v,v])])+
  filterSelect('stone_clarity','Clarity',[['','All clarities'],...['FL','IF','VVS1','VVS2','VS1','VS2','SI1','SI2','I1','I2','I3'].map(v=>[v,v])])+
  filterSelect('stone_cut','Cut quality',[['','Any cut'],...['EXCELLENT','VERY_GOOD','GOOD','FAIR','POOR','NOT_GRADED','UNKNOWN'].map(v=>[v,v])])+
+ `<h3 class="filter-group-heading">Weight ranges and sort order</h3>`+
  filterSelect('sort_dir','Direction',[['desc','High → low / newest'],['asc','Low → high / oldest']])+
  `<label class="filter-label">Minimum gross (g)<input type="number" min="0" step="0.0001" data-inv-filter="min_gross_g" value="${esc(f.min_gross_g)}"></label>`+
  `<label class="filter-label">Maximum gross (g)<input type="number" min="0" step="0.0001" data-inv-filter="max_gross_g" value="${esc(f.max_gross_g)}"></label>`+
