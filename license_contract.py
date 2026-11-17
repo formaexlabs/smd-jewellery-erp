@@ -1,11 +1,13 @@
-"""Pure contracts for future white-label licensing and isolated desktop profiles.
+"""Offline-only white-label licence contracts.
 
-These functions do not perform authentication, contact Supabase, or grant access.
-A secure server must validate the Supabase Auth identity BEFORE calling
-`license_allows_access`. Customer EXEs must not hold admin/database secrets.
+A typed email is only a lookup key; it is NOT proof of identity.
+Customer access requires an administrator-registered trusted device and
+cryptographic possession verification on the future secure backend.
+This module does not implement authentication or contact the cloud.
 """
 from __future__ import annotations
 
+from calendar import monthrange
 from datetime import datetime, timezone
 from pathlib import Path
 from uuid import UUID
@@ -13,6 +15,9 @@ from uuid import UUID
 
 class LicenseContractError(ValueError):
     """Invalid licensing or tenant context."""
+
+
+TERMS = {"6_MONTHS": 6, "12_MONTHS": 12, "PERMANENT": None}
 
 
 def normalize_email(email: str) -> str:
@@ -33,40 +38,60 @@ def _aware_utc(value: datetime) -> datetime:
     return value.astimezone(timezone.utc)
 
 
+def next_expiry(expires_at: datetime | None, *, as_of: datetime,
+                term: str) -> datetime | None:
+    """Add 6 or 12 calendar months in UTC; permanent access has no expiry.
+
+    For existing fixed-term subscribers, any remaining paid time is preserved.
+    February month-end is clamped to that month's last valid day.
+    """
+    if term not in TERMS:
+        raise LicenseContractError("Choose 6_MONTHS, 12_MONTHS, or PERMANENT")
+    now = _aware_utc(as_of)
+    if term == "PERMANENT":
+        return None
+    base = max(_aware_utc(expires_at), now) if expires_at is not None else now
+    months = TERMS[term]
+    offset = base.year * 12 + base.month - 1 + months
+    year, month0 = divmod(offset, 12)
+    month = month0 + 1
+    day = min(base.day, monthrange(year, month)[1])
+    return base.replace(year=year, month=month, day=day)
+
+
 def next_anniversary(expires_at: datetime, *, as_of: datetime) -> datetime:
-    """Extend by one calendar year from the later of current expiry or now.
+    """Compatibility helper for an annual renewal."""
+    result = next_expiry(expires_at, as_of=as_of, term="12_MONTHS")
+    assert result is not None
+    return result
 
-    Mirrors the private PostgreSQL renewal function. For February 29 the
-    non-leap-year anniversary is February 28.
+
+def license_allows_access(*, status: str, term: str,
+                          expires_at: datetime | None,
+                          verified_device_id: str | None,
+                          enrolled_device_id: str | None,
+                          as_of: datetime) -> bool:
+    """Validate a verified device binding and an active licence.
+
+    The verified_device_id MUST originate from a server-side device signature
+    check, not a client-supplied UUID. This does not implement such a check.
     """
-    start = max(_aware_utc(expires_at), _aware_utc(as_of))
-    try:
-        return start.replace(year=start.year + 1)
-    except ValueError:
-        return start.replace(year=start.year + 1, day=28)
-
-
-def license_allows_access(
-    *,
-    status: str,
-    expires_at: datetime,
-    verified_auth_user_id: str | None,
-    bound_auth_user_id: str | None,
-    as_of: datetime,
-) -> bool:
-    """Never authorize from a typed email or licence status alone.
-
-    The verified user ID must originate from a backend-validated Auth session,
-    never from a client parameter or editable user metadata.
-    """
-    if status != "ACTIVE" or not verified_auth_user_id or not bound_auth_user_id:
+    if status != "ACTIVE" or not verified_device_id or not enrolled_device_id:
+        return False
+    if term not in TERMS:
         return False
     try:
-        caller = UUID(verified_auth_user_id)
-        bound = UUID(bound_auth_user_id)
+        caller = UUID(verified_device_id)
+        enrolled = UUID(enrolled_device_id)
     except (ValueError, AttributeError, TypeError):
         return False
-    return caller == bound and _aware_utc(expires_at) > _aware_utc(as_of)
+    if caller != enrolled:
+        return False
+    if term == "PERMANENT":
+        return expires_at is None
+    if expires_at is None:
+        return False
+    return _aware_utc(expires_at) > _aware_utc(as_of)
 
 
 def tenant_local_directory(local_root: Path, tenant_id: str) -> Path:
