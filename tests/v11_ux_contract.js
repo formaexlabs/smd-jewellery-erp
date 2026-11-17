@@ -50,7 +50,7 @@ async function run(){
  assert.match(dashboard,/Every tool, clearly organised/);
  assert.match(dashboard,/Jangad \/ custody/);
  assert.match(dashboard,/Production stages/);
- assert.match(dashboard,/Scanner, scale & labels/);
+ assert.match(dashboard,/Scanner, scale &amp; labels/);
  assert.equal((dashboard.match(/class="workflow-row"/g)||[]).length,20);
  const inventory=await vm.runInContext('inventory()',ctx);
  assert(inventory.includes('Find &amp; manage jewellery'));
