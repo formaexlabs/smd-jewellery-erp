@@ -10,7 +10,7 @@ Set-Location $PSScriptRoot
 # Locate a usable interpreter. The Windows 'py' launcher can exist even
 # when there is no Python runtime installed. Do not select it just by its name.
 $candidates = @()
-foreach ($commandName in @('py', 'python', 'python3')) {
+foreach ($commandName in @('python', 'py', 'python3')) {
     $candidate = Get-Command $commandName -CommandType Application -ErrorAction SilentlyContinue |
         Select-Object -First 1
     if ($candidate) {
