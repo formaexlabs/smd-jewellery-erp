@@ -7,7 +7,7 @@ if ([Environment]::OSVersion.Platform -ne [PlatformID]::Win32NT) {
     throw 'This build must run on a Windows computer.'
 }
 Write-Host 'Step 1 / 4: Run disposable regression tests before building'
-& (Join-Path $PSScriptRoot 'Verify-SMD-Review.ps1')
+& (Join-Path $PSScriptRoot 'Verify-SMD-Review.ps1') -RequireNode
 if ($LASTEXITCODE -ne 0) { throw 'Regression verification failed' }
 Write-Host 'Step 2 / 4: Build a branded Windows executable'
 & (Join-Path $PSScriptRoot 'build_windows_desktop.ps1')
