@@ -67,11 +67,35 @@ class StaticReferences(HTMLParser):
             self.assets.append(local_path.lstrip("/"))
 
 
-def _powershell_commands(source: str) -> str:
-    """Remove PS comments and string *contents* before auditing executable tokens.
+def _subexpressions(text: str) -> list[str]:
+    """Extract PowerShell $() expressions embedded in interpolated strings."""
+    result = []
+    pos = 0
+    while True:
+        start = text.find("$(", pos)
+        if start < 0:
+            break
+        depth = 1
+        end = start + 2
+        while end < len(text) and depth:
+            if text[end] == "(":
+                depth += 1
+            elif text[end] == ")":
+                depth -= 1
+            end += 1
+        if depth == 0:
+            result.append(text[start + 2:end - 1])
+        pos = end
+    return result
 
-    This is a conservative read-only check, not a full PowerShell parser.
-    It avoids rejecting safe documentation strings or '# git push' comments.
+
+def _powershell_commands(source: str) -> str:
+    """Heuristically retain executable tokens, ignoring comments and prose.
+
+    Unlike a full PS AST parser, this intentionally covers the known Windows
+    release-script forms: direct/flagged Git calls, call-operator quoted
+    executables and executable $() interpolation. The native Windows release
+    verifier remains authoritative; this offline check is supplementary.
     """
     commands = []
     in_block_comment = False
@@ -95,16 +119,33 @@ def _powershell_commands(source: str) -> str:
                 break
             if char in ("'", '"'):
                 quote = char
-                output.append(" ARG ")
+                start = i + 1
                 i += 1
                 while i < len(line):
+                    if line[i] == chr(96):
+                        i += 2
+                        continue
                     if line[i] == quote:
-                        if i + 1 < len(line) and line[i + 1] == quote:
+                        if quote == "'" and i + 1 < len(line) and line[i + 1] == "'":
                             i += 2
                             continue
-                        i += 1
                         break
                     i += 1
+                content = line[start:i]
+                if i < len(line):
+                    i += 1
+                prefix = "".join(output).rstrip()
+                # Calling & 'git.exe' is different from quoting it as prose.
+                if prefix.endswith("&") and re.fullmatch(
+                    r"(?:git|gh)(?:\.exe)?", content, re.I
+                ):
+                    output.append(" " + content + " ")
+                else:
+                    output.append(" ARG ")
+                # Double-quoted interpolation executes subcommands.
+                if quote == '"':
+                    for command in _subexpressions(content):
+                        output.append(" ; " + command + " ")
                 continue
             output.append(char)
             i += 1
