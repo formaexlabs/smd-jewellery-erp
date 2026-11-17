@@ -67,7 +67,7 @@ try {
         throw 'Could not create a temporary Python environment with any installed interpreter. Run py -0p, py -3 --version and python --version in a new PowerShell window; install or repair Python 3.10+ (including pip and venv), then retry.'
     }
 
-    & $python -m pip install --disable-pip-version-check -r requirements.txt
+    & $python -m pip install --disable-pip-version-check --quiet -r requirements.txt
     if ($LASTEXITCODE -ne 0) { throw 'Installing test dependencies failed.' }
 
     # Force all tests into a separate, disposable data directory.
@@ -82,7 +82,7 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Python compilation checks failed.' }
 
     Write-Host 'Running all SMD regression tests with disposable test data...' -ForegroundColor Cyan
-    & $python -m pytest -q
+    & $python -m pytest -q --tb=short
     if ($LASTEXITCODE -ne 0) { throw 'Regression tests failed; do not merge this branch.' }
 
     $node = Get-Command node -ErrorAction SilentlyContinue
