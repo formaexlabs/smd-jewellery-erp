@@ -95,9 +95,61 @@ def test_unlocated_tag_stays_visible_in_inventory_and_stock_reports(tmp_path, mo
         assert Decimal(missing[0]['gross_g']) == recorded_gross
         assert Decimal(missing[0]['fine_g']) == recorded_fine
 
+        # Stock-position totals must include the tag but never claim it is
+        # physically on site or out on Jangad without supporting evidence.
+        position = client.get('/api/reports/stock-position')
+        assert position.status_code == 200
+        body = position.json()
+        assert body['positions']['owned_unlocated']['tags'] == 1
+        assert body['positions']['owned_unlocated']['pieces'] == 1
+        assert Decimal(body['positions']['owned_unlocated']['gross_g']) == recorded_gross
+        assert Decimal(body['positions']['owned_unlocated']['gold_fine_g']) == recorded_fine
+        assert body['positions']['owned_on_site']['tags'] == 0
+        assert body['positions']['owned_jangad_out']['tags'] == 0
+        assert body['physically_on_site']['tags'] == 0
+        assert body['owned_total']['tags'] == 1
+        assert Decimal(body['owned_total']['gross_g']) == recorded_gross
+        assert Decimal(body['owned_total']['gold_fine_g']) == recorded_fine
+        assert any(a['tag'] == 'ORPHAN-VISIBLE-01' and 'missing location' in a['problem']
+                   for a in body['anomalies'])
+
         # Read-only requests never repair the broken reference behind the scenes.
         with sqlite3.connect(database) as con:
             location = con.execute(
                 "SELECT location_id FROM items WHERE tag='ORPHAN-VISIBLE-01'"
             ).fetchone()[0]
         assert location == 'DELETED-LOCATION'
+
+
+def test_missing_third_party_location_is_not_mislabeled_as_offsite(env):
+    from test_workflows import post, item_base
+
+    client, headers = env
+    party_id = post(client, headers, '/api/parties', {
+        'name': 'Fictional approval supplier', 'kind': 'SUPPLIER'
+    })['id']
+    post(client, headers, '/api/items', item_base(
+        tag='THIRD-PARTY-UNLOCATED', ownership='THIRD_PARTY',
+        custody='JANGAD_IN', custodian_party_id=party_id
+    ))
+    before = client.get('/api/reports/stock-position')
+    assert before.status_code == 200
+    assert before.json()['positions']['third_party_on_site']['tags'] == 1
+
+    # The fixture uses a disposable SQLite file. No real inventory is touched.
+    with sqlite3.connect(db.DB_PATH) as con:
+        con.execute('PRAGMA foreign_keys=OFF')
+        con.execute("UPDATE items SET location_id='MISSING-THIRD-PARTY-SITE' "
+                    "WHERE tag='THIRD-PARTY-UNLOCATED'")
+
+    after = client.get('/api/reports/stock-position')
+    assert after.status_code == 200
+    data = after.json()
+    assert data['positions']['third_party_unlocated']['tags'] == 1
+    assert data['positions']['third_party_on_site']['tags'] == 0
+    assert data['positions']['third_party_elsewhere']['tags'] == 0
+    assert data['third_party_total']['tags'] == 1
+    assert data['physically_on_site']['tags'] == 0
+    assert data['third_party_total']['gold_fine_g'] == before.json()['third_party_total']['gold_fine_g']
+    assert any(a['tag'] == 'THIRD-PARTY-UNLOCATED' and 'missing location' in a['problem']
+               for a in data['anomalies'])
