@@ -59,7 +59,7 @@ try {
     }
 
     # A pretend python that echoes the venv sentinel but cannot run pip fails.
-    Set-Content -LiteralPath $fake -Encoding Ascii -Value "@echo off`r`necho SMD_VENV_OK`r`nexit /b 0`r`n"
+    Set-Content -LiteralPath $fake -Encoding Ascii -Value "@echo off`r`nif %1==-m exit /b 2`r`necho SMD_VENV_OK`r`nexit /b 0`r`n"
     if (Test-SMDVenv -PythonPath $fake) {
         throw 'Fake venv with no pip output was incorrectly accepted.'
     }
