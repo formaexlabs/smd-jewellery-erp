@@ -11,10 +11,12 @@ foreach ($commandName in @('py', 'python', 'python3')) {
     $candidate = Get-Command $commandName -CommandType Application -ErrorAction SilentlyContinue |
         Select-Object -First 1
     if ($candidate) {
+        $launcherArgs = @()
+        if ($commandName -eq 'py') { $launcherArgs = @('-3') }
         $candidates += [PSCustomObject]@{
             Name = $commandName
             Path = $candidate.Source
-            Args = if ($commandName -eq 'py') { @('-3') } else { @() }
+            Args = $launcherArgs
         }
     }
 }
