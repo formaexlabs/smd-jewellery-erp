@@ -20,12 +20,12 @@
     <div class="smd-logo-lockup smd-logo-login" data-smd-brand><img class="smd-official-logo" src="/static/branding/smd-logo.png?v=13" alt="SMD — S. Mahendrakumar Devichand" hidden><span class="smd-logo-fallback" aria-label="SMD">SMD</span></div>
     <div class="micro">PRIVATE DESKTOP APPLICATION</div>
     <h1>Welcome to SMD ERP</h1>
-    <p>Sign in to manage jewellery, diamonds, precious metals and manufacturing stock.</p>
-    <label>Username<input name="username" autocomplete="username" value="owner" required></label>
-    <label>Password<input name="password" type="password" autocomplete="current-password" placeholder="Your owner password" required></label>
-    <button class="primary block" type="submit">Sign in</button>
-    <p class="error" id="login-error"></p>
-    <p class="subtle small">Local-first software · No subscription or cloud connection required</p>
+    <p>Local desktop preview sign-in. This is not your email-whitelist subscription login.</p>
+    <label>Local account<input name="username" autocomplete="username" value="owner" readonly aria-readonly="true" required></label>
+    <label>Local vault password<input name="password" type="password" autocomplete="current-password" placeholder="Password created on this PC's first launch" required></label>
+    <button class="primary block" type="submit">Unlock local ERP</button>
+    <p class="error" id="login-error" role="alert"></p>
+    <p class="subtle small">The local username is always owner. Your jewellery shop name is not a login name. Email whitelisting and customer subscription access are not connected to this desktop build yet.</p>
   </form>
 </div>
 <div id="app-shell" class="shell" hidden>

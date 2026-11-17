@@ -2,6 +2,23 @@
 
 An original, local-first ERP developed from publicly documented jewellery, diamond, wholesale, inventory, and manufacturing workflows. This **is not SJE Plus** and does not include its protected source code, assets, or internal implementation. **Prototype / test data only.**
 
+## Windows install-once packaging and local login (development)
+
+This repository now includes an **Inno Setup** script to create
+`SMD-Jewellery-ERP-Setup.exe`, which can be installed once per Windows
+user and launched later through the Start Menu or desktop shortcut. Run
+`.\\build_windows_installer.ps1` on the packaging Windows machine after
+building the PyInstaller one-folder app; Inno Setup is required only for the
+builder, **not** for customers. The generated installer is not yet built,
+code-signed or tested on Windows. The existing portable `.exe` can already
+be opened repeatedly without reinstalling anything.
+
+**The local `owner` / vault-password sign-in is not the owner subscription
+website or a whitelisted customer's email login.** The desktop's secure
+multi-tenant email-licence access has not yet been implemented. Do not
+replace it with unverified email-only access to business records. See
+[Windows installation and local login](docs/windows-installation-and-local-login.md).
+
 ## Desktop workspace reorganization and zero-charge custody issues (development)
 
 The sidebar now groups the existing modules under **Jewellery Inventory** and

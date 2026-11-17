@@ -73,6 +73,35 @@ from `C:\\Windows\\system32` or attempt to modify the machine's system Python
 installation as a workaround. The generated `.venv` contains only development
 dependencies; the ERP's local inventory and photos are stored separately.
 
+## Optional one-time installer for Windows
+
+The PyInstaller `dist\SMD-Jewellery-ERP\SMD-Jewellery-ERP.exe`
+is the **application**, not the installer. It can be run repeatedly without
+reinstalling as long as its `_internal` folder stays beside it.
+
+To provide a normal one-time installation experience on Windows, install
+the Inno Setup compiler once on the packaging workstation, then run:
+
+```powershell
+.\build_windows_installer.ps1
+```
+
+Or add `-BuildInstaller` to the release command if the compiler is already
+installed. The expected result is:
+
+`dist\installer\SMD-Jewellery-ERP-Setup.exe`
+
+A recipient runs that Setup EXE **once** and subsequently opens the program
+via the Start Menu or desktop shortcut. The installer creates a per-user
+uninstall entry in Windows Installed Apps, does not require administrative
+rights, and preserves all local inventory and photos outside the installed
+program directory when updating or uninstalling.
+
+**The installer still needs to be compiled, installed and uninstalled on a
+Windows test machine.** It is not a signed commercial distribution and does
+not activate the email-whitelist customer authentication system. See
+[Windows installation and local login](windows-installation-and-local-login.md).
+
 ## Physical Windows acceptance checklist
 
 1. Open the app; confirm SMD branding, secure local owner login, and correct

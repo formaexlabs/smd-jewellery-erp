@@ -44,11 +44,13 @@ def setup_initial_password(base:Path) -> None:
     from tkinter import simpledialog, messagebox
     root=tk.Tk();root.withdraw()
     try:
-        pwd=simpledialog.askstring('SMD ERP — First launch',
-            'Create an owner password (12+ characters):',show='*',parent=root)
+        pwd=simpledialog.askstring('SMD ERP local preview — first launch',
+            'This is NOT an installer or subscription password.\n'
+            'Local account: owner (not your jewellery shop name).\n'
+            'Create a local vault password (12+ characters):',show='*',parent=root)
         if pwd is None:raise SystemExit('First-run setup cancelled')
         again=simpledialog.askstring('SMD ERP — Confirm',
-            'Enter the same owner password again:',show='*',parent=root)
+            'Confirm the local vault password for this computer:',show='*',parent=root)
         if pwd!=again or len(pwd)<12:
             messagebox.showerror('Invalid password','Passwords must match and contain at least 12 characters.',parent=root)
             raise SystemExit('Password setup not completed')
