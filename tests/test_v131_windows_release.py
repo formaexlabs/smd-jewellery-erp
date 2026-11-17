@@ -10,20 +10,22 @@ ROOT = Path(__file__).resolve().parents[1]
 def test_windows_release_scripts_are_bundled():
     for name in (
         'build_windows_desktop.ps1', 'release_smd_windows.ps1',
-        'verify_windows_desktop.ps1', 'publish_to_github_windows.ps1',
+        'verify_windows_desktop.ps1', 'build_windows_installer.ps1',
     ):
         assert (ROOT / name).is_file(), name
 
 
-def test_release_only_targets_smd_private_github_repo():
-    script = (ROOT / 'publish_to_github_windows.ps1').read_text()
-    assert 'smd-jewellery-erp' in script
-    assert 'gh repo create $repo --private' in script
-    assert "PRIVATE'" in script
-    assert 'git push -u origin main' in script
-    assert '--force' not in script
-    assert 'bankverto-web' not in script.lower()
-    assert 'bankverto-ocr-standalone' not in script.lower()
+def test_release_never_publishes_source_or_creates_repositories():
+    script = (ROOT / 'release_smd_windows.ps1').read_text(encoding='utf-8')
+    assert 'Verify-SMD-Review.ps1' in script
+    assert 'build_windows_desktop.ps1' in script
+    assert 'verify_windows_desktop.ps1' in script
+    for forbidden in ('git push', 'git init', 'git add', 'gh repo', '-PublishGitHub', '-SkipGitHub'):
+        assert forbidden not in script
+    assert not (ROOT / 'publish_to_github_windows.ps1').exists()
+    assert not (ROOT / 'PUBLISH_TO_GITHUB.md').exists()
+    assert not (ROOT / 'start_windows.ps1').exists()
+    assert not (ROOT / 'start_unix.sh').exists()
 
 
 def test_builds_guard_logo_and_bundled_resources():
@@ -58,11 +60,11 @@ def test_release_is_not_misrepresented_as_windows_tested():
     assert 'NOT compiled' in doc
     assert 'NOT yet tested' in doc
     assert 'already exists' in doc
-    assert 'does not publish to GitHub by default' in doc
+    assert 'does **not** stage, commit, push or create GitHub repositories' in doc
     script=(ROOT / 'release_smd_windows.ps1').read_text()
     assert 'Verify-SMD-Review.ps1' in script
-    assert '[switch]$PublishGitHub' in script
-    assert 'if ($PublishGitHub -and -not $SkipGitHub)' in script
+    assert 'NEVER creates GitHub repositories' in script
+    assert '[switch]$BuildInstaller' in script
 
 
 def test_windows_builder_detects_false_successful_python_launcher():
