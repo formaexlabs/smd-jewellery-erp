@@ -81,3 +81,10 @@ def test_route_audit_has_no_database_or_application_import_side_effect():
     assert "from app import" not in src
     assert "from db import" not in src
     assert "from desktop import" not in src
+
+
+def test_release_verifier_runs_route_contract_before_package():
+    verifier = (ROOT / "Verify-SMD-Review.ps1").read_text(encoding="utf-8")
+    assert "tools\\audit_api_routes.py" in verifier
+    assert "HTTP method/path/status contract drift detected" in verifier
+    assert verifier.index("tools\\audit_api_routes.py") < verifier.index("Running all SMD regression tests")
