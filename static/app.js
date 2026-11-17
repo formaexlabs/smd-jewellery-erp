@@ -101,7 +101,7 @@ async function inventory(){
  <td><strong>${esc(i.metal)}</strong><div class="muted small">${esc(i.purity_grade||i.purity+'%')}${i.metal_colour?' · '+esc(i.metal_colour):''}</div></td>
  <td class="stat-n"><strong>${fmt(i.gross_g)} g</strong><div class="muted small">Fine: ${fmt(i.fine_g)} g</div></td>
  <td class="stat-n">${Number(i.diamond_ct)?fmt(i.diamond_ct)+' ct':'—'}<div class="muted small">${esc(i.size_label?'Size '+i.size_label:'')}</div></td>
- <td><strong>${esc(i.custodian_name||i.location_code)}</strong><div class="muted small">${i.custodian_name?'With recipient':'In store/location'}</div></td>
+ <td><strong>${esc(i.custodian_name||i.location_code||'Location missing')}</strong><div class="muted small">${!i.location_code?'Location missing — needs review':i.custodian_name?'With recipient':'In store/location'}</div></td>
  <td>${statusBadge(i.custody)}${i.reserved_order_id?'<div><span class="pill out">RESERVED</span></div>':''}</td>
  <td>${button('View details','detail:'+i.id,'outline tiny')}</td></tr>`).join('');
  const filterSelect=(name,label,opts)=>`<label class="filter-label">${esc(label)}<select data-inv-filter="${name}">${opts.map(([v,t])=>`<option value="${esc(v)}" ${String(f[name])===String(v)?'selected':''}>${esc(t)}</option>`).join('')}</select></label>`;
@@ -192,7 +192,7 @@ async function tarij(){
 }
 async function reports(){
  const [position,data,valuation,trading]=await Promise.all([api('/api/reports/stock-position'),api('/api/reports/stock'),api('/api/reports/stock-valuation'),api('/api/reports/trading-summary')]);
- const captions={owned_on_site:'Owned · physically on site',owned_jangad_out:'Owned · Jangad out',owned_with_artisan:'Owned · with artisan',third_party_on_site:'Third-party · on site',third_party_elsewhere:'Third-party · off site',sold_dispatched:'Sold / historical'};
+ const captions={owned_on_site:'Owned · physically on site',owned_jangad_out:'Owned · Jangad out',owned_with_artisan:'Owned · with artisan',owned_unlocated:'Owned · location unverified',third_party_on_site:'Third-party · on site',third_party_elsewhere:'Third-party · off site',third_party_unlocated:'Third-party · location unverified',sold_dispatched:'Sold / historical'};
  const positionRows=Object.entries(position.positions).map(([key,qty])=>`<tr><td><strong>${captions[key]}</strong></td><td class="stat-n">${qty.tags}</td><td class="stat-n">${qty.pieces}</td><td class="stat-n">${fmt(qty.gross_g)}</td><td class="stat-n">${fmt(qty.gold_fine_g)}</td><td class="stat-n">${fmt(qty.silver_fine_g)}</td><td class="stat-n">${fmt(qty.diamond_ct)}</td><td class="stat-n">${qty.reserved_tags}</td></tr>`).join('');
  const exceptionInfo=position.anomalies.length?`<div class="explain"><strong>Stock position exceptions (${position.anomalies.length}):</strong> ${position.anomalies.map(a=>esc(a.tag)+' · '+esc(a.problem)).join(' | ')}</div>`:'<div class="explain">No custody/location inconsistencies were found in the current item states.</div>';
  const body=data.map(r=>`<tr><td>${esc(r.location)}</td><td>${esc(r.kind)}</td><td>${esc(r.metal)}</td><td>${statusBadge(r.custody)}</td><td>${r.pieces}</td><td class="stat-n">${fmt(r.gross_g)}</td><td class="stat-n">${fmt(r.fine_g)}</td><td class="stat-n">${fmt(r.diamond_ct)}</td></tr>`).join('');

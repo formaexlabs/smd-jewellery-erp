@@ -1,9 +1,11 @@
-## Review branch — diagnose broken stock links (unmerged)
+## 2026-11-17 — Reviewed stock-integrity, Windows backup and inventory-visibility fixes
 
-- Read-only audit reports orphaned item locations and foreign-key references rather than dropping physical stock tags or stopping without diagnostics.
-- Backup and restore still reject databases with broken references; no inventory or accounting mutations.
-- Two new regression tests; full development suite 102 passing.
-- See `docs/review-broken-stock-links.md`.
+- Read-only audit reports orphaned item locations and foreign-key references rather than silently losing physical stock tags or stopping without diagnostics. Voucher totals include recorded lines even when a linked account is missing.
+- Backup and restore still reject databases with broken references; SQLite connections close deterministically on Windows. No inventory or accounting mutations were introduced.
+- Stock search and position reports retain unlocated jewellery and separate unknown physical whereabouts from on-site or Jangad-out counts.
+- **Verified combined code revision `fa6c5dd670f4d1531485837b0a3e00b7a60a91c1`**, Windows PowerShell/Python 3.14.7, disposable SQLite test database, 17 Nov 2026: **105 tests passed, 0 failed, 1 upstream Starlette/httpx deprecation warning**; compilation and JavaScript syntax checks passed.
+- The earlier development figure of 102 passing tests was historical and does not represent this revision. Windows packaged-EXE and physical hardware acceptance remain unverified.
+- See `docs/review-broken-stock-links.md` and PRs #2 and #3.
 
 # v1.5 — Material integrity audit and CodeRabbit review preparation (16 November 2026)
 
