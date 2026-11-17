@@ -52,7 +52,8 @@ function amountOrNull(value) {
 
 async function authorized(req) {
   const owner = process.env.LICENSE_ADMIN_USER_ID;
-  if (!owner || !/^[0-9a-f-]{36}$/i.test(owner)) {
+  const ownerEmail = String(process.env.LICENSE_ADMIN_EMAIL || '').trim().toLowerCase();
+  if (!owner || !/^[0-9a-f-]{36}$/i.test(owner) || !isEmail(ownerEmail)) {
     return { error: 'Owner authorization is not configured', status: 503 };
   }
   const auth = req.headers.authorization || '';
@@ -61,7 +62,9 @@ async function authorized(req) {
   const client = service();
   const { data, error } = await client.auth.getUser(match[1]);
   if (error || !data.user) return { error: 'Invalid owner session', status: 401 };
-  if (data.user.id !== owner || !data.user.email_confirmed_at) {
+  if (data.user.id !== owner ||
+      String(data.user.email || '').trim().toLowerCase() !== ownerEmail ||
+      !data.user.email_confirmed_at) {
     return { error: 'Only the licensed ERP administrator may access this portal', status: 403 };
   }
   return { client };
