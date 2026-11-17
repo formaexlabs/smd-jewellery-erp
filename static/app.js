@@ -37,7 +37,7 @@ function go(view){
  window.scrollTo({top:0,behavior:'auto'});
  render();
 }
-function navLabel(){return {dashboard:'Home',inventory:'Find & manage jewellery',jobs:'Artisan job bags',custody:'Give / receive stock',parties:'People & businesses',locations:'Vaults & locations',tarij:'Count physical stock',reports:'Stock & cost reports',audit:'Movement history',orders:'Customer orders',purchases:'Receive purchases',invoices:'Sales records',diamonds:'Diamond register',ledger:'Accounts & journals',hardware:'Scan, weigh & print',production:'Production stages',reconciliation:'Resolve discrepancies',settlements:'Payments & receipts',lifecycle:'Piece history',returns:'Customer returns'}[state.view];}
+function navLabel(){return {dashboard:'Home',inventory:'Stock register & item details',issue:'Issue pieces to parties',jobs:'Artisan job bags',custody:'Jangad / custody management',parties:'People & businesses',locations:'Vaults & locations',tarij:'Count physical stock',reports:'Imports & reports',audit:'Movement history',orders:'Customer orders',purchases:'Receive purchases',invoices:'Sales records',diamonds:'Diamond register',ledger:'Accounts & journals',hardware:'Scan, weigh & print',production:'Production stages',reconciliation:'Resolve discrepancies',settlements:'Payments & receipts',lifecycle:'Piece history',returns:'Customer returns'}[state.view];}
 function header(kicker,title,subtitle,buttons=''){return `<div class="page-head"><div><div class="eyebrow">${esc(kicker)}</div><h1>${esc(title)}</h1><p>${esc(subtitle)}</p></div><div class="head-btns">${buttons}</div></div>`;}
 function button(text,action,style='primary',extra=''){return `<button type="button" class="${style}" data-action="${action}" ${extra}>${text}</button>`;}
 function statusBadge(s){
@@ -53,7 +53,7 @@ let renderSerial=0;
 async function render(){
  const ticket=++renderSerial;
  $('#crumb-label').textContent=navLabel();$('#current-user').textContent=state.user?.username||'Owner';
- const views={dashboard:dashboard,inventory:inventory,jobs:jobs,custody:custody,parties:parties,locations:locations,tarij:tarij,reports:reports,audit:audit,orders:orders,purchases:purchases,invoices:invoices,diamonds:diamonds,ledger:ledger,hardware:hardwareStation,production:productionView,reconciliation:reconciliationView,settlements:settlementsView,lifecycle:lifecycleView,returns:salesReturnsView};
+ const views={dashboard:dashboard,inventory:inventory,issue:issueWorkspace,jobs:jobs,custody:custody,parties:parties,locations:locations,tarij:tarij,reports:reports,audit:audit,orders:orders,purchases:purchases,invoices:invoices,diamonds:diamonds,ledger:ledger,hardware:hardwareStation,production:productionView,reconciliation:reconciliationView,settlements:settlementsView,lifecycle:lifecycleView,returns:salesReturnsView};
  const searchInput=$('#inventory-search');
  const rememberFocus=document.activeElement===searchInput && searchInput;
  const cursor=rememberFocus?{start:searchInput.selectionStart,end:searchInput.selectionEnd}:null;
@@ -75,7 +75,7 @@ async function dashboard(){
  const tasks=[
   {n:'01',title:'Add a jewellery piece',text:'Give every ring its own tag, weight and photo.',action:'item',tone:'mint',verb:'Add new piece'},
   {n:'02',title:'Find a piece',text:'Search by tag, design, holder or weight.',action:'goto:inventory',tone:'sand',verb:'Open stock list'},
-  {n:'03',title:'Give stock to someone',text:'Issue 1 or 50 tagged pieces and track who has them.',action:'goto:custody',tone:'blue',verb:'Open party custody'},
+  {n:'03',title:'Give stock to someone',text:'Issue 1 or 50 tagged pieces and track who has them.',action:'goto:issue',tone:'blue',verb:'Open jewellery issue'},
   {n:'04',title:'Count physical stock',text:'Scan the pieces in a tray, vault or showroom.',action:'goto:tarij',tone:'lavender',verb:'Start stock counting'}
  ];
  return `<section class="welcome-banner"><div><div class="eyebrow">YOUR DAILY WORKSPACE</div><h1>What would you like to do?</h1><p>Start with a task. The software will keep each piece's details and movement history together.</p></div><span class="welcome-mark" aria-hidden="true">SMD</span></section>`+
@@ -144,6 +144,14 @@ async function jobs(){
  table(['Bag','Stock tag','Artisan','Process','Status','Created','Action'],body||`<tr><td colspan="7">${empty('No job bags','Issue an owned stock unit to a registered Karigar to get started.')}</td></tr>`);
 }
 
+// Inventory entry point: keep physical issue separate from accounting settlement.
+function issueWorkspace(){
+ return header('JEWELLERY INVENTORY','Issue pieces to parties',
+   'Record a returnable ₹0-charge Jangad, exhibition, event, approval or sample handover.',
+   button('+ Issue tagged pieces','custody-issue')+button('View custody register','goto:custody','outline'))+
+   `<div class="explain"><strong>₹0 charged does not mean ₹0 stock value.</strong> Every item retains its purchase cost, legal ownership, photos and movement trail. No sale, invoice, revenue or receivable is created. Select a purpose and optional return date. Use Accounting → Sales for actual sales. A permanent gift or disposal needs its own reviewed accounting workflow.</div>`;
+}
+
 // v0.7: Every outward Jangad voucher assigns actual stock tags, not unnamed quantities.
 async function custody(){
  const qs=new URLSearchParams({limit:'200',offset:String(state.custodyOffset)});
@@ -159,18 +167,18 @@ async function custody(){
  const summaryRows=summary.parties.map(p=>`<tr><td><strong>${esc(p.party_name)}</strong><div class="muted small">${esc(p.party_kind)}</div></td><td class="stat-n">${p.pieces}</td><td class="stat-n">${fmt(p.gross_g)} g</td><td class="stat-n">${fmt(p.gold_fine_g)} g</td><td class="stat-n">${fmt(p.silver_fine_g)} g</td><td class="stat-n">${fmt(p.platinum_fine_g)} g</td><td class="stat-n">${fmt(p.diamond_ct)} ct</td><td>${p.mismatched_tags.length?'<span class="pill out">RECONCILE</span>':'<span class="pill own">Matched</span>'}</td></tr>`).join('');
  const rows=active.items.map(l=>`<tr><td><input type="checkbox" class="custody-line" value="${esc(l.id)}" aria-label="Select ${esc(l.tag_snapshot)}"></td>
  <td><strong class="code">${esc(l.tag_snapshot)}</strong><div class="muted small">${esc(l.sku)} · ${esc(l.description)}</div></td>
- <td>${esc(l.party_name)}</td><td class="code">${esc(l.voucher_no)}</td><td class="stat-n">${fmt(l.gross_g_snapshot)} g</td><td class="stat-n">${fmt(l.fine_g_snapshot)} g</td>
+ <td>${esc(l.party_name)}</td><td>${esc(l.purpose||'Legacy / unspecified')}</td><td>${esc(l.expected_return_date||'—')}</td><td class="code">${esc(l.voucher_no)}</td><td class="stat-n">${fmt(l.gross_g_snapshot)} g</td><td class="stat-n">${fmt(l.fine_g_snapshot)} g</td>
  <td class="stat-n">${fmt(l.diamond_ct_snapshot)} ct</td><td>${esc(l.issued_at.slice(0,10))}</td></tr>`).join('');
  const docRows=documents.map(d=>`<tr><td><strong class="code">${esc(d.voucher_no)}</strong></td><td>${esc(d.action)}</td><td>${esc(d.from_party_name||'SMD vault')} → ${esc(d.to_party_name||'SMD vault')}</td><td class="stat-n">${new Set(d.events.map(e=>e.tag)).size}</td><td>${esc(d.created_at.slice(0,16).replace('T',' '))}</td><td>${button('Print','custody-print:'+d.id,'outline tiny')}</td></tr>`).join('');
  const alert=summary.untracked_jangad.length?`<div class="explain" role="alert"><strong>${summary.untracked_jangad.length} legacy/untracked Jangad pieces:</strong> These appear as out of vault in the stock book, but have no matching new custody issue voucher. Investigate; no automatic migration or reassignment has been performed.</div>`:'';
- return header('STOCK HANDOVERS','Who has our jewellery?',`Outstanding with other people: ${summary.outstanding_pieces} unique pieces · ${summary.parties.length} recipients`,button('+ Give tagged pieces','custody-issue'))+
+ return header('STOCK HANDOVERS','Who has our jewellery?',`Outstanding with other people: ${summary.outstanding_pieces} unique pieces · ${summary.parties.length} recipients`,button('Issue via Inventory','goto:issue','outline'))+
  `<div class="explain"><strong>50 to X, 1 to Y:</strong> scan/paste the 50 unique stock tags into a voucher issued to X, then issue the other tag to Y. Every piece keeps its photo, purity, cost, location history and individual tag. For Karigars use Manufacturing Bags. A Jangad issue is <strong>not a sale or invoice</strong>.</div>`+
  `<div class="section-title" style="margin:18px 0 10px">Who currently holds our stock?</div>`+
  table(['Holder','Pieces','Gross weight','Gold fine g','Silver fine g','Platinum fine g','Diamond ct','Validation'],summaryRows||`<tr><td colspan="8">${empty('No outstanding pieces','Use + Issue tagged pieces to assign stock to a recipient.')}</td></tr>`)+alert+
  `<div class="section-title" style="margin:20px 0 10px">Outstanding individual tags</div>`+
  `<div class="inventory-filters">${partySel}<div class="head-btns" style="align-self:end">${button('Receive selected','custody-return','outline')}${button('Transfer selected','custody-transfer','outline')}</div></div>`+
  `<p class="small muted">Select individual rows for partial returns or direct handover to another recipient. All selected rows must belong to the same current recipient.</p>`+
- table(['Select','Unique tag / description','Current holder','Original / transfer voucher','Gross','Fine','Diamond','Issued'],rows||`<tr><td colspan="8">${empty('No outstanding tags','All pieces currently match their available/vault states.')}</td></tr>`)+
+ table(['Select','Unique tag / description','Current holder','Purpose','Expected return','Original / transfer voucher','Gross','Fine','Diamond','Issued'],rows||`<tr><td colspan="10">${empty('No outstanding tags','All pieces currently match their available/vault states.')}</td></tr>`)+
  `<div class="row" style="justify-content:space-between;align-items:center;margin:12px 0"><span class="muted small">${active.total?state.custodyOffset+1:0}–${Math.min(active.total,state.custodyOffset+active.items.length)} of ${active.total} records</span><div>${button('Previous','custody-page:'+Math.max(0,state.custodyOffset-200),'outline tiny',state.custodyOffset===0?'disabled':'')}${button('Next','custody-page:'+(state.custodyOffset+200),'outline tiny',state.custodyOffset+200>=active.total?'disabled':'')}</div></div>`+
  `<div class="section-title" style="margin:20px 0 10px">Recent issue / return / handover vouchers</div>`+
  table(['Voucher','Action','From → To','Affected tags','UTC time','Slip'],docRows||`<tr><td colspan="6">${empty('No documents','Custody vouchers will be listed here.')}</td></tr>`);
@@ -196,7 +204,8 @@ async function reports(){
  const positionRows=Object.entries(position.positions).map(([key,qty])=>`<tr><td><strong>${captions[key]}</strong></td><td class="stat-n">${qty.tags}</td><td class="stat-n">${qty.pieces}</td><td class="stat-n">${fmt(qty.gross_g)}</td><td class="stat-n">${fmt(qty.gold_fine_g)}</td><td class="stat-n">${fmt(qty.silver_fine_g)}</td><td class="stat-n">${fmt(qty.diamond_ct)}</td><td class="stat-n">${qty.reserved_tags}</td></tr>`).join('');
  const exceptionInfo=position.anomalies.length?`<div class="explain"><strong>Stock position exceptions (${position.anomalies.length}):</strong> ${position.anomalies.map(a=>esc(a.tag)+' · '+esc(a.problem)).join(' | ')}</div>`:'<div class="explain">No custody/location inconsistencies were found in the current item states.</div>';
  const body=data.map(r=>`<tr><td>${esc(r.location)}</td><td>${esc(r.kind)}</td><td>${esc(r.metal)}</td><td>${statusBadge(r.custody)}</td><td>${r.pieces}</td><td class="stat-n">${fmt(r.gross_g)}</td><td class="stat-n">${fmt(r.fine_g)}</td><td class="stat-n">${fmt(r.diamond_ct)}</td></tr>`).join('');
- return header('Stock reporting','Ownership & physical stock','Physical possession, legal ownership and historical sales are shown separately. No unverified market valuation is applied.')+
+ return header('ACCOUNTING & REPORTS','Imports & business reports','Physical possession, legal ownership and historical sales are shown separately. No unverified market valuation is applied.',
+    button('Import stock Excel / CSV','bulk','outline'))+
  `<div class="section-title" style="margin:20px 0 10px">Inventory custody & ownership matrix</div>`+
  table(['Position','Tags','Pieces','Gross g','Gold fine g','Silver fine g','Diamond ct','Reserved'],positionRows)+exceptionInfo+
  `<div class="section-title" style="margin:20px 0 10px">Recorded source-cost inventory</div>`+
