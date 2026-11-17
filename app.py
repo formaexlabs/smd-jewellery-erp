@@ -289,14 +289,14 @@ def list_items(q:str='', user=Depends(require_user)):
     with connect() as db:
         if q:
             rows=db.execute('''SELECT i.*,l.code AS location_code,p.name AS custodian_name,r.order_id AS reserved_order_id
-            FROM items i JOIN locations l ON l.id=i.location_id
+            FROM items i LEFT JOIN locations l ON l.id=i.location_id
             LEFT JOIN parties p ON p.id=i.custodian_party_id
             LEFT JOIN item_reservations r ON r.item_id=i.id
             WHERE i.tag LIKE ? OR i.sku LIKE ? OR i.description LIKE ?
             ORDER BY i.created_at DESC LIMIT 500''',(f'%{q}%',f'%{q}%',f'%{q}%'))
         else:
             rows=db.execute('''SELECT i.*,l.code AS location_code,p.name AS custodian_name,r.order_id AS reserved_order_id
-            FROM items i JOIN locations l ON l.id=i.location_id
+            FROM items i LEFT JOIN locations l ON l.id=i.location_id
             LEFT JOIN parties p ON p.id=i.custodian_party_id
             LEFT JOIN item_reservations r ON r.item_id=i.id
             ORDER BY i.created_at DESC LIMIT 500''')
@@ -586,8 +586,8 @@ def counts(user=Depends(require_user)):
 @app.get('/api/reports/stock')
 def stock_report(user=Depends(require_user)):
     with connect() as db:
-        rows=[dict(r) for r in db.execute('''SELECT i.*,l.name AS location_name FROM items i
-            JOIN locations l ON i.location_id=l.id ORDER BY l.name,i.kind,i.tag''')]
+        rows=[dict(r) for r in db.execute('''SELECT i.*,COALESCE(l.name, '[Missing location]') AS location_name FROM items i
+            LEFT JOIN locations l ON i.location_id=l.id ORDER BY l.name,i.kind,i.tag''')]
     groups={}
     for r in rows:
         k=(r['location_name'],r['kind'],r['metal'],r['custody'])
@@ -1264,7 +1264,7 @@ def search_inventory(
                 try: numeric=decimal(val)
                 except Exception as exc: raise HTTPException(422,'Invalid numeric range') from exc
                 where.append('CAST('+col+' AS NUMERIC)'+op+'?');params.append(str(numeric))
-    joins='''FROM items i JOIN locations l ON l.id=i.location_id
+    joins='''FROM items i LEFT JOIN locations l ON l.id=i.location_id
     LEFT JOIN parties p ON p.id=i.custodian_party_id
     LEFT JOIN item_details d ON d.item_id=i.id
     LEFT JOIN item_classifications c ON c.item_id=i.id
