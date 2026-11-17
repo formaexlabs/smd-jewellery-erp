@@ -177,7 +177,7 @@ async function inventory(){
 async function jobs(){
  let body=state.jobs.map(j=>`<tr><td><strong class="code">${esc(j.bag_no)}</strong></td><td>${esc(j.item_tag)}</td><td>${esc(j.karigar)}</td><td>${esc(j.process)}</td><td>${statusBadge(j.status==='ISSUED'?'AT_KARIGAR':'OWN_STOCK')}</td><td>${esc(j.created_at.slice(0,10))}</td><td>${j.status==='ISSUED'?button('Receive','receive:'+j.id,'outline tiny'):'Closed'}</td></tr>`).join('');
  return header('Manufacturing operations','Job bags','Issue material to artisans and record production custody in one auditable workflow.',button('+ Issue job bag','job'))+
- `<div class="explain">This first job-bag workflow records custody dispatch and receipt. Department-by-department material consumption, tolerance, loss recovery, labour costing and manufacturing yield will follow in subsequent builds.</div>`+
+ `<div class="explain">Job bags record who physically holds a piece and when it comes back. For metal input, output, recovery and labour, open Production stages in Accounting. These are linked but different records.</div>`+
  table(['Bag','Stock tag','Artisan','Process','Status','Created','Action'],body||`<tr><td colspan="7">${empty('No job bags','Issue an owned stock unit to a registered Karigar to get started.')}</td></tr>`);
 }
 
@@ -280,7 +280,7 @@ async function ledger(){
  const accounts=state.accounts.map(a=>`<tr><td class="code"><strong>${esc(a.code)}</strong></td><td>${esc(a.name)}</td><td>${esc(a.type)}</td><td>${esc(a.unit)}</td><td class="stat-n">${esc(a.net_debit_balance)}</td></tr>`).join('');
  const vouchers=state.vouchers.map(v=>`<tr><td class="code"><strong>${esc(v.voucher_no)}</strong></td><td>${esc(v.description)}</td><td>${esc(v.posted_at.slice(0,10))}</td><td>${esc(v.lines.map(l=>l.code+' '+l.side+' '+l.amount+' '+l.unit).join(' | '))}</td></tr>`).join('');
  return header('Finance nucleus','Accounting journals','Create unit-specific ledger accounts and post permanently balanced vouchers.',button('+ Account','account')+button('+ Journal voucher','voucher','outline'))+
- `<div class="explain"><strong>Independent prototype ledger:</strong> Monetary INR and fine metal units must each balance separately. Purchase receipts and sales dispatch now automatically post to INR accounts. This is internal bookkeeping, not statutory tax reporting.</div>`+
+ `<div class="explain"><strong>Internal bookkeeping:</strong> Monetary INR and fine metal units must each balance separately. Purchase receipts and sales dispatch now automatically post to INR accounts. This is internal bookkeeping, not statutory tax reporting.</div>`+
  `<div class="section-title" style="margin:20px 0 10px">Chart of accounts</div>`+table(['Code','Account','Type','Unit','Net debit balance'],accounts||`<tr><td colspan="5">${empty('No accounts','Create two accounts in the same unit to post a voucher.')}</td></tr>`)+
  `<div class="section-title" style="margin:22px 0 10px">Posted vouchers</div>`+table(['Voucher','Narration','Date','Balanced debit & credit lines'],vouchers||`<tr><td colspan="4">${empty('No vouchers yet','Posted journals are immutable; corrections require new reversing vouchers.')}</td></tr>`);
 }
@@ -290,7 +290,7 @@ async function purchases(){
  <td>${esc(p.tag)}</td><td>${esc(p.description)}</td><td class="stat-n">₹${esc(p.net_cost_inr)}</td>
  <td>${esc(p.received_at.slice(0,10))}</td></tr>`).join('');
  return header('Procurement','Supplier purchases','Receive newly tagged stock and post inventory, supplier payable together.',button('+ Receive purchase','purchase')+button('Receive batch of tagged pieces','op-new-batch','outline'))+
- `<div class="explain">Each v0.3 receipt records one new tagged item. Financial accounts must be configured first. This records internal procurement, not a statutory tax invoice.</div>`+
+ `<div class="explain">Before receiving purchases, create the inventory asset and supplier payable accounts. Record individual or batch-tagged purchases with source cost. These are internal procurement entries, not statutory tax invoices.</div>`+
  table(['Receipt','Supplier','Tag','Description','Net cost INR','Received'],rows||`<tr><td colspan="7">${empty('No purchase receipts','Create the required INR chart of accounts and receive stock.')}</td></tr>`);
 }
 async function invoices(){
@@ -298,7 +298,7 @@ async function invoices(){
  <td class="stat-n">₹${esc(i.subtotal_inr)}</td>
  <td class="stat-n">₹${esc(i.cost_inr)}</td><td>${esc(i.dispatched_at.slice(0,10))}</td></tr>`).join('');
  return header('Sales desk','Dispatched invoices','Posted sales and linked return history are preserved.',button('Record customer return','life-return','outline'))+
- `<div class="explain">Development invoice records are internal sales documents and not verified statutory invoices. Customer returns reverse original untaxed sales and cost-of-sales postings; payment refunds remain a separate process.</div>`+
+ `<div class="explain">These are internal dispatch records, not verified statutory tax invoices. Customer returns reverse original untaxed sales and cost-of-sales postings; payment refunds remain a separate process.</div>`+
  table(['Invoice','Customer','Order','Tags','Net INR','COGS INR','Posted'],rows||`<tr><td colspan="8">${empty('No dispatches','Confirm a priced customer order and dispatch it.')}</td></tr>`);
 }
 function formInput(name,label,opts={}){
