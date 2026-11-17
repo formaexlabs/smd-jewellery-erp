@@ -48,7 +48,7 @@ or successful Vercel deployment does not prove a CodeRabbit review completed.
 
 ## v1.3.1 — Windows release verification helpers (no business logic changes)
 
-`release_smd_windows.ps1` is a Windows-only local release helper. It runs disposable regression tests, builds the branded `SMD-Jewellery-ERP.exe`, checks the PE file and bundled logo, launches the Windows app and checks loopback health. **It no longer publishes to GitHub automatically.** Publishing requires an explicit `-PublishGitHub` flag and is unnecessary for this already-existing repository. Publication is protected against unrelated Bankverto repository changes, unsafe force pushes and accidental staging of local databases, photos, generated builds, or secrets. See [Windows release gates](docs/v13-windows-release-gates.md).
+`release_smd_windows.ps1` is a Windows-only local release helper. It runs disposable regression tests, builds the branded `SMD-Jewellery-ERP.exe`, checks the PE file and bundled logo, launches the Windows app and checks loopback health. **It does not contain any GitHub publication, repository creation or push functionality.** Git changes belong in the normal private pull-request workflow, never in a Windows packaging command. See [Windows release gates](docs/v13-windows-release-gates.md).
 
 **The private GitHub repository exists, and the latest isolated Linux regression run passed 121 tests. A Windows executable has NOT yet been compiled or hardware-tested.** Linux source tests and static interface previews are not substitutes for Windows/WebView2 acceptance. The SMD desktop remains local-first and all user stock data is private to the machine by default.
 
@@ -58,7 +58,7 @@ or successful Vercel deployment does not prove a CodeRabbit review completed.
 
 ## New in v1.1 — simpler desktop workflow for paper/Excel operators
 
-The existing 20 destinations are organized into **Daily work**, collapsible **Buying & selling**, **Workshop**, and **Records & setup**. The new **Home** screen starts with four tasks: add a piece, find a piece, give stock to someone, and count stock. Use **Ctrl+K** to find any tagged piece. The inventory list now prioritizes photo, identity, gross/fine weight, holder and status; optional specialized filters are expandable. The new-piece form presents a short primary path with optional metal, stone, design and grading sections. Stock saves prevent duplicate submissions and show inline errors without losing entered data. Party issues show how many unique tags have been entered and flag repeated tags before submission. Focus visibility and narrow-screen layouts are improved. See [operator usability and acceptance guide](docs/v11-operator-usability.md).
+The original operator-facing destinations were regrouped into **Jewellery Inventory** and **Accounting**. The new **Home** screen starts with four tasks: add a piece, find a piece, give stock to someone, and count stock. Use **Ctrl+K** to find any tagged piece. The inventory list now prioritizes photo, identity, gross/fine weight, holder and status; optional specialized filters are expandable. The new-piece form presents a short primary path with optional metal, stone, design and grading sections. Stock saves prevent duplicate submissions and show inline errors without losing entered data. Party issues show how many unique tags have been entered and flag repeated tags before submission. Focus visibility and narrow-screen layouts are improved. See [operator usability and acceptance guide](docs/v11-operator-usability.md).
 
 **Scope and status:** This is a UX/validation pass, not a new business module or a public web deployment. Existing stock-book and accounting safeguards remain. Browser visual testing against the running local server was blocked by administrator policy; validation includes the Python regression tests, generated-interface contract tests and authenticated local route checks. A real Windows workstation acceptance pass remains essential.
 
@@ -84,7 +84,7 @@ No inventory database migrations or hosted service are required by the branding 
 
 **This is a desktop product, not a hosted website.** On Windows, extract the source ZIP and execute `start_desktop_windows.ps1`. It creates a local Python environment and installs the small native-window shell (`pywebview`) alongside the FastAPI engine. It opens SMD ERP in an embedded **Windows WebView2 desktop window**; an external browser and a public hosting URL are not required. For first run it asks you to create and confirm an owner password.
 
-**Persistent data:** The native launcher writes the SQLite database to `%LOCALAPPDATA%\SMD Jewellery ERP\smd.sqlite3` and photographs to `%LOCALAPPDATA%\SMD Jewellery ERP\photos`. macOS/Linux have corresponding application-data locations. The launcher explicitly ignores inherited `SMD_DATABASE_URL` and forces local private photo storage; it never uses the existing Supabase project by accident. Backup the database **and** photos. The legacy `start_windows.ps1` launches the older browser-based development server and is retained for testing only.
+**Persistent data:** The native launcher writes the SQLite database to `%LOCALAPPDATA%\SMD Jewellery ERP\smd.sqlite3` and photographs to `%LOCALAPPDATA%\SMD Jewellery ERP\photos`. macOS/Linux have corresponding application-data locations. The launcher explicitly ignores inherited `SMD_DATABASE_URL` and forces local private photo storage; it never uses the existing Supabase project by accident. Back up the database **and** photos. The obsolete alternate browser-launch scripts have been retired: for development-only API checks, use the documented manual loopback command below.
 
 **Windows executable:** `build_windows_desktop.ps1` provides a PyInstaller **one-folder** Windows build recipe, producing `dist\SMD-Jewellery-ERP\SMD-Jewellery-ERP.exe` when run on a Windows computer. **No compiled Windows executable has been built, signed or hardware-tested here** (the development environment is Linux). The Windows PC needs Microsoft WebView2 Runtime, and some digital-scale/camera Web APIs may be unavailable inside embedded WebView2; scanner-as-keyboard and driver-backed label printing are the recommended first hardware paths.
 
@@ -104,9 +104,8 @@ See [desktop and operational acceptance guide](docs/v09-desktop-and-operations.m
 
 Requires Python 3.10+.
 
-- **Windows desktop:** extract the ZIP and run `start_desktop_windows.ps1` from the project directory (requires Python, pywebview, WebView2). The browser-based `start_windows.ps1` remains available for development and local diagnostic use.
-- **Linux/macOS:** run `./start_unix.sh`.
-- Or manually: `pip install -r requirements.txt` then set `SMD_ADMIN_PASSWORD` (a new unique password of at least 12 characters), and run `python -m uvicorn app:app --host 127.0.0.1 --port 8000`.
+- **Windows desktop:** run `start_desktop_windows.ps1` from the project directory (requires Python, pywebview, WebView2); for installed applications, use the Start Menu shortcut.
+- **Development-only API (any supported OS):** in a disposable environment, run `python -m pip install -r requirements.txt`, set a unique `SMD_ADMIN_PASSWORD` for the test database, and run `python -m uvicorn app:app --host 127.0.0.1 --port 8000`. Explicitly set `SMD_DB_PATH` to a **new temporary database**, never to customer stock. The older competing browser launchers have been removed.
 
 Open <http://127.0.0.1:8000> and log in as `owner` with your initial password. The password is hashed using scrypt and the stored password is not reset by subsequent env changes. The web server should remain on loopback in this development build.
 
@@ -235,6 +234,6 @@ See `docs/inventory-first-parity-plan.md`, `docs/supabase-project-status.md`, `d
 Run `python backup.py` while using local SQLite mode. The script creates both a SQLite snapshot and a **ZIP containing the database and locally stored item photos**, with a SHA-256 manifest. The files remain unencrypted; store them privately and verify a restoration before relying on them. If using Supabase Storage for photos, cloud object backups must be arranged separately.
 
 
-## GitHub publication v0.6
+## Source control and release safety
 
-The connected GitHub integration cannot create a repository in this chat. The v0.6 archive includes **`publish_to_github_windows.ps1`**, which creates and pushes a private `formaexlabs/smd-jewellery-erp` repository using the official GitHub CLI (`gh`) after you sign in on your own PC. Run it from the extracted ZIP folder, or manually create an empty **private** repository on GitHub and then push with Git. The two existing Bankverto repositories must not be used. GitHub CLI authentication uses GitHub's own secure sign-in process; never paste tokens into the ERP or this chat.
+The existing private source repository is [`formaexlabs/smd-jewellery-erp`](https://github.com/formaexlabs/smd-jewellery-erp). The obsolete first-publication helper was retired because it could initialise, stage, commit and push source during a Windows packaging workflow. Review changes through focused pull requests; use Git manually, never the desktop installer, to publish reviewed source. Never include customer databases, photos, backups, private keys or secrets in Git.
