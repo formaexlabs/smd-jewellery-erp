@@ -1,38 +1,83 @@
-# SMD Jewellery ERP — Windows and GitHub release gates
+# SMD Jewellery ERP — Windows release and acceptance gates
 
-This is a **Windows desktop app** with a local SQLite store and approved SMD branding. Do not use actual customer jewellery records until the device-side acceptance tests and recovery tests pass.
+This is a **local-first Windows desktop ERP**, not a browser-hosted customer
+product. The approved SMD logo is bundled in source. Continue using fictional
+stock until the actual Windows workstation and hardware acceptance pass.
 
-## Current verified state (Linux development environment)
+## Current verified state — 17 November 2026
 
-- Full SMD v1.3 Python regression suite: 77 passed.
-- Python source compilation and all bundled JavaScript syntax checks: passed.
-- FastAPI local health endpoint: passed (`version=1.3.0`).
-- The approved transparent SMD logo and Windows ICO are present in the source ZIP.
-- **Windows .exe is NOT compiled here**. PyInstaller builds for Windows on Windows; the available environment is Linux, without a Windows runtime or download access to PyInstaller.
-- **Native Windows UI is NOT yet tested**. Linux Chromium automation is prevented from opening localhost by administrator policy.
-- **No GitHub repository has been created**. The connected GitHub integration has no repository-creation action; the accessible repositories are the unrelated Bankverto repos, which remain untouched.
+- The private GitHub repository **already exists** at
+  `formaexlabs/smd-jewellery-erp`; source changes are maintained on `main`.
+- In an isolated **Linux** test environment using original source and branding,
+  the full Python/FastAPI regression suite **passed all 121 tests** after
+  refreshing navigation contracts and checking legacy Jangad vouchers.
+  One third-party `httpx`/Starlette deprecation warning remains.
+- Python source compilation and JavaScript syntax checks passed.
+- The dedicated SMD Supabase project has the private
+  `erp.party_custody_line_terms` migration applied with restrictive grants;
+  that does **not** make customer cloud ERP access live.
+- A Windows `.exe` is **NOT compiled in this environment**.
+- Native WebView2, barcode scanner, printer, and weighing-scale behavior is
+  **NOT yet tested** on the actual Windows workstation.
+- Neither code signing nor multi-jeweller cloud authorization, licence-gated
+  desktop access, tenant isolation, or offline sync is finished.
 
-## How the Windows release is completed by an authorized Windows workstation
+## Build and test without GitHub Actions or accidental pushing
 
-Extract the current source ZIP on Windows. Open PowerShell from its project directory. Install Python 3.10+, Git for Windows, GitHub CLI, and ensure WebView2 Runtime is present. Then run:
+On a Windows computer with Python 3.10+, pip, WebView2 Runtime, PowerShell,
+and access to the private GitHub repository, check out the reviewed `main`
+source. From the repository directory in PowerShell, run:
 
 ```powershell
 Set-ExecutionPolicy -Scope Process Bypass
+.\Verify-SMD-Review.ps1
 .\release_smd_windows.ps1
 ```
 
-The script builds `dist\SMD-Jewellery-ERP\SMD-Jewellery-ERP.exe`, confirms the branded Windows binary and launches it, then creates **private** `formaexlabs/smd-jewellery-erp` and pushes to its `main` branch through `gh`. GitHub sign-in must be completed through GitHub's official OAuth browser flow. The script never touches Bankverto repositories, never force-pushes, and blocks committing local databases, photographs, backups, keys, or generated executables.
+`Verify-SMD-Review.ps1` creates a disposable test environment and
+does not write to the real stock database. `release_smd_windows.ps1`
+**runs regression tests again, builds the one-folder Windows executable,
+and verifies the PE header, bundled branding, local process and
+`/api/health` endpoint**. It **does not publish to GitHub by default**.
+An intentional `-PublishGitHub` flag exists for legacy publication
+workflows; it is not needed for this already-created repository.
 
-This work **cannot be represented as completed** until the executable runs on Windows and the private repository and commit can be read back on GitHub.
+Expected built program:
 
-## Manual acceptance, after the program starts
+`dist\SMD-Jewellery-ERP\SMD-Jewellery-ERP.exe`
 
-1. Confirm the SMD logo and a branded taskbar icon are visible, and that the sign-in works.
-2. Import fictional sample pieces. Check item pictures, search by tag, weight, and category.
-3. Issue tagged rings to X, receive partial returns, and verify X's outstanding count is correct.
-4. Print a tag sheet, scan the printed labels, and verify tag lookup results against the stock records.
-5. Connect the actual scale using its documented protocol, record stable readings, verify discrepancies are not silently changed.
-6. Back up the local SQLite database **and** photos. Restore to a separate test user profile and verify records and photographs match.
-7. Close and reopen the desktop app; verify data persists. Confirm it works offline without cloud services.
+Do not move the `.exe` out of its accompanying `dist\SMD-Jewellery-ERP`
+folder. The distribution still requires Windows installer packaging and code
+signing for commercial customer delivery.
 
-Do not distribute as signed software until code signing and Windows security review are completed. Do not claim device support before actual printer and scale testing.
+## Physical Windows acceptance checklist
+
+1. Open the app; confirm SMD branding, secure local owner login, and correct
+   navigation into **Jewellery Inventory** and **Accounting**.
+2. Import a disposable sample sheet; verify item tags, original values,
+   photographs, metal and stone attributes, search and sorting.
+3. Create an Exhibition/Sample `₹0` **returnable** issue to a fictional party.
+   Verify the purpose and expected return date on the printed voucher.
+4. Return some, but not all, tags; verify only those tags return to stock.
+   Transfer an outstanding tag to another fictional party; confirm the
+   purpose, due date, ownership and stock valuation are preserved.
+5. Check the Jangad register, physical counts, stock-audit discrepancies,
+   manufacturing, inventory valuation and ledger. A temporary free issue
+   must not create a sale, receivable, or fabricated accounting posting.
+6. Test real label printing and scan-back using the deployed printer/scanner.
+   Test the specific scale interface only with its actual protocol and
+   supervised stable-weight confirmation.
+7. Back up the local SQLite database and photos; perform a **verify-only**
+   and a restore into a **new** disposable profile, not the original folder.
+8. Close/restart the app, confirm data survives and works offline. Test an
+   interrupted backup, interrupted issue and duplicate voucher handling.
+
+## Release boundaries
+
+- Do not use real business data until the physical device and recovery tests
+  pass. Do not claim signed distribution without a valid signature.
+- The separate Vercel licensing owner dashboard is *not* the customer ERP.
+- Customer email-only licensing, secure identity verification and
+  multi-jeweller tenant isolation remain later release gates.
+- Never apply SMD ERP migrations to Bankverto or publish local photo,
+  database or credential files in GitHub.
