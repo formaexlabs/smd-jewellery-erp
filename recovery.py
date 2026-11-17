@@ -18,6 +18,8 @@ import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
 
+from local_storage import data_directory
+
 PHOTO_NAME = re.compile(r"photos/[a-f0-9]{32}\.jpg\Z")
 MAX_DB_BYTES = 512 * 1024 * 1024
 MAX_PHOTO_BYTES = 20 * 1024 * 1024
@@ -32,7 +34,8 @@ class RecoveryError(ValueError):
 
 
 def default_data_directory() -> Path:
-    from desktop import data_directory
+    # Keep the public recovery API, but never import the desktop/WebView shell
+    # simply to resolve a data folder during an offline backup.
     return data_directory()
 
 
