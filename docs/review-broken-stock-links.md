@@ -23,11 +23,10 @@ exclude an item whose location had been deleted by an unsafe external import.
 
 ## Test evidence
 
-- Full development suite: `python -m pytest -q` — **102 passed**.
-- Targeted recovery tests: `python -m pytest -q tests/test_v14_recovery.py`
-- Syntax: `python -m compileall -q app.py inventory_audit.py recovery.py tests`
-- UI syntax: `node --check static/app.js`
-- Patch: `git diff --check`
+- **Combined PR #2 + PR #3 code revision `fa6c5dd670f4d1531485837b0a3e00b7a60a91c1`**, verified on **17 November 2026** in Windows PowerShell with **Python 3.14.7** using a disposable virtual environment and SQLite test data: **105 passed, 0 failed, 1 warning** (`StarletteDeprecationWarning` from the installed FastAPI/Starlette test-client dependency). Ran `python -m pytest -q --tb=short` using `Verify-SMD-Review.ps1`; Python compilation and `node --check static/app.js` also passed.
+- **Earlier PR #2 code revision `72d3d5baaa7dc135440d96287e3abcfc3e11496c`**, independently verified on Windows with **103 passed, 0 failed, 1 dependency warning**, and Python/JavaScript syntax checks passed.
+- Earlier **102 passed** was historical development evidence from before these review fixes; **do not treat it as validation of the combined revision**.
+- Automated regression and syntax tests **do not certify the Windows packaged executable, real barcode scanners, digital scales, printer drivers, or user acceptance on actual stock**; those release checks remain pending.
 
 New regressions deliberately simulate a bad external tool disabling foreign-key
 checking. They verify that (a) missing locations appear in findings while the
