@@ -101,7 +101,7 @@ async function inventory(){
  <td><strong>${esc(i.metal)}</strong><div class="muted small">${esc(i.purity_grade||i.purity+'%')}${i.metal_colour?' · '+esc(i.metal_colour):''}</div></td>
  <td class="stat-n"><strong>${fmt(i.gross_g)} g</strong><div class="muted small">Fine: ${fmt(i.fine_g)} g</div></td>
  <td class="stat-n">${Number(i.diamond_ct)?fmt(i.diamond_ct)+' ct':'—'}<div class="muted small">${esc(i.size_label?'Size '+i.size_label:'')}</div></td>
- <td><strong>${esc(i.custodian_name||i.location_code||'Location missing')}</strong><div class="muted small">${i.custodian_name?'With recipient':i.location_code?'In store/location':'Needs stock-location review'}</div></td>
+ <td><strong>${esc(i.custodian_name||i.location_code||'Location missing')}</strong><div class="muted small">${!i.location_code?'Location missing — needs review':i.custodian_name?'With recipient':'In store/location'}</div></td>
  <td>${statusBadge(i.custody)}${i.reserved_order_id?'<div><span class="pill out">RESERVED</span></div>':''}</td>
  <td>${button('View details','detail:'+i.id,'outline tiny')}</td></tr>`).join('');
  const filterSelect=(name,label,opts)=>`<label class="filter-label">${esc(label)}<select data-inv-filter="${name}">${opts.map(([v,t])=>`<option value="${esc(v)}" ${String(f[name])===String(v)?'selected':''}>${esc(t)}</option>`).join('')}</select></label>`;
