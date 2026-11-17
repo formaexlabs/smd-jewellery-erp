@@ -431,7 +431,12 @@ function openForm(action){
     formInput('party_id','Issue to party',{required:true,options:recipients,value:state.custodyParty||''})+
     `<label class="wide">Unique stock tags (paste or scan, one per line)<textarea name="tags" id="custody-tags" rows="7" placeholder="RING-0001\nRING-0002\nRING-0003" required></textarea><small>Scan or paste up to 250 tags. A quantity alone is not enough: each piece needs its own barcode.</small></label>`+
     `<div id="custody-tags-summary" class="wide scan-summary" role="status" aria-live="polite">No pieces scanned yet.</div>`+
-    formInput('note','Jangad / approval purpose',{wide:true});
+    formInput('purpose','Purpose of issue',{required:true,options:[
+      ['JANGAD','Returnable Jangad'],['EXHIBITION','Exhibition'],['EVENT','Event / display'],
+      ['SAMPLE','Sample'],['APPROVAL','Customer approval'],['OTHER','Other returnable issue']]})+
+    formInput('expected_return_date','Expected return date (optional)',{type:'date'})+
+    `<div class="wide explain"><strong>Charge: ₹0 · Returnable.</strong> This is a custody handover, not an invoice. Original inventory value and ownership remain unchanged; outstanding tags must be returned or transferred through the Jangad register. Permanent giveaways are not supported here.</div>`+
+    formInput('note','Additional instructions / event name',{wide:true});
  }
  if(action==='custody-return'){
   title='Receive selected items back from recipient';submit='Record physical receipt';
@@ -584,7 +589,9 @@ async function submitForm(e){
   else if(action==='custody-issue'){
     endpoint='/api/party-custody/issue';
     body={voucher_no:data.voucher_no,party_id:data.party_id,
-      tags:parseTagList(data.tags),note:data.note||''};
+      tags:parseTagList(data.tags),purpose:data.purpose,
+      expected_return_date:data.expected_return_date||null,
+      returnable:true,charge_inr:'0',note:data.note||''};
     if(body.tags.length>250)throw Error('Scan no more than 250 pieces in one issue. Start another voucher for the remaining pieces.');
     if(new Set(body.tags.map(t=>t.toUpperCase())).size!==body.tags.length)throw Error('The tag list contains duplicates. Each piece can appear only once.');
   }
