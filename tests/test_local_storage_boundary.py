@@ -10,7 +10,7 @@ import sys
 from pathlib import Path
 
 import desktop
-import local_storage
+from smd_core import storage as local_storage
 import recovery
 
 
@@ -81,7 +81,7 @@ def test_importing_offline_recovery_does_not_import_desktop_gui():
         "assert 'desktop' not in sys.modules;"
         "assert 'app' not in sys.modules;"
         "assert 'webview' not in sys.modules;"
-        "from local_storage import data_directory;"
+        "from smd_core.storage import data_directory;"
         "assert recovery.default_data_directory() == data_directory()"
     )
     result = subprocess.run(
@@ -94,9 +94,9 @@ def test_importing_offline_recovery_does_not_import_desktop_gui():
 def test_storage_extraction_does_not_change_inventory_api_implementations():
     desktop_source = (ROOT / "desktop.py").read_text(encoding="utf-8")
     recovery_source = (ROOT / "recovery.py").read_text(encoding="utf-8")
-    storage_source = (ROOT / "local_storage.py").read_text(encoding="utf-8")
-    assert "from local_storage import data_directory, configure_local_data" in desktop_source
-    assert "from local_storage import data_directory" in recovery_source
+    storage_source = (ROOT / "smd_core/storage.py").read_text(encoding="utf-8")
+    assert "from smd_core.storage import data_directory, configure_local_data" in desktop_source
+    assert "from smd_core.storage import data_directory" in recovery_source
     assert "from desktop import" not in recovery_source
     assert "os.environ.pop('SMD_DATABASE_URL', None)" in storage_source
     assert "def create_backup" in recovery_source
