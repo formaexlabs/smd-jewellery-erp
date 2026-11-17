@@ -221,7 +221,13 @@ async function api(body) {
 }
 
 async function refresh() {
+  const userId = state.session?.user?.id;
+  const requestEpoch = state.authEpoch || 0;
+  if (!userId) { state.clients = []; return; }
   const records = await api();
+  // An old request must never restore client data after sign-out, or
+  // disclose the previous owner's directory after an account switch.
+  if (state.session?.user?.id !== userId || (state.authEpoch || 0) !== requestEpoch) return;
   state.clients = Array.isArray(records) ? records : [];
 }
 
@@ -312,24 +318,50 @@ root.addEventListener('submit', async event => {
 });
 
 if (supabase) {
-  // Keep API requests on the refreshed token without requesting customer OTPs
-  // or creating a second privileged session inside the browser.
+  // Update the bearer token without destroying half-filled forms when
+  // Supabase emits TOKEN_REFRESHED or repeats SIGNED_IN for the same user.
   supabase.auth.onAuthStateChange((event, nextSession) => {
+    const oldId = state.session?.user?.id || null;
+    const newId = nextSession?.user?.id || null;
     state.session = nextSession;
-    if (event === 'SIGNED_OUT') {
-      state.clients = [];
-      resetMessages();
-    }
+    if (oldId === newId) return;
+    state.authEpoch = (state.authEpoch || 0) + 1;
+    const epoch = state.authEpoch;
+    state.clients = [];
+    state.selectedEmail = '';
+    state.query = '';
+    state.mode = 'customers';
+    resetMessages();
     render();
+    if (newId) {
+      // Deferring avoids Supabase Auth callback reentrancy. Every response is
+      // bound to the exact user/session epoch that initiated the load.
+      setTimeout(() => {
+        if (state.authEpoch !== epoch || state.session?.user?.id !== newId) return;
+        refresh().then(() => {
+          if (state.authEpoch === epoch && state.session?.user?.id === newId) render();
+        }).catch(error => {
+          if (state.authEpoch !== epoch || state.session?.user?.id !== newId) return;
+          state.clients = [];
+          state.error = error?.message || 'Unable to load client directory';
+          render();
+        });
+      }, 0);
+    }
   });
 }
 
 async function initialize() {
   if (!supabase) { render(); return; }
+  const epoch = state.authEpoch || 0;
   const { data } = await supabase.auth.getSession();
+  // Do not restore an old session if a sign-out or user switch happened
+  // while loading the initial session.
+  if ((state.authEpoch || 0) !== epoch) return;
   state.session = data.session;
   if (state.session) {
     try { await refresh(); } catch (error) {
+      state.clients = [];
       state.error = error.message || 'Could not fetch licenses';
     }
   }
