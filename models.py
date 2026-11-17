@@ -157,7 +157,15 @@ class ItemDetails(Strict):
 # v0.7 party-wise custody: piece identity, never an anonymous aggregate quantity.
 class PartyIssueCreate(Strict):
     party_id: str
-    voucher_no: str = Field(min_length=3,max_length=60,pattern=r'^[A-Za-z0-9._/-]+
+    voucher_no: str = Field(min_length=3,max_length=60,pattern=r'^[A-Za-z0-9._/-]+$')
+    tags: list[str] = Field(min_length=1,max_length=250)
+    purpose: Literal['JANGAD','EXHIBITION','EVENT','SAMPLE','APPROVAL','OTHER'] = 'JANGAD'
+    expected_return_date: date | None = None
+    # A custody issue is temporary. Sale, gift or disposal needs separate accounting.
+    returnable: Literal[True] = True
+    charge_inr: Literal['0'] = '0'
+    note: str = Field(default='',max_length=500)
+
 class PartyReturnCreate(Strict):
     voucher_no: str = Field(min_length=3,max_length=60,pattern=r'^[A-Za-z0-9._/-]+$')
     line_ids: list[str] = Field(min_length=1,max_length=250)
