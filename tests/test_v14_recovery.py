@@ -310,3 +310,39 @@ def test_audit_reports_orphaned_journal_line_without_silently_ignoring_it(stock)
     assert any(p['code']=='BROKEN_FOREIGN_KEY' and 'ledger_lines' in p['tag']
                for p in report['issues'])
     assert report['read_only'] is True
+
+
+def test_audit_keeps_balanced_orphaned_lines_in_voucher_totals(stock):
+    # Even when an account is missing, both booked sides still count toward
+    # voucher completeness and balancing. The missing account remains flagged.
+    from uuid import uuid4
+    database = stock['db']
+    with sqlite3.connect(database) as con:
+        con.execute('PRAGMA foreign_keys=OFF')
+        user_id = con.execute('SELECT id FROM users LIMIT 1').fetchone()[0]
+        voucher_id = str(uuid4())
+        valid_account = str(uuid4())
+        con.execute('INSERT INTO ledger_accounts VALUES(?,?,?,?,?,?)',
+                    (valid_account, 'AUDIT-VALID-INR', 'Valid INR account',
+                     'ASSET', 'INR', '2026-11-17T00:00:00'))
+        con.execute('INSERT INTO ledger_vouchers VALUES(?,?,?,?,?)',
+                    (voucher_id, 'ORPHAN-BALANCED', 'Both original sides retained',
+                     '2026-11-17T00:00:00', user_id))
+        con.execute('INSERT INTO ledger_lines VALUES(?,?,?,?,?,?)',
+                    (str(uuid4()), voucher_id, 'MISSING-ACCOUNT',
+                     'DR', 'INR', '100.00'))
+        con.execute('INSERT INTO ledger_lines VALUES(?,?,?,?,?,?)',
+                    (str(uuid4()), voucher_id, valid_account,
+                     'CR', 'INR', '100.00'))
+
+    report = audit_database(database)
+    assert any(problem['code'] == 'BROKEN_FOREIGN_KEY' and
+               problem['tag'].startswith('ledger_lines:')
+               for problem in report['issues'])
+    false_reports = [
+        problem for problem in report['issues']
+        if problem['tag'] == voucher_id and
+           problem['code'] in ('INCOMPLETE_VOUCHER', 'UNBALANCED_VOUCHER',
+                               'JOURNAL_UNIT_MISMATCH')
+    ]
+    assert false_reports == []
