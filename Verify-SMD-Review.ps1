@@ -1,6 +1,8 @@
 # Run the SMD regression suite without touching real inventory data.
 # Uses an isolated temporary Python virtualenv and a temporary SQLite/photo path.
 # No GitHub Actions minutes and no Windows executable build required.
+# Release builds use -RequireNode to ensure the full frontend contract runs.
+param([switch]$RequireNode)
 $ErrorActionPreference = 'Stop'
 # PowerShell 7+: do not turn native process exit codes into terminating errors
 # during Python candidate probing. All required commands check $LASTEXITCODE.
@@ -87,20 +89,28 @@ try {
 
     $node = Get-Command node -ErrorAction SilentlyContinue
     if ($node) {
-        Write-Host 'Checking JavaScript syntax...' -ForegroundColor Cyan
-        & $node.Source --check (Join-Path $PSScriptRoot 'static\app.js')
-        if ($LASTEXITCODE -ne 0) { throw 'JavaScript syntax check failed.' }
-        foreach ($relative in @('license-admin\\api\\licenses.js','license-admin\\src\\main.js')) {
+        Write-Host 'Checking all JavaScript modules and generated UI workflows...' -ForegroundColor Cyan
+        foreach ($relative in @('static\app.js','static\hardware.js',
+                               'static\operations_v09.js','static\operations_v10.js',
+                               'license-admin\api\licenses.js','license-admin\src\main.js')) {
             $source = Join-Path $PSScriptRoot $relative
             if (Test-Path $source -PathType Leaf) {
                 & $node.Source --check $source
-                if ($LASTEXITCODE -ne 0) { throw ('Admin portal JavaScript syntax failed: ' + $relative) }
+                if ($LASTEXITCODE -ne 0) { throw ('JavaScript syntax check failed: ' + $relative) }
             }
         }
+        $contract = Join-Path $PSScriptRoot 'tests\v11_ux_contract.js'
+        if (-not (Test-Path $contract -PathType Leaf)) {
+            throw 'The generated desktop UI regression contract is missing.'
+        }
+        & $node.Source $contract
+        if ($LASTEXITCODE -ne 0) { throw 'Generated desktop UI regression contract failed.' }
+    } elseif ($RequireNode) {
+        throw 'Node.js is required on the Windows packaging workstation to verify the desktop UI. No customer needs Node.js.'
     } else {
-        Write-Warning 'Node.js is unavailable; JavaScript syntax check was skipped.'
+        Write-Warning 'Node.js is unavailable; JavaScript verification was skipped (not a release build).'
     }
-    Write-Host 'PASS: SMD regression suite and available syntax checks succeeded.' -ForegroundColor Green
+    Write-Host 'PASS: SMD regression suite and required checks succeeded.' -ForegroundColor Green
     Write-Host 'Only disposable test records were used. Do not treat this as Windows hardware certification.'
 }
 finally {
