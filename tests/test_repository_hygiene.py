@@ -114,3 +114,26 @@ def test_hygiene_allows_comments_and_message_literals(tmp_path):
     )
     report = audit_repository(tmp_path)
     assert not any("Unsafe publication operation" in msg for msg in report["errors"])
+
+
+def test_hygiene_rejects_quoted_command_and_interpolation(tmp_path):
+    script = tmp_path / "release_smd_windows.ps1"
+    script.write_text(
+        "& 'git.exe' push origin main\n"
+        'Write-Host "$(git push origin main)"\n',
+        encoding="utf-8",
+    )
+    report = audit_repository(tmp_path)
+    violations = [e for e in report["errors"] if "Unsafe publication operation" in e]
+    assert violations, report["errors"]
+
+
+def test_windows_probe_fixture_distinguishes_pip_from_interpreter():
+    source = (ROOT / "tests" / "windows_python_probe.ps1").read_text(encoding="utf-8")
+    assert "function Get-Command" in source
+    assert "SMD_PYTHON_OK" in source
+    assert "SMD_VENV_OK" in source
+    assert "if %1==-m exit /b 2" in source
+    assert "Test-SMDVenv -PythonPath $venvPython" in source
+    verifier = (ROOT / "Verify-SMD-Review.ps1").read_text(encoding="utf-8")
+    assert "tests\\windows_python_probe.ps1" in verifier
