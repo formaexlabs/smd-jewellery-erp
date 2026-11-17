@@ -365,6 +365,19 @@ CREATE TABLE IF NOT EXISTS party_custody_events (
  UNIQUE(document_id,line_id,action)
 );
 CREATE INDEX IF NOT EXISTS ix_party_event_line ON party_custody_events(line_id,created_at);
+-- Additive, per-tag custody purpose. Old issue/transfer lines remain unchanged
+-- and show an unclassified legacy purpose rather than receiving fabricated data.
+CREATE TABLE IF NOT EXISTS party_custody_line_terms (
+  line_id TEXT PRIMARY KEY REFERENCES party_custody_lines(id),
+  purpose TEXT NOT NULL CHECK(purpose IN ('JANGAD','EXHIBITION','EVENT','SAMPLE','APPROVAL','OTHER')),
+  expected_return_date TEXT,
+  charge_inr TEXT NOT NULL DEFAULT '0' CHECK(charge_inr='0'),
+  returnable INTEGER NOT NULL DEFAULT 1 CHECK(returnable=1)
+);
+CREATE TRIGGER IF NOT EXISTS no_party_terms_update BEFORE UPDATE ON party_custody_line_terms
+  BEGIN SELECT RAISE(ABORT,'issue purpose and zero-charge terms are immutable'); END;
+CREATE TRIGGER IF NOT EXISTS no_party_terms_delete BEFORE DELETE ON party_custody_line_terms
+  BEGIN SELECT RAISE(ABORT,'issue purpose and zero-charge terms cannot be deleted'); END;
 CREATE TRIGGER IF NOT EXISTS no_party_docs_update BEFORE UPDATE ON party_custody_documents
  BEGIN SELECT RAISE(ABORT,'party custody documents are immutable'); END;
 CREATE TRIGGER IF NOT EXISTS no_party_docs_delete BEFORE DELETE ON party_custody_documents
