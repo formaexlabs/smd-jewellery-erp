@@ -25,15 +25,15 @@ mismatches. The original stock and accounting data are **never** repaired
 silently. A separate CodeRabbit configuration and review instructions are
 included at `.coderabbit.yaml` and `docs/coderabbit-review-plan.md`.
 Run `pytest -q` before release. The desktop executable has not been
-retested on Windows. **The private GitHub repository has not been created or
-published by the connected plugin.** CodeRabbit reviews only after its GitHub App
-is installed and an actual pull request is opened.
+retested on Windows. **The private GitHub repository exists** at `formaexlabs/smd-jewellery-erp`.
+A CodeRabbit review must be verified on each relevant pull request; a merge
+or successful Vercel deployment does not prove a CodeRabbit review completed.
 
 ## v1.3.1 — Windows release verification helpers (no business logic changes)
 
-`release_smd_windows.ps1` is a Windows-only, one-command release helper. It compiles the local branded `SMD-Jewellery-ERP.exe`, checks the PE file and bundled logo, launches the Windows app and checks its loopback health, then creates and pushes to the private SMD GitHub repository using the account owner's interactive GitHub CLI login. Publication is protected against unrelated Bankverto repository changes, unsafe force pushes and accidental staging of local databases, photos, generated builds, or secrets. See [Windows release gates](docs/v13-windows-release-gates.md).
+`release_smd_windows.ps1` is a Windows-only local release helper. It runs disposable regression tests, builds the branded `SMD-Jewellery-ERP.exe`, checks the PE file and bundled logo, launches the Windows app and checks loopback health. **It no longer publishes to GitHub automatically.** Publishing requires an explicit `-PublishGitHub` flag and is unnecessary for this already-existing repository. Publication is protected against unrelated Bankverto repository changes, unsafe force pushes and accidental staging of local databases, photos, generated builds, or secrets. See [Windows release gates](docs/v13-windows-release-gates.md).
 
-**This Linux environment has not compiled or run a Windows executable and cannot create a GitHub repository with the connected GitHub actions.** Source tests and static interface previews are not substitutes for Windows/WebView2 acceptance. The SMD desktop remains local-first and all user stock data is private to the machine by default.
+**The private GitHub repository exists, and the latest isolated Linux regression run passed 121 tests. A Windows executable has NOT yet been compiled or hardware-tested.** Linux source tests and static interface previews are not substitutes for Windows/WebView2 acceptance. The SMD desktop remains local-first and all user stock data is private to the machine by default.
 
 ## v1.4 — verified backup, safe restore and read-only stock audit
 
@@ -187,17 +187,18 @@ A **new separate SMD project** has been created, with the private schema install
 
 **Status:** The new SMD cloud project has been created, the schema migration installed, and 25 tables verified with private schema permissions. The PostgreSQL application driver still has **not** been live-database verified. Existing Bankverto data and services have not been modified.
 
-## GitHub: separate private repository
+## GitHub: existing private repository
 
-Recommended repository: `formaexlabs/smd-jewellery-erp` (**private**, separate from the two Bankverto repositories). If no repository exists yet, create an **empty private** GitHub repository under your account, with no auto-generated README. Then push the supplied source with Git:
+Source control is already established at
+[formaexlabs/smd-jewellery-erp](https://github.com/formaexlabs/smd-jewellery-erp).
+Clone or update this private repository for Windows builds. Do **not** create
+another repository or run `git init` over the existing project.
 
-```bash
+```powershell
+git clone https://github.com/formaexlabs/smd-jewellery-erp.git
 cd smd-jewellery-erp
-git init -b main
-git add .
-git commit -m "Initial independent SMD Jewellery ERP v0.6"
-git remote add origin https://github.com/formaexlabs/smd-jewellery-erp.git
-git push -u origin main
+git switch main
+git pull --ff-only
 ```
 
 Never commit `.env`, `.sqlite3` data, `.pem` credentials, exports, customer data, or private Supabase DB URLs. The ZIP intentionally excludes these files and temporary caches. A full Git bundle accompanies this release if you prefer importing the prepared history.
