@@ -4,7 +4,7 @@ This is a **private Windows desktop codebase**. Do not make it public to obtain 
 
 ## Review strategy
 
-1. Publish the audited source to a **new, private** `formaexlabs/smd-jewellery-erp` GitHub repository. Never publish to Bankverto.
+1. Review the existing **private** `formaexlabs/smd-jewellery-erp` repository. Never publish SMD work to Bankverto.
 2. Install the CodeRabbit GitHub App for *only this repo*, through the CodeRabbit/GitHub authorization flow. Plan or seat requirements may apply to private repositories.
 3. Open a feature branch and a small pull request that changes only one topic at a time. CodeRabbit reviews the **diff on the PR**, not the already committed main branch by itself.
 4. Ask for review with `@coderabbitai review` in the PR if needed. The repository-root `.coderabbit.yaml` gives reviewer-specific safety instructions. The assistant should review findings and correct confirmed bugs before merging.
@@ -13,7 +13,7 @@ This is a **private Windows desktop codebase**. Do not make it public to obtain 
 
 ## Important limitations
 
-- The connected ChatGPT GitHub connector **does not include repository creation**. The new repository must exist and be accessible to the connector before it can push files.
+- The SMD repository already exists. The Windows release scripts must never create repositories, stage files or publish commits; use focused pull requests and normal source-control review.
 - CodeRabbit is a separate GitHub App and cannot be installed by merely connecting ChatGPT's GitHub connector.
 - Local SQLite remains the default. The separate Supabase schema does not mean the desktop app has cloud sync.
 - No GitHub Actions workflows are added, in keeping with the preference for manually triggered, low-cost releases.
