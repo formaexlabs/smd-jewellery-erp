@@ -1,6 +1,6 @@
 # White-label jewellery ERP: one database, isolated jewellers
 
-**Status: phased implementation.** This document is the product and security
+**Status: Phase A private control schema deployed and rollback-tested on 17 November 2026; phases B-D pending.** This document is the product and security
 contract for transitioning the existing local-first SMD prototype to a
 commercial, white-label, multi-jeweller system. Do not offer paid cloud access
 or replace the local login until the *entire* migration gate below passes.
@@ -65,6 +65,43 @@ receipt or branding has been seeded.
    and a verified business context. Expired licences stop **new writes** and
    preserve read-only access and data export; the exact offline grace policy
    requires separate security review.
+
+### Deployed administrator functions (verified with disposable rollback transactions)
+
+- `erp_control.admin_approve_jeweller(email, trading_name, display_name)`
+  creates the approved email, **PENDING** licence, and brand in one transaction;
+  a duplicate approved email is rejected. Approval alone **does not grant login**.
+- `erp_control.admin_renew_one_year(email, unique_receipt_reference,
+  cash_amount_inr, note)` extends by one calendar year, activates the licence,
+  and writes immutable payment history; duplicate receipt identifiers fail
+  atomically. A suspended licence is not automatically reactivated.
+- Both functions are `SECURITY INVOKER` in a **private admin schema**, and
+  `anon`, `authenticated`, and `service_role` have no schema/table/function
+  permissions. RLS is enabled on all four control tables with no public access
+  policies (intentional deny-all; Supabase may show an informational "no policy"
+  lint).
+- A rollback-only PostgreSQL QA transaction confirmed atomic approval,
+  duplicate-email rejection, anniversary extension and duplicate receipt
+  rejection. Follow-up queries confirmed **0 jewellers, 0 licences, 0 brands,
+  and 0 receipts** remained after testing. No real client was provisioned.
+
+Example *trusted SQL-admin* usage after a real cash receipt (illustrative
+values; do not execute with the placeholders):
+
+```sql
+-- First-time customer, once the owner provides verified details:
+SELECT erp_control.admin_approve_jeweller(
+  'approved@example.invalid', 'Fictional Jeweller', 'Fictional Jeweller'
+);
+
+-- AFTER payment, using a unique real cash receipt number:
+SELECT * FROM erp_control.admin_renew_one_year(
+  'approved@example.invalid', 'CASH-RECEIPT-EXAMPLE', NULL, 'Paid in cash'
+);
+```
+
+Do not call these functions from any customer executable. This section is
+an operator procedure and **not** evidence of completed tenant data sync.
 
 ## Phase B: data isolation — NOT IMPLEMENTED
 
