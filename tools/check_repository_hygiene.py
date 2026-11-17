@@ -19,6 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
 REQUIRED = (
     "README.md", ".coderabbit.yaml",
     "app.py", "db.py", "domain.py", "models.py", "desktop.py",
+    "smd_core/__init__.py", "smd_core/storage.py",
     "operations_v09.py", "operations_v10.py",
     "inventory_audit.py", "inventory_media.py", "recovery.py",
     "backup.py", "restore_backup.py",
@@ -201,6 +202,12 @@ def audit_repository(root: Path = ROOT) -> dict:
             parsed += 1
         except SyntaxError as exc:
             errors.append(f"Tool syntax error {path.name}:{exc.lineno}: {exc.msg}")
+    for path in sorted((root / "smd_core").rglob("*.py")):
+        try:
+            ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+            parsed += 1
+        except SyntaxError as exc:
+            errors.append(f"Core syntax error {path.name}:{exc.lineno}: {exc.msg}")
     if not (root / "tests").is_dir():
         errors.append("Tests directory missing; release assurance is mandatory")
     if not (root / "sql").is_dir():
