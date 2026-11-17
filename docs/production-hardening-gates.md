@@ -74,6 +74,7 @@ verification. Existing automated tests are necessary but not sufficient.
 
 ## Gate 3 — Windows usability, installation and recovery
 
+- The Windows release script must fail if Python regression tests, JavaScript syntax, or the generated desktop UI contract fails or cannot run. Node.js is needed only on the build workstation, not on customer computers.
 - Validate the exact packaged binary (not only the local dev server) on
   supported Windows versions with WebView2.
 - Install once, open from Start Menu and desktop, upgrade and uninstall
