@@ -309,6 +309,19 @@ root.addEventListener('submit', async event => {
   }
 });
 
+if (supabase) {
+  // Keep API requests on the refreshed token without requesting customer OTPs
+  // or creating a second privileged session inside the browser.
+  supabase.auth.onAuthStateChange((event, nextSession) => {
+    state.session = nextSession;
+    if (event === 'SIGNED_OUT') {
+      state.clients = [];
+      resetMessages();
+    }
+    render();
+  });
+}
+
 async function initialize() {
   if (!supabase) { render(); return; }
   const { data } = await supabase.auth.getSession();
