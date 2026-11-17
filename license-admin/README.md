@@ -44,8 +44,14 @@ a privileged key in a `VITE_*` variable, in GitHub, or in a customer EXE.
 
 ## Configuration before hosting
 
-1. Review and apply both SQL migrations to the separate SMD Jewellery ERP
-   Supabase project only (never the other business database).
+1. Review and apply the four migrations below **in order** to the dedicated
+   SMD Jewellery ERP Supabase project only (never the other business database):
+   - `sql/white_label_license_foundation.sql`
+   - `sql/white_label_admin_approve.sql`
+   - `sql/white_label_subscription_options.sql`
+   - `sql/white_label_admin_portal_rpc.sql`
+   These four migrations have already been applied to the connected SMD
+   project. On a fresh project, apply each before using the website.
 2. Create/identify your **administrator account** in that project's Supabase
    Auth, with password sign-in and a confirmed email. Record its UUID as
    `LICENSE_ADMIN_USER_ID` in the host configuration; **not** a typed email.
