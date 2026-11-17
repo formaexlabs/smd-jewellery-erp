@@ -149,12 +149,15 @@ def audit_database(database: Path) -> dict:
         # Journal totals must balance separately in every unit. Never add INR and grams.
         running = defaultdict(lambda: Decimal(0))
         line_counts = defaultdict(int)
+        # Preserve orphaned ledger lines when diagnosing broken references:
+        # they still count toward voucher completeness and arithmetic totals.
+        # The foreign-key check above reports the missing account separately.
         for row in db.execute('''SELECT l.voucher_id,l.unit,l.side,l.amount,
-          a.unit AS account_unit FROM ledger_lines l JOIN ledger_accounts a
+          a.unit AS account_unit FROM ledger_lines l LEFT JOIN ledger_accounts a
           ON a.id=l.account_id ORDER BY l.voucher_id,l.id'''):
             key = (row['voucher_id'], row['unit'])
             line_counts[row['voucher_id']] += 1
-            if row['unit'] != row['account_unit']:
+            if row['account_unit'] is not None and row['unit'] != row['account_unit']:
                 issue('JOURNAL_UNIT_MISMATCH',row['voucher_id'],
                       'Ledger line unit disagrees with its account denomination')
             if row['side'] not in ('DR','CR'):
