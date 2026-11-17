@@ -61,6 +61,7 @@ def test_release_is_not_misrepresented_as_windows_tested():
     assert 'does not publish to GitHub by default' in doc
     script=(ROOT / 'release_smd_windows.ps1').read_text()
     assert 'Verify-SMD-Review.ps1' in script
+    assert "Verify-SMD-Review.ps1') -RequireNode" in script
     assert '[switch]$PublishGitHub' in script
     assert 'if ($PublishGitHub -and -not $SkipGitHub)' in script
 
@@ -86,3 +87,15 @@ def test_review_prefers_installed_python_before_broken_launcher():
     verifier = (ROOT / 'Verify-SMD-Review.ps1').read_text(encoding='utf-8')
     assert "foreach ($commandName in @('python', 'py', 'python3'))" in verifier
     assert "($venvStatus -eq 0 -and (Test-Path $python -PathType Leaf))" in verifier
+
+
+def test_release_requires_complete_frontend_contract_and_no_silent_skip():
+    review = (ROOT / 'Verify-SMD-Review.ps1').read_text(encoding='utf-8')
+    assert 'param([switch]$RequireNode)' in review
+    assert "elseif ($RequireNode)" in review
+    assert "static\\app.js" in review
+    assert "static\\hardware.js" in review
+    assert "static\\operations_v09.js" in review
+    assert "static\\operations_v10.js" in review
+    assert "tests\\v11_ux_contract.js" in review
+    assert "if ($LASTEXITCODE -ne 0) { throw 'Generated desktop UI regression contract failed.' }" in review
