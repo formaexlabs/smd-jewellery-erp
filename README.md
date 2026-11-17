@@ -2,6 +2,28 @@
 
 An original, local-first ERP developed from publicly documented jewellery, diamond, wholesale, inventory, and manufacturing workflows. This **is not SJE Plus** and does not include its protected source code, assets, or internal implementation. **Prototype / test data only.**
 
+## Production hardening and full-feature usability (in progress)
+
+**Production readiness is an acceptance gate, not a version label.** This
+source implements meaningful inventory/Jangad/manufacturing/accounting
+workflows but is not yet suitable for multiple paying jewellers or real
+financial books. Keep the TEST BUILD indicator until the
+[production release gates](docs/production-hardening-gates.md) have been
+independently verified.
+
+The desktop keeps **both complete workspaces visible** and adds a task
+directory covering the 20 specialist destinations. The jewellery entry
+form displays materials, design, hallmark and grading fields in clear
+sections instead of placing them behind expert-mode expanders. All
+specialist stock filters are visible and grouped by subject. No advanced
+feature is removed to make the UI seem simpler.
+
+Tracked launch work:
+[Financial accuracy](https://github.com/formaexlabs/smd-jewellery-erp/issues/11) ·
+[Windows reliability and recovery](https://github.com/formaexlabs/smd-jewellery-erp/issues/12) ·
+[Operator usability](https://github.com/formaexlabs/smd-jewellery-erp/issues/13) ·
+[Secure licences and tenant isolation](https://github.com/formaexlabs/smd-jewellery-erp/issues/10).
+
 ## Windows install-once packaging and local login (development)
 
 This repository now includes an **Inno Setup** script to create
