@@ -1,0 +1,1 @@
+# smd-jewellery-erp
