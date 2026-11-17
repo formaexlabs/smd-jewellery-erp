@@ -610,7 +610,7 @@ def stock_position(user=Depends(require_user)):
     '''
     with connect() as db:
         items=[dict(r) for r in db.execute('''SELECT i.*,l.kind AS location_kind,l.name AS location_name
-            FROM items i JOIN locations l ON l.id=i.location_id''')]
+            FROM items i LEFT JOIN locations l ON l.id=i.location_id''')]
         components=[dict(r) for r in db.execute(
             "SELECT item_id,metal,fine_g FROM components WHERE type='METAL'")]
         reserved={r['item_id'] for r in db.execute('SELECT item_id FROM item_reservations')}
@@ -618,7 +618,8 @@ def stock_position(user=Depends(require_user)):
     for comp in components:
         by_item.setdefault(comp['item_id'],[]).append(comp)
     categories=('owned_on_site','owned_jangad_out','owned_with_artisan',
-                'third_party_on_site','third_party_elsewhere','sold_dispatched')
+                'owned_unlocated','third_party_on_site','third_party_elsewhere',
+                'third_party_unlocated','sold_dispatched')
     def blank():
         return {'tags':0,'pieces':0,'gross_g':Decimal(0),'diamond_ct':Decimal(0),
                 'gold_fine_g':Decimal(0),'silver_fine_g':Decimal(0),
@@ -630,16 +631,21 @@ def stock_position(user=Depends(require_user)):
         sold=item['custody']=='SOLD'
         on_site=item['location_kind'] in onsite
         own=item['ownership']=='OWNED'
+        missing_location=item['location_kind'] is None
+        if missing_location:
+            anomalies.append({'tag':item['tag'],'problem':'Stock references a missing location; physical whereabouts require verification'})
         if sold:
             category='sold_dispatched'
         elif not own:
-            category='third_party_on_site' if on_site else 'third_party_elsewhere'
+            category='third_party_unlocated' if missing_location else ('third_party_on_site' if on_site else 'third_party_elsewhere')
         elif item['custody']=='AT_KARIGAR':
             category='owned_with_artisan'
         elif item['custody']=='JANGAD_OUT':
             category='owned_jangad_out'
         elif on_site:
             category='owned_on_site'
+        elif missing_location:
+            category='owned_unlocated'
         else:
             anomalies.append({'tag':item['tag'],'problem':'Owned unsold stock recorded outside an internal location without Jangad or job bag'})
             category='owned_jangad_out'  # preserve ownership totals while flagging invalid custody
@@ -668,7 +674,8 @@ def stock_position(user=Depends(require_user)):
                 summary[k]+=Decimal(item['fine_g'])
     def output(summary):
         return {k:(weight(v) if isinstance(v,Decimal) else v) for k,v in summary.items()}
-    visible={k:output(v) for k,v in groups.items()}
+    visible={k:output(v) for k,v in groups.items()
+             if k not in ('owned_unlocated','third_party_unlocated') or v['tags']}
     # The composite totals deliberately do not include the sold historical bucket.
     def combine(keys):
         total=blank()
@@ -677,9 +684,9 @@ def stock_position(user=Depends(require_user)):
                 total[field]+=value
         return output(total)
     return {'positions':visible,
-            'owned_total':combine(('owned_on_site','owned_jangad_out','owned_with_artisan')),
+            'owned_total':combine(('owned_on_site','owned_jangad_out','owned_with_artisan','owned_unlocated')),
             'physically_on_site':combine(('owned_on_site','third_party_on_site')),
-            'third_party_total':combine(('third_party_on_site','third_party_elsewhere')),
+            'third_party_total':combine(('third_party_on_site','third_party_elsewhere','third_party_unlocated')),
             'anomalies':anomalies}
 
 # --- v0.2: original SJE-style functional equivalents (no vendor code) ---
