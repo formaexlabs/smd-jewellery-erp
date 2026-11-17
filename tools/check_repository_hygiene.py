@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import ast
 import json
+import re
 from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -62,7 +63,6 @@ def audit_repository(root: Path = ROOT) -> dict:
     """Return a stable read-only report; no customer data or private URLs read."""
     root = Path(root)
     errors: list[str] = []
-    warnings: list[str] = []
     for name in REQUIRED:
         if not (root / name).is_file():
             errors.append(f"Required entrypoint/dependency missing: {name}")
@@ -81,7 +81,7 @@ def audit_repository(root: Path = ROOT) -> dict:
                 r"\-PublishGitHub\b",
                 r"\-SkipGitHub\b",
             ):
-                if __import__("re").search(expression, source, __import__("re").I):
+                if re.search(expression, source, re.I):
                     errors.append(f"Unsafe publication operation in {name}: {expression}")
     html = root / "static" / "index.html"
     assets: list[str] = []
@@ -119,8 +119,7 @@ def audit_repository(root: Path = ROOT) -> dict:
     return {
         "ok": not errors,
         "errors": errors,
-        "warnings": warnings,
-        "tracked_like_files": total_files,
+        "source_files_excluding_generated": total_files,
         "root_file_count": root_files,
         "python_sources_parsed": parsed,
         "desktop_static_references_checked": assets,
@@ -143,8 +142,6 @@ def main() -> int:
         print("Local webview asset paths checked:", len(report["desktop_static_references_checked"]))
         for e in report["errors"]:
             print("ERROR:", e)
-        for w in report["warnings"]:
-            print("WARN:", w)
         print(report["note"])
     return 0 if report["ok"] else 1
 
