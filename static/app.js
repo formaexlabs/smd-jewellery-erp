@@ -67,6 +67,41 @@ async function render(){
   }
  }catch(e){if(ticket===renderSerial)$('#content').innerHTML=empty('Unable to load',e.message);}
 }
+// Every workspace remains accessible; descriptions lead with the task outcome.
+function workflowDirectory(){
+ const groups=[
+  {name:'Jewellery Inventory',note:'Find, hand over and reconcile individual jewellery pieces.',entries:[
+   ['inventory','Stock register','Find tagged items, photos, weights and details.'],
+   ['diamonds','Diamond register','Record loose diamonds and their grading details.'],
+   ['issue','Issue pieces','Send exhibitions, samples or returnable Jangad at ₹0 charge.'],
+   ['tarij','Physical stock count','Scan what is actually present and compare it with the book.'],
+   ['reconciliation','Stock discrepancies','Investigate differences without overwriting stock.'],
+   ['lifecycle','Piece history','Follow each tag across purchases, custody and sales.'],
+   ['audit','Movement history','Review source vouchers and recorded movements.'],
+   ['hardware','Scanner, scale & labels','Work with barcode scanners, scales and tag printers.'],
+   ['locations','Vaults & locations','Record where pieces are held.']]},
+  {name:'Accounting',note:'Work with purchases, sales, manufacturing and reports.',entries:[
+   ['purchases','Purchases','Record purchased items and evidenced source costs.'],
+   ['orders','Customer orders','Reserve individual tagged pieces.'],
+   ['invoices','Sales & dispatch','Inspect internal invoices and outgoing stock.'],
+   ['returns','Customer returns','Link returned goods to their original sale.'],
+   ['custody','Jangad / custody','See outstanding pieces, returns and party transfers.'],
+   ['jobs','Karigar job bags','Record jewellery sent to and received from artisans.'],
+   ['production','Production stages','Review work stages, inputs, recoveries and losses.'],
+   ['ledger','Accounts & journals','Inspect balanced INR and metal-unit postings.'],
+   ['settlements','Payments & receipts','Record payments with source references.'],
+   ['reports','Imports & reports','Import stock and inspect book valuation summaries.'],
+   ['parties','People & businesses','Manage customers, recipients and suppliers.']]}
+ ];
+ return `<section class="workflow-directory" aria-labelledby="all-workflows-title">
+  <div class="section-title"><h2 id="all-workflows-title">Every tool, clearly organised</h2><p>Nothing is hidden behind an expert mode. Choose a task to open its full controls.</p></div>
+  <div class="workflow-columns">${groups.map(g=>`<section class="workflow-group" aria-label="${esc(g.name)}">
+    <h3>${esc(g.name)}</h3><p class="workflow-intro">${esc(g.note)}</p>
+    <div class="workflow-rows">${g.entries.map(([id,label,detail])=>`<div class="workflow-row">
+       <div><strong>${esc(label)}</strong><span>${esc(detail)}</span></div>
+       ${button('Open '+esc(label),'goto:'+id,'outline tiny')}
+    </div>`).join('')}</div></section>`).join('')}</div></section>`;
+}
 async function dashboard(){
  const d=await api('/api/dashboard');
  const metrics=[['Tracked items',d.total_items,'Unique stock records'],['In SMD stock',d.items_in_vault,'Available in normal custody'],['With other people',d.jangad_out,'Outstanding Jangad'],['Reserved items',d.reserved_items,'Set aside for customer orders']];
@@ -85,6 +120,7 @@ async function dashboard(){
  <div class="barline"><div><strong>Diamonds</strong><br><span>Recorded diamond weight</span></div><div class="weight-val">${fmt(d.diamond_ct)} <small>ct</small></div></div></section>
  <section class="card"><div class="section-title">Recent movements <small>Last ${d.recent.length}</small></div>
  ${d.recent.length?d.recent.map(m=>`<div class="barline"><div><strong>${esc(m.tag)}</strong><br><span>${esc(m.action.replaceAll('_',' '))} · ${esc(m.voucher_no)}</span></div><span>${esc(m.created_at.slice(0,10))}</span></div>`).join(''):empty('No movements yet','Create your first stock piece to begin.')}</section></div>`+
+ workflowDirectory()+
  `<div class="info-note" role="note"><strong>Testing with SMD staff?</strong> Use sample data until stock, device connections, backups and business reports have been accepted for production use.</div>`;
 }
 async function inventory(){
