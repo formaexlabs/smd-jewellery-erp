@@ -27,26 +27,26 @@ def test_real_icon_ships_at_multiple_windows_sizes():
 
 
 def test_login_and_sidebar_use_same_offline_brand_asset():
-    html=(ROOT/'static/index.html').read_text()
+    html=(ROOT/'static/index.html').read_text(encoding='utf-8')
     assert html.count('/static/branding/smd-logo.png?v=13')==2
     assert 'SMD — S. Mahendrakumar Devichand' in html
-    css=(ROOT/'static/brand.css').read_text()
+    css=(ROOT/'static/brand.css').read_text(encoding='utf-8')
     assert 'background:#f5f3ee' in css.lower()
     assert 'width:min(312px,100%)' in css
     assert 'LOCAL DESKTOP · v1.4' in html
 
 
 def test_brand_is_bundled_not_downloaded_on_first_launch():
-    wrapper=(ROOT/'install_smd_brand_windows.ps1').read_text()
+    wrapper=(ROOT/'install_smd_brand_windows.ps1').read_text(encoding='utf-8')
     assert 'already bundled' in wrapper
     assert 'install_smd_brand.py --file' in wrapper
     assert '--fetch' not in wrapper
-    build=(ROOT/'build_windows_desktop.ps1').read_text()
+    build=(ROOT/'build_windows_desktop.ps1').read_text(encoding='utf-8')
     assert "--icon 'static\\branding\\smd-icon.ico'" in build
     assert "--add-data 'static:static'" in build
 
 
 def test_private_receipt_can_show_approved_logo():
-    app=(ROOT/'app.py').read_text()
+    app=(ROOT/'app.py').read_text(encoding='utf-8')
     assert "'smd-logo.png'" in app
     assert '/static/branding/smd-logo.png' in app

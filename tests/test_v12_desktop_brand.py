@@ -9,7 +9,7 @@ ROOT=Path(__file__).resolve().parents[1]
 
 
 def test_brand_html_uses_only_local_assets_and_no_fake_emblem():
-    html=(ROOT/'static/index.html').read_text()
+    html=(ROOT/'static/index.html').read_text(encoding='utf-8')
     assert html.count('data-smd-brand')==2
     assert 'SMD — S. Mahendrakumar Devichand' in html
     assert html.count('/static/branding/smd-logo.png')==2
@@ -17,10 +17,10 @@ def test_brand_html_uses_only_local_assets_and_no_fake_emblem():
     assert '<span class="brandmark">◆</span>' not in html
     assert '<meta name="theme-color" content="#172735">' in html
     assert '/static/brand.js' in html and '/static/brand.css' in html
-    css=(ROOT/'static/brand.css').read_text()
+    css=(ROOT/'static/brand.css').read_text(encoding='utf-8')
     assert '#172735' in css and '#c2a068' in css.lower()
-    assert 'http://' not in (ROOT/'static/brand.js').read_text()
-    assert 'https://' not in (ROOT/'static/brand.js').read_text()
+    assert 'http://' not in (ROOT/'static/brand.js').read_text(encoding='utf-8')
+    assert 'https://' not in (ROOT/'static/brand.js').read_text(encoding='utf-8')
 
 
 def test_logo_installation_preserves_source_pixels_and_adds_windows_icon(tmp_path):
@@ -49,8 +49,8 @@ def test_logo_download_must_use_official_domain():
 
 
 def test_brand_packaging_is_windows_exe_and_does_not_use_web_hosting():
-    pack=(ROOT/'build_windows_desktop.ps1').read_text()
-    launcher=(ROOT/'desktop.py').read_text()
+    pack=(ROOT/'build_windows_desktop.ps1').read_text(encoding='utf-8')
+    launcher=(ROOT/'desktop.py').read_text(encoding='utf-8')
     assert 'smd-icon.ico' in pack and '--icon' in pack
     assert 'install_smd_brand_windows.ps1' in pack
     assert "webview.create_window('SMD Jewellery ERP'" in launcher

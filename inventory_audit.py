@@ -17,14 +17,28 @@ def audit_database(database: Path) -> dict:
     db_path = Path(database).expanduser().resolve()
     if not db_path.is_file():
         raise RecoveryError('No SMD inventory database was found')
-    _healthy_sqlite(db_path)
+    # A repair audit diagnoses orphaned references; backup and restore still
+    # require fully valid relationships. Damaged SQLite pages or missing core
+    # ERP tables continue to stop the audit immediately.
+    _healthy_sqlite(db_path, allow_broken_references=True)
     issues = []
     def issue(code, tag, detail):
         issues.append({'code': code, 'tag': tag, 'detail': detail})
     with sqlite3.connect(db_path.as_uri() + '?mode=ro', uri=True) as db:
         db.row_factory = sqlite3.Row
+        # PRAGMA foreign_key_check is read-only and catches orphaned vouchers,
+        # image records, parts, orders and stock even when SQLite's FK switch
+        # was disabled by a historical import or external editing tool.
+        fk_issues = list(db.execute('PRAGMA foreign_key_check'))
+        for table, rowid, parent, constraint in fk_issues:
+            issue('BROKEN_FOREIGN_KEY', str(table) + ':' + str(rowid),
+                  f'Expected parent table {parent}; foreign-key index {constraint}')
         items = [dict(x) for x in db.execute('''SELECT i.*,l.kind AS location_kind
-          FROM items i JOIN locations l ON l.id=i.location_id ORDER BY i.tag''')]
+          FROM items i LEFT JOIN locations l ON l.id=i.location_id ORDER BY i.tag''')]
+        for item in items:
+            if item['location_kind'] is None:
+                issue('UNKNOWN_STOCK_LOCATION',item['tag'],
+                      'Stock tag refers to a missing physical or external location')
         # Component values must reconcile to each physical tag. Metal fineness is
         # not a sale/wastage allowance; stone carats are kept in separate units.
         components = defaultdict(list)
@@ -135,12 +149,15 @@ def audit_database(database: Path) -> dict:
         # Journal totals must balance separately in every unit. Never add INR and grams.
         running = defaultdict(lambda: Decimal(0))
         line_counts = defaultdict(int)
+        # Preserve orphaned ledger lines when diagnosing broken references:
+        # they still count toward voucher completeness and arithmetic totals.
+        # The foreign-key check above reports the missing account separately.
         for row in db.execute('''SELECT l.voucher_id,l.unit,l.side,l.amount,
-          a.unit AS account_unit FROM ledger_lines l JOIN ledger_accounts a
+          a.unit AS account_unit FROM ledger_lines l LEFT JOIN ledger_accounts a
           ON a.id=l.account_id ORDER BY l.voucher_id,l.id'''):
             key = (row['voucher_id'], row['unit'])
             line_counts[row['voucher_id']] += 1
-            if row['unit'] != row['account_unit']:
+            if row['account_unit'] is not None and row['unit'] != row['account_unit']:
                 issue('JOURNAL_UNIT_MISMATCH',row['voucher_id'],
                       'Ledger line unit disagrees with its account denomination')
             if row['side'] not in ('DR','CR'):

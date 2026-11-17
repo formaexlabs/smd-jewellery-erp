@@ -29,7 +29,7 @@ class Navigation(HTMLParser):
 
 
 def test_all_20_modules_accessible_but_grouped():
-    html=(ROOT/'static/index.html').read_text()
+    html=(ROOT/'static/index.html').read_text(encoding='utf-8')
     p=Navigation();p.feed(html)
     assert len(p.views)==20
     assert len(set(p.views))==20
@@ -40,8 +40,8 @@ def test_all_20_modules_accessible_but_grouped():
 
 
 def test_new_user_steps_have_no_new_public_dependencies():
-    js=(ROOT/'static/app.js').read_text()
-    css=(ROOT/'static/ux.css').read_text()
+    js=(ROOT/'static/app.js').read_text(encoding='utf-8')
+    css=(ROOT/'static/ux.css').read_text(encoding='utf-8')
     assert 'What would you like to do?' in js
     assert 'One piece = one tag.' in js
     assert 'id="inventory-advanced"' in js
@@ -52,7 +52,7 @@ def test_new_user_steps_have_no_new_public_dependencies():
     assert '#global-find' in js
     assert 'prefers-reduced-motion' in css
     assert 'focus-visible' in css
-    assert not re.search(r'<script[^>]+https?://', (ROOT/'static/index.html').read_text())
+    assert not re.search(r'<script[^>]+https?://', (ROOT/'static/index.html').read_text(encoding='utf-8'))
 
 
 def test_assets_and_auth_served_locally_and_privately(tmp_path,monkeypatch):
