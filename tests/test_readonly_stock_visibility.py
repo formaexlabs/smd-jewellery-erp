@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 
 import db
 from app import app
+from test_workflows import env, post, item_base
 
 
 def test_unlocated_tag_stays_visible_in_inventory_and_stock_reports(tmp_path, monkeypatch):
@@ -122,8 +123,6 @@ def test_unlocated_tag_stays_visible_in_inventory_and_stock_reports(tmp_path, mo
 
 
 def test_missing_third_party_location_is_not_mislabeled_as_offsite(env):
-    from test_workflows import post, item_base
-
     client, headers = env
     party_id = post(client, headers, '/api/parties', {
         'name': 'Fictional approval supplier', 'kind': 'SUPPLIER'
