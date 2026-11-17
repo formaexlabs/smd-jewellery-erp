@@ -76,7 +76,12 @@ def test_windows_builder_detects_false_successful_python_launcher():
     assert "function Test-SMDPythonVenv" in script
     assert "Test-Path -LiteralPath $Interpreter -PathType Leaf" in script
     assert "sys.prefix != sys.base_prefix" in script
-    assert "return ($LASTEXITCODE -eq 0)" in script
+    assert "SMD_VENV_OK" in script
+    assert "SMD_BASE_PYTHON_OK" in script
+    assert "sys.prefix == sys.base_prefix" in script
+    assert "($probe -contains 'SMD_VENV_OK')" in script
+    assert "($baseProbe -contains 'SMD_BASE_PYTHON_OK')" in script
+    assert "return ($LASTEXITCODE -eq 0 -and $pip.Count -gt 0)" in script
     assert "-m venv --clear $venv" in script
     assert "$venvExit -eq 0 -and (Test-SMDPythonVenv -Interpreter $python)" in script
     assert "if (-not $created)" in script
@@ -88,3 +93,4 @@ def test_review_prefers_installed_python_before_broken_launcher():
     verifier = (ROOT / 'Verify-SMD-Review.ps1').read_text(encoding='utf-8')
     assert "foreach ($commandName in @('python', 'py', 'python3'))" in verifier
     assert "($venvStatus -eq 0 -and (Test-Path $python -PathType Leaf))" in verifier
+    assert "tests\\windows_python_probe.ps1" in verifier
