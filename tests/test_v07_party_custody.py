@@ -297,3 +297,37 @@ def test_two_workspace_sidebar_and_inventory_issue_entry_point():
     assert "button('Import stock Excel / CSV','bulk'" in js
     assert "['EXHIBITION','Exhibition']" in js
     assert "expected_return_date:data.expected_return_date||null" in js
+
+
+def test_legacy_custody_document_does_not_fabricate_zero_charge(setup):
+    # Pre-migration vouchers have no recorded charge. A zero must not be invented.
+    from uuid import uuid4
+    c,h=setup
+    x,_=parties(c,h)
+    rings(c,h,1)
+    doc_id=str(uuid4())
+    line_id=str(uuid4())
+    with db.connect() as conn:
+        user=conn.execute("SELECT id FROM users LIMIT 1").fetchone()[0]
+        item=conn.execute("SELECT * FROM items WHERE tag='RING-001'").fetchone()
+        conn.execute('''INSERT INTO party_custody_documents
+             (id,voucher_no,action,to_party_id,created_by,created_at,note)
+             VALUES (?,?,?,?,?,?,?)''',
+             (doc_id,'HISTORIC-JANGAD-01','ISSUE',x,user,'2025-01-01T00:00:00Z','Old voucher'))
+        conn.execute('''INSERT INTO party_custody_lines
+             (id,document_id,item_id,origin_location_id,tag_snapshot,
+              gross_g_snapshot,fine_g_snapshot,diamond_ct_snapshot,
+              pieces_snapshot,status,changed_at)
+             VALUES (?,?,?,?,?,?,?,?,?,?,?)''',
+             (line_id,doc_id,item['id'],item['location_id'],item['tag'],
+              item['gross_g'],item['fine_g'],item['diamond_ct'],1,
+              'OUTSTANDING','2025-01-01T00:00:00Z'))
+        conn.execute('''INSERT INTO party_custody_events
+             (id,document_id,line_id,action,actor_id,created_at)
+             VALUES (?,?,?,?,?,?)''',
+             (str(uuid4()),doc_id,line_id,'ISSUED',user,'2025-01-01T00:00:00Z'))
+    slip=c.get('/api/party-custody/documents/'+doc_id+'/print')
+    assert slip.status_code==200
+    assert 'Amount charged:</b> Not recorded' in slip.text
+    assert 'Legacy / unspecified' in slip.text
+    assert 'Amount charged for this custody voucher: ₹0' not in slip.text
