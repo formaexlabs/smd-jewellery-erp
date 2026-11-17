@@ -48,3 +48,26 @@ reviews:
         validated Auth identity binding, and directory traversal prevention.
         A typed whitelisted email must never grant access without verified
         ownership. No passwords or typed OTPs in the proposed client UX.
+    - path: "*.ps1"
+      instructions: |
+        Verify PowerShell 5.1 compatibility, deterministic exit codes and
+        safe error propagation. Packaging, backup and audit tools must not
+        silently succeed when a 'py' launcher exits 0 without running Python.
+        No script involved in building Windows releases should stage, commit,
+        initialize or push GitHub repositories. Never delete user inventory.
+    - path: "tools/windows_python.ps1"
+      instructions: |
+        Check executable identity by BOTH an actual Python stdout sentinel and
+        return code, rejecting broken launcher stubs. Verify isolated venv and
+        pip before claiming success; test under Windows PowerShell 5.1.
+    - path: "tools/check_repository_hygiene.py"
+      instructions: |
+        Keep structural checks read-only, deterministic and offline. Inspect
+        false positives, broken static paths, and missing release entrypoints;
+        never infer that an unreferenced file or old migration is dead code.
+    - path: "docs/**"
+      instructions: |
+        Distinguish historical guides from current operating instructions.
+        Protect schema migration history, disaster recovery evidence and
+        licensed source agreements; never claim the ERP is multi-tenant,
+        customer-authenticated or production-certified before real acceptance.

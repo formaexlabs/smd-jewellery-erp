@@ -7,6 +7,11 @@ $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
 Set-Location $PSScriptRoot
 
+# Run native process/probe tests on the packaging workstation (PowerShell 5.1).
+# They use only disposable temp files and never access customer stock data.
+Write-Host 'Checking real Windows Python probes and false-success launchers...' -ForegroundColor Cyan
+& (Join-Path $PSScriptRoot 'tests\windows_python_probe.ps1')
+
 # Locate a usable interpreter. The Windows 'py' launcher can exist even
 # when there is no Python runtime installed. Do not select it just by its name.
 $candidates = @()
@@ -80,6 +85,10 @@ try {
     Write-Host 'Running SMD Python compilation checks...' -ForegroundColor Cyan
     & $python -m compileall -q app.py inventory_audit.py recovery.py license_contract.py tests
     if ($LASTEXITCODE -ne 0) { throw 'Python compilation checks failed.' }
+
+    Write-Host 'Checking repository entrypoints, static assets and retired publication paths...' -ForegroundColor Cyan
+    & $python (Join-Path $PSScriptRoot 'tools\check_repository_hygiene.py')
+    if ($LASTEXITCODE -ne 0) { throw 'Repository integrity audit failed; no Windows release may proceed.' }
 
     Write-Host 'Running all SMD regression tests with disposable test data...' -ForegroundColor Cyan
     & $python -m pytest -q --tb=short

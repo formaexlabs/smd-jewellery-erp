@@ -37,7 +37,8 @@ def test_installer_build_is_explicit_and_validates_windows_package():
     assert '[switch]$BuildInstaller' in release
     assert 'if ($BuildInstaller)' in release
     assert 'build_windows_installer.ps1' in release
-    assert '[switch]$PublishGitHub' in release
+    assert 'git push' not in release and 'gh repo' not in release
+    assert '[switch]$PublishGitHub' not in release
 
 
 def test_local_login_explicitly_is_not_cloud_email_whitelisting():

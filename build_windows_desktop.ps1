@@ -19,10 +19,10 @@ $python = Join-Path $venv 'Scripts\python.exe'
 function Test-SMDPythonVenv {
     param([string]$Interpreter)
     if (-not (Test-Path -LiteralPath $Interpreter -PathType Leaf)) { return $false }
-    & $Interpreter -c 'import sys, venv; sys.exit(0 if sys.version_info >= (3, 10) and sys.prefix != sys.base_prefix else 2)'
-    if ($LASTEXITCODE -ne 0) { return $false }
-    & $Interpreter -m pip --version | Out-Null
-    return ($LASTEXITCODE -eq 0)
+    $probe = @(& $Interpreter -c "import sys, venv; print('SMD_VENV_OK' if sys.version_info >= (3, 10) and sys.prefix != sys.base_prefix else 'SMD_VENV_BAD')" 2>$null)
+    if ($LASTEXITCODE -ne 0 -or -not ($probe -contains 'SMD_VENV_OK')) { return $false }
+    $pip = @(& $Interpreter -m pip --version 2>$null)
+    return ($LASTEXITCODE -eq 0 -and $pip.Count -gt 0)
 }
 
 if (-not (Test-SMDPythonVenv -Interpreter $python)) {
@@ -50,9 +50,9 @@ if (-not (Test-SMDPythonVenv -Interpreter $python)) {
     foreach ($candidate in $candidates) {
         $launcherArgs = @($candidate.Args)
         Write-Host ('Checking Python: ' + $candidate.Name + ' (' + $candidate.Path + ')') -ForegroundColor Cyan
-        & $candidate.Path @launcherArgs -c 'import sys, venv; print(sys.version); sys.exit(0 if sys.version_info >= (3, 10) else 2)'
-        if ($LASTEXITCODE -ne 0) {
-            Write-Warning ('Python candidate ' + $candidate.Name + ' is unavailable or lacks venv.')
+        $baseProbe = @(& $candidate.Path @launcherArgs -c "import sys, venv; print('SMD_BASE_PYTHON_OK' if sys.version_info >= (3, 10) and sys.prefix == sys.base_prefix else 'SMD_BASE_PYTHON_BAD')" 2>$null)
+        if ($LASTEXITCODE -ne 0 -or -not ($baseProbe -contains 'SMD_BASE_PYTHON_OK')) {
+            Write-Warning ('Python candidate ' + $candidate.Name + ' failed the base-interpreter probe. It may be unavailable, a broken launcher, or the target .venv itself.')
             continue
         }
         Write-Host ('Creating SMD project virtualenv using ' + $candidate.Name + '...') -ForegroundColor Cyan

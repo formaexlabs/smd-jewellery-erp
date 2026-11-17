@@ -1,14 +1,15 @@
-# Read-only check: NEVER alters stock, weights, voucher history, or balances.
+# Read-only operator audit: NEVER alters stock, weights, voucher history or balances.
+# Resolve a verified Python runtime; reject the broken Windows 'py' launcher
+# that can exit successfully without running a single line of Python.
 $ErrorActionPreference = 'Stop'
+$PSNativeCommandUseErrorActionPreference = $false
 Set-Location $PSScriptRoot
+. (Join-Path $PSScriptRoot 'tools\windows_python.ps1')
+$runtime = Resolve-SMDPython
+$launcher = @($runtime.Args)
 Write-Host 'SMD Jewellery ERP - Read-only stock reconciliation check' -ForegroundColor Cyan
-if (Get-Command py -ErrorAction SilentlyContinue) {
-    & py -3 "$PSScriptRoot\inventory_audit.py"
-} elseif (Get-Command python -ErrorAction SilentlyContinue) {
-    & python "$PSScriptRoot\inventory_audit.py"
-} else {
-    throw 'Python 3 is required for the local stock audit.'
-}
+Write-Host ('Verified Python: ' + $runtime.Name + ' (' + $runtime.Path + ')')
+& $runtime.Path @launcher (Join-Path $PSScriptRoot 'inventory_audit.py')
 if ($LASTEXITCODE -ne 0) {
     throw 'The inventory audit reported an exception. Keep the original records unchanged and investigate the details.'
 }
