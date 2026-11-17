@@ -1,5 +1,6 @@
 from pydantic import BaseModel, Field, ConfigDict
 from typing import Literal
+from datetime import date
 from catalog_taxonomy import ItemClassification
 
 class Strict(BaseModel):
@@ -158,6 +159,11 @@ class PartyIssueCreate(Strict):
     party_id: str
     voucher_no: str = Field(min_length=3,max_length=60,pattern=r'^[A-Za-z0-9._/-]+$')
     tags: list[str] = Field(min_length=1,max_length=250)
+    purpose: Literal['JANGAD','EXHIBITION','EVENT','SAMPLE','APPROVAL','OTHER'] = 'JANGAD'
+    expected_return_date: date | None = None
+    # Custody issues cannot silently create sales or dispose of stock.
+    returnable: Literal[True] = True
+    charge_inr: Literal['0'] = '0'
     note: str = Field(default='',max_length=500)
 
 class PartyReturnCreate(Strict):

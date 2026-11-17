@@ -215,3 +215,85 @@ def test_51_ring_demo_sheet_passes_bulk_preview(setup):
         files={'file':('demo.csv',sample.read_bytes(),'text/csv')})
     assert r.status_code==200,r.text
     assert r.json()['valid'] and r.json()['accepted_rows']==51
+
+
+def test_zero_charge_exhibition_terms_survive_handover_without_sale(setup):
+    c,h=setup
+    x,y=parties(c,h)
+    rings(c,h,2)
+    ledger_before=c.get('/api/ledger/vouchers').json()
+    cost_before=c.get('/api/reports/stock-valuation').json()['known_purchase_cost_inr']
+    issued=req(c,h,'/api/party-custody/issue',{
+        'voucher_no':'EXPO-001','party_id':x,'tags':['RING-001','RING-002'],
+        'purpose':'EXHIBITION','expected_return_date':'2026-12-12',
+        'charge_inr':'0','returnable':True,'note':'Display only; not for sale'
+    })
+    assert issued['issued']==2
+    assert issued['charge_inr']=='0'
+    assert issued['purpose']=='EXHIBITION'
+    outstanding=active(c,x)['items']
+    assert {i['purpose'] for i in outstanding}=={'EXHIBITION'}
+    assert {i['expected_return_date'] for i in outstanding}=={'2026-12-12'}
+    assert all(i['charge_inr']=='0' and i['returnable'] for i in outstanding)
+    assert {i['ownership'] for i in c.get('/api/items').json()}=={'OWNED'}
+    assert c.get('/api/ledger/vouchers').json()==ledger_before
+    assert c.get('/api/reports/stock-valuation').json()['known_purchase_cost_inr']==cost_before
+
+    docs=c.get('/api/party-custody/documents').json()
+    doc=next(d for d in docs if d['voucher_no']=='EXPO-001')
+    assert all(e['purpose']=='EXHIBITION' for e in doc['events'])
+    slip=c.get('/api/party-custody/documents/'+issued['document_id']+'/print')
+    assert slip.status_code==200
+    assert 'EXHIBITION' in slip.text and '₹0' in slip.text
+
+    returning=outstanding[0]
+    moving=outstanding[1]
+    req(c,h,'/api/party-custody/return',{
+        'voucher_no':'EXPO-RET-001',
+        'line_ids':[returning['id']],
+        'destination_location_id':'vault-main'})
+    req(c,h,'/api/party-custody/transfer',{
+        'voucher_no':'EXPO-MOVE-001',
+        'line_ids':[moving['id']],
+        'to_party_id':y})
+    assert active(c,x)['total']==0
+    transferred=active(c,y)['items']
+    assert len(transferred)==1
+    assert transferred[0]['purpose']=='EXHIBITION'
+    assert transferred[0]['expected_return_date']=='2026-12-12'
+    assert transferred[0]['charge_inr']=='0'
+    assert c.get('/api/ledger/vouchers').json()==ledger_before
+    with db.connect() as conn:
+        assert conn.execute("SELECT COUNT(*) FROM party_custody_line_terms").fetchone()[0]==3
+        with pytest.raises(sqlite3.IntegrityError):
+            conn.execute("UPDATE party_custody_line_terms SET purpose='SAMPLE' WHERE line_id=?",
+                         (moving['id'],))
+
+
+def test_free_issue_does_not_allow_paid_or_permanent_giveaway(setup):
+    c,h=setup
+    x,_=parties(c,h)
+    rings(c,h,1)
+    base={'voucher_no':'J-INVALID-01','party_id':x,'tags':['RING-001']}
+    for extra in ({'charge_inr':'1'},{'charge_inr':'-1'},
+                  {'returnable':False},{'purpose':'GIFT'},
+                  {'purpose':'SALE'},{'expected_return_date':'invalid'}):
+        result=c.post('/api/party-custody/issue',headers=h,json={**base,**extra})
+        assert result.status_code==422, (extra,result.text)
+    assert active(c)['total']==0
+    assert c.get('/api/party-custody/documents').json()==[]
+
+
+def test_two_workspace_sidebar_and_inventory_issue_entry_point():
+    from pathlib import Path
+    root=Path(__file__).resolve().parents[1]
+    html=(root/'static'/'index.html').read_text(encoding='utf-8')
+    js=(root/'static'/'app.js').read_text(encoding='utf-8')
+    assert '<summary>Jewellery Inventory' in html
+    assert '<summary>Accounting' in html
+    assert html.count('data-view="issue"')==1
+    assert html.count('data-view="custody"')==1
+    assert 'issue:issueWorkspace' in js
+    assert "button('Import stock Excel / CSV','bulk'" in js
+    assert "['EXHIBITION','Exhibition']" in js
+    assert "expected_return_date:data.expected_return_date||null" in js

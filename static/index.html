@@ -33,37 +33,34 @@
     <div class="brand"><span class="smd-logo-lockup smd-logo-sidebar" data-smd-brand><img class="smd-official-logo" src="/static/branding/smd-logo.png?v=13" alt="SMD — S. Mahendrakumar Devichand" hidden><span class="smd-logo-fallback" aria-label="SMD">SMD</span></span><div class="smd-brand-title"><strong>SMD</strong><span>JEWELLERY ERP</span></div></div>
     <div class="nav-caption">YOUR WORKSPACE</div>
     <nav id="nav" aria-label="Main navigation">
-      <div class="nav-group nav-group-main" aria-label="Daily work">
-        <span class="nav-group-label">Daily work</span>
+      <div class="nav-group nav-group-main" aria-label="Home">
         <button type="button" data-view="dashboard" class="active" aria-current="page"><span aria-hidden="true">◫</span> Home</button>
-        <button type="button" data-view="inventory"><span aria-hidden="true">▦</span> Find & manage jewellery</button>
-        <button type="button" data-view="custody"><span aria-hidden="true">⇄</span> Give / receive stock</button>
-        <button type="button" data-view="tarij"><span aria-hidden="true">▤</span> Count physical stock</button>
-        <button type="button" data-view="hardware"><span aria-hidden="true">▣</span> Scan, weigh & print</button>
       </div>
-      <details class="nav-group">
-        <summary>Buying & selling <span class="nav-arrow" aria-hidden="true">⌄</span></summary>
-        <button type="button" data-view="purchases"><span aria-hidden="true">↧</span> Receive purchase</button>
-        <button type="button" data-view="orders"><span aria-hidden="true">▤</span> Customer orders</button>
-        <button type="button" data-view="invoices"><span aria-hidden="true">↥</span> Sales records</button>
-        <button type="button" data-view="returns"><span aria-hidden="true">↩</span> Customer returns</button>
-      </details>
-      <details class="nav-group">
-        <summary>Workshop <span class="nav-arrow" aria-hidden="true">⌄</span></summary>
-        <button type="button" data-view="jobs"><span aria-hidden="true">⌁</span> Artisan job bags</button>
-        <button type="button" data-view="production"><span aria-hidden="true">⚙</span> Production stages</button>
+      <details class="nav-group" open>
+        <summary>Jewellery Inventory <span class="nav-arrow" aria-hidden="true">⌄</span></summary>
+        <button type="button" data-view="inventory"><span aria-hidden="true">▦</span> Stock register &amp; item details</button>
         <button type="button" data-view="diamonds"><span aria-hidden="true">◇</span> Diamond register</button>
+        <button type="button" data-view="issue"><span aria-hidden="true">⇢</span> Issue pieces to parties</button>
+        <button type="button" data-view="tarij"><span aria-hidden="true">▤</span> Physical stock count</button>
+        <button type="button" data-view="reconciliation"><span aria-hidden="true">◉</span> Stock audit &amp; discrepancies</button>
+        <button type="button" data-view="lifecycle"><span aria-hidden="true">◎</span> Piece history &amp; tracking</button>
+        <button type="button" data-view="audit"><span aria-hidden="true">⦿</span> Stock movement history</button>
+        <button type="button" data-view="hardware"><span aria-hidden="true">▣</span> Hardware workbench</button>
+        <button type="button" data-view="locations"><span aria-hidden="true">⌂</span> Vaults &amp; locations</button>
       </details>
-      <details class="nav-group">
-        <summary>Records & setup <span class="nav-arrow" aria-hidden="true">⌄</span></summary>
-        <button type="button" data-view="lifecycle"><span aria-hidden="true">◎</span> Piece history</button>
-        <button type="button" data-view="reconciliation"><span aria-hidden="true">◉</span> Resolve discrepancies</button>
-        <button type="button" data-view="reports"><span aria-hidden="true">▥</span> Stock & cost reports</button>
-        <button type="button" data-view="ledger"><span aria-hidden="true">▥</span> Accounts & journals</button>
-        <button type="button" data-view="settlements"><span aria-hidden="true">₹</span> Payments & receipts</button>
-        <button type="button" data-view="parties"><span aria-hidden="true">♧</span> People & businesses</button>
-        <button type="button" data-view="locations"><span aria-hidden="true">⌂</span> Vaults & locations</button>
-        <button type="button" data-view="audit"><span aria-hidden="true">⦿</span> Movement history</button>
+      <details class="nav-group" open>
+        <summary>Accounting <span class="nav-arrow" aria-hidden="true">⌄</span></summary>
+        <button type="button" data-view="purchases"><span aria-hidden="true">↧</span> Purchases</button>
+        <button type="button" data-view="orders"><span aria-hidden="true">▤</span> Customer orders</button>
+        <button type="button" data-view="invoices"><span aria-hidden="true">↥</span> Sales &amp; invoices</button>
+        <button type="button" data-view="returns"><span aria-hidden="true">↩</span> Customer returns</button>
+        <button type="button" data-view="custody"><span aria-hidden="true">⇄</span> Jangad / custody management</button>
+        <button type="button" data-view="jobs"><span aria-hidden="true">⌁</span> Manufacturing job bags</button>
+        <button type="button" data-view="production"><span aria-hidden="true">⚙</span> Production stages</button>
+        <button type="button" data-view="ledger"><span aria-hidden="true">▥</span> Accounts &amp; journals</button>
+        <button type="button" data-view="settlements"><span aria-hidden="true">₹</span> Payments &amp; receipts</button>
+        <button type="button" data-view="reports"><span aria-hidden="true">▥</span> Imports &amp; reports</button>
+        <button type="button" data-view="parties"><span aria-hidden="true">♧</span> People &amp; businesses</button>
       </details>
     </nav>
     <button id="help-shortcuts" type="button" class="sidebar-help"><span aria-hidden="true">?</span> How to use SMD ERP</button>

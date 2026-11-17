@@ -1664,13 +1664,21 @@ def party_custody_issue(body: PartyIssueCreate, user=Depends(require_user)):
             doc=_doc(db,user,body.voucher_no,'ISSUE',None,body.party_id,body.note)
             for item in goods:
                 line_id=_line(db,doc,item,item['location_id'])
+                db.execute('''INSERT INTO party_custody_line_terms
+                    (line_id,purpose,expected_return_date,charge_inr,returnable)
+                    VALUES (?,?,?,?,1)''',
+                    (line_id,body.purpose,
+                     body.expected_return_date.isoformat() if body.expected_return_date else None,'0'))
                 db.execute('''UPDATE items SET custody='JANGAD_OUT',custodian_party_id=?,
                     location_id='party-external',updated_at=? WHERE id=?''',
                     (body.party_id,now(),item['id']))
                 after=require_row(db,'items',item['id'])
                 record(db,user,item['id'],'PARTY_ISSUE',body.voucher_no,item,after,body.note)
                 _custody_event(db,doc,line_id,'ISSUED',user)
-        return {'document_id':doc,'voucher_no':body.voucher_no.upper(),'issued':len(goods),'party_id':body.party_id,'tags':tags}
+        return {'document_id':doc,'voucher_no':body.voucher_no.upper(),'issued':len(goods),
+                'party_id':body.party_id,'tags':tags,'purpose':body.purpose,
+                'charge_inr':'0','returnable':True,
+                'expected_return_date':body.expected_return_date.isoformat() if body.expected_return_date else None}
     except sqlite3.IntegrityError as exc:
         response_error(exc)
 
@@ -1718,6 +1726,15 @@ def party_custody_reassign(body: PartyReassignCreate, user=Depends(require_user)
                 db.execute("UPDATE party_custody_lines SET status='TRANSFERRED',changed_at=? WHERE id=?",
                            (now(),line['id']))
                 new_id=_line(db,doc,item,line['origin_location_id'],line['id'])
+                terms=db.execute('''SELECT purpose,expected_return_date,charge_inr,returnable
+                    FROM party_custody_line_terms WHERE line_id=?''',(line['id'],)).fetchone()
+                if terms:
+                    # Keep the original issue purpose and due date across each handover.
+                    db.execute('''INSERT INTO party_custody_line_terms
+                        (line_id,purpose,expected_return_date,charge_inr,returnable)
+                        VALUES (?,?,?,?,?)''',
+                        (new_id,terms['purpose'],terms['expected_return_date'],
+                         terms['charge_inr'],terms['returnable']))
                 db.execute('UPDATE items SET custodian_party_id=?,updated_at=? WHERE id=?',
                            (body.to_party_id,now(),item['id']))
                 after=require_row(db,'items',item['id'])
@@ -1739,9 +1756,10 @@ def party_custody_outstanding(party_id:str='',limit:int=Query(200,ge=1,le=500),
             JOIN party_custody_documents d ON d.id=l.document_id'''+where,params).fetchone()['n']
         lines=[dict(x) for x in db.execute('''SELECT l.*,d.voucher_no,d.to_party_id AS party_id,
             d.created_at AS issued_at,p.name AS party_name,i.sku,i.description,i.kind,i.metal,i.custody,
-            i.custodian_party_id,i.location_id
+            i.custodian_party_id,i.location_id,ct.purpose,ct.expected_return_date,ct.charge_inr,ct.returnable
             FROM party_custody_lines l JOIN party_custody_documents d ON d.id=l.document_id
-            JOIN parties p ON p.id=d.to_party_id JOIN items i ON i.id=l.item_id'''+where+
+            JOIN parties p ON p.id=d.to_party_id JOIN items i ON i.id=l.item_id
+            LEFT JOIN party_custody_line_terms ct ON ct.line_id=l.id'''+where+
             ' ORDER BY d.created_at DESC, l.tag_snapshot ASC LIMIT ? OFFSET ?',params+[limit,offset])]
     return {'total':total,'items':lines,'limit':limit,'offset':offset}
 
@@ -1803,8 +1821,10 @@ def party_custody_documents(limit:int=Query(100,ge=1,le=500),user=Depends(requir
             ORDER BY d.created_at DESC,d.voucher_no DESC LIMIT ?''',(limit,))]
         for doc in docs:
             doc['events']=[dict(x) for x in db.execute('''SELECT e.action,l.tag_snapshot AS tag,
-              l.gross_g_snapshot AS gross_g,l.fine_g_snapshot AS fine_g,l.diamond_ct_snapshot AS diamond_ct
+              l.gross_g_snapshot AS gross_g,l.fine_g_snapshot AS fine_g,l.diamond_ct_snapshot AS diamond_ct,
+              ct.purpose,ct.expected_return_date,ct.charge_inr
               FROM party_custody_events e JOIN party_custody_lines l ON l.id=e.line_id
+              LEFT JOIN party_custody_line_terms ct ON ct.line_id=l.id
               WHERE e.document_id=? ORDER BY l.tag_snapshot,e.action''',(doc['id'],))]
     return docs
 
@@ -1823,9 +1843,11 @@ def print_party_custody_document(doc_id:str,user=Depends(require_user)):
             raise HTTPException(404,'Custody document not found')
         events=[dict(e) for e in db.execute('''SELECT l.tag_snapshot AS tag,l.gross_g_snapshot AS gross_g,
              l.fine_g_snapshot AS fine_g,l.diamond_ct_snapshot AS diamond_ct,
-             i.description AS description,e.action
+             i.description AS description,e.action,ct.purpose,ct.expected_return_date
              FROM party_custody_events e JOIN party_custody_lines l ON l.id=e.line_id
-             JOIN items i ON i.id=l.item_id WHERE e.document_id=?
+             JOIN items i ON i.id=l.item_id
+             LEFT JOIN party_custody_line_terms ct ON ct.line_id=l.id
+             WHERE e.document_id=?
              ORDER BY l.tag_snapshot,e.action''',(doc_id,))]
     safe=lambda v:escape(str(v or ''),quote=True)
     # Transfer creates two events per physical item; show each tag exactly once.
@@ -1834,7 +1856,9 @@ def print_party_custody_document(doc_id:str,user=Depends(require_user)):
         distinct.setdefault(event['tag'],event)
     rows=''.join('<tr><td>'+str(n)+'</td><td>'+safe(e['tag'])+'</td><td>'+safe(e['description'])+
         '</td><td>'+safe(e['gross_g'])+'</td><td>'+safe(e['fine_g'])+
-        '</td><td>'+safe(e['diamond_ct'])+'</td></tr>' for n,e in enumerate(distinct.values(),1))
+        '</td><td>'+safe(e['diamond_ct'])+'</td><td>'+safe(e['purpose'] or 'Legacy / unspecified')+
+        '</td><td>'+safe(e['expected_return_date'] or '—')+'</td></tr>'
+        for n,e in enumerate(distinct.values(),1))
     html='''<!doctype html><html lang="en"><head><meta charset="utf-8">
     <title>SMD Stock Custody Voucher</title><style>
     body{font:14px Arial,sans-serif;max-width:950px;margin:24px auto;color:#172031}
@@ -1853,7 +1877,8 @@ def print_party_custody_document(doc_id:str,user=Depends(require_user)):
            ' &nbsp; <b>To:</b> '+safe(doc['to_name'] or 'SMD premises')+'</p>')
     html+='<p><b>Recorded by:</b> '+safe(doc['username'])+' &nbsp; <b>Piece count:</b> '+str(len(distinct))+'</p>'
     html+='<p><b>Remarks:</b> '+safe(doc['note'])+'</p>'
-    html+='<table><thead><tr><th>#</th><th>Unique tag</th><th>Piece description</th><th>Gross g</th><th>Fine g*</th><th>Diamond ct</th></tr></thead><tbody>'+rows+'</tbody></table>'
+    html+='<p><b>Amount charged for this custody voucher: ₹0.</b> Returnable handover only; no sale, revenue, receivable or ownership transfer.</p>'
+    html+='<table><thead><tr><th>#</th><th>Unique tag</th><th>Piece description</th><th>Gross g</th><th>Fine g*</th><th>Diamond ct</th><th>Purpose</th><th>Expected return</th></tr></thead><tbody>'+rows+'</tbody></table>'
     html+='<p class="hint">*Fine weight is recorded per piece. Do not combine different metal types into one financial settlement. A custody memo is not an invoice and does not transfer legal ownership.</p>'
     html+='<div class="sign"><span>Issued / authorised by: __________________</span><span>Received by: __________________</span></div></body></html>'
     return Response(html,media_type='text/html',headers={'Cache-Control':'private, no-store'})
