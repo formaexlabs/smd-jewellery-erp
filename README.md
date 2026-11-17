@@ -46,6 +46,7 @@ These areas exist in code but **have not all passed real operator and hardware a
 | `operations_v09.py`, `operations_v10.py` | **Active** manufacturing, ledger, stock recovery and lifecycle API routers; version suffixes are historical, not dead code |
 | `bulk_inventory.py`, `inventory_media.py`, `catalog_taxonomy.py`, `hardware_io.py` | Specialist import, photo, classification and hardware helpers |
 | `desktop.py`, `static/`, `installer/` | Native WebView2 shell, desktop UI and optional Windows setup assets |
+| `smd_core/storage.py` | Shared GUI-free application-data path/configuration contract used by desktop and offline recovery |
 | `recovery.py`, `inventory_audit.py`, `backup.py`, `restore_backup.py` | Offline safety: backup, verified restore, read-only audits |
 | `postgres_adapter.py`, `sql/` | Optional separate SMD database support and **ordered historical migrations**; do not delete or apply unrelated migrations |
 | `license-admin/`, `license_contract.py` | Owner-only whitelist/subscription portal and contract helpers. **Desktop licensing is not connected yet.** |
