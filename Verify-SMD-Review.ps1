@@ -81,6 +81,10 @@ try {
     & $python -m compileall -q app.py inventory_audit.py recovery.py license_contract.py tests
     if ($LASTEXITCODE -ne 0) { throw 'Python compilation checks failed.' }
 
+    Write-Host 'Checking repository entrypoints, static assets and retired publication paths...' -ForegroundColor Cyan
+    & $python (Join-Path $PSScriptRoot 'tools\check_repository_hygiene.py')
+    if ($LASTEXITCODE -ne 0) { throw 'Repository integrity audit failed; no Windows release may proceed.' }
+
     Write-Host 'Running all SMD regression tests with disposable test data...' -ForegroundColor Cyan
     & $python -m pytest -q --tb=short
     if ($LASTEXITCODE -ne 0) { throw 'Regression tests failed; do not merge this branch.' }
