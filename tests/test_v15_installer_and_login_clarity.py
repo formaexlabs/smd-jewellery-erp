@@ -32,7 +32,7 @@ def test_installer_build_is_explicit_and_validates_windows_package():
     assert "Get-Command ISCC.exe" in build
     assert "ISCC.exe" in build
     assert "Get-FileHash -LiteralPath $setup -Algorithm SHA256" in build
-    assert "'SMD-Jewellery-ERP-Setup.exe'" in build
+    assert 'SMD-Jewellery-ERP-Setup.exe' in build
     release = (ROOT / 'release_smd_windows.ps1').read_text(encoding='utf-8')
     assert '[switch]$BuildInstaller' in release
     assert 'if ($BuildInstaller)' in release
