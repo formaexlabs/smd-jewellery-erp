@@ -1,3 +1,10 @@
+## Review branch — diagnose broken stock links (unmerged)
+
+- Read-only audit reports orphaned item locations and foreign-key references rather than dropping physical stock tags or stopping without diagnostics.
+- Backup and restore still reject databases with broken references; no inventory or accounting mutations.
+- Two new regression tests; full development suite 102 passing.
+- See `docs/review-broken-stock-links.md`.
+
 # v1.5 — Material integrity audit and CodeRabbit review preparation (16 November 2026)
 
 - Strengthened the strictly read-only item audit for invalid precious-metal weights/purity,

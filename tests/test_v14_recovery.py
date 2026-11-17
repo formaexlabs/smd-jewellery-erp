@@ -273,3 +273,76 @@ def test_audit_detects_empty_posted_voucher(stock):
                     (str(uuid4()),'EMPTY-POST','No lines','2026-11-16',user))
     codes={p['code'] for p in audit_database(stock['db'])['issues']}
     assert 'INCOMPLETE_VOUCHER' in codes
+
+
+def test_audit_reports_broken_stock_location_but_backup_stays_strict(stock):
+    # Simulate an unsafe spreadsheet/import utility bypassing SQLite FKs.
+    database = stock['db']
+    with sqlite3.connect(database) as con:
+        con.execute('PRAGMA foreign_keys=OFF')
+        con.execute("UPDATE items SET location_id='MISSING-LOCATION' WHERE tag='RING-0123'")
+    before = database.read_bytes()
+    report = audit_database(database)
+    codes = {problem['code'] for problem in report['issues']}
+    assert report['items_checked'] == 1  # Not hidden by an inner join.
+    assert 'BROKEN_FOREIGN_KEY' in codes
+    assert 'UNKNOWN_STOCK_LOCATION' in codes
+    assert database.read_bytes() == before
+    with pytest.raises(RecoveryError, match='foreign-key'):
+        create_backup(database,stock['photos'])
+
+
+def test_audit_reports_orphaned_journal_line_without_silently_ignoring_it(stock):
+    # A ledger line referencing a deleted account must not disappear from audit.
+    from uuid import uuid4
+    database = stock['db']
+    with sqlite3.connect(database) as con:
+        user_id = con.execute('SELECT id FROM users LIMIT 1').fetchone()[0]
+        voucher_id = str(uuid4())
+        con.execute('''INSERT INTO ledger_vouchers(id,voucher_no,description,posted_at,posted_by)
+                       VALUES (?,?,?,?,?)''',
+                    (voucher_id,'ORPHAN-0001','Corrupted source','2026-11-16T00:00:00',user_id))
+        con.execute('PRAGMA foreign_keys=OFF')
+        con.execute('''INSERT INTO ledger_lines(id,voucher_id,account_id,side,unit,amount)
+                       VALUES (?,?,?,?,?,?)''',
+                    (str(uuid4()),voucher_id,'MISSING-ACCOUNT','DR','INR','100.00'))
+    report=audit_database(database)
+    assert any(p['code']=='BROKEN_FOREIGN_KEY' and 'ledger_lines' in p['tag']
+               for p in report['issues'])
+    assert report['read_only'] is True
+
+
+def test_audit_keeps_balanced_orphaned_lines_in_voucher_totals(stock):
+    # Even when an account is missing, both booked sides still count toward
+    # voucher completeness and balancing. The missing account remains flagged.
+    from uuid import uuid4
+    database = stock['db']
+    with sqlite3.connect(database) as con:
+        con.execute('PRAGMA foreign_keys=OFF')
+        user_id = con.execute('SELECT id FROM users LIMIT 1').fetchone()[0]
+        voucher_id = str(uuid4())
+        valid_account = str(uuid4())
+        con.execute('INSERT INTO ledger_accounts VALUES(?,?,?,?,?,?)',
+                    (valid_account, 'AUDIT-VALID-INR', 'Valid INR account',
+                     'ASSET', 'INR', '2026-11-17T00:00:00'))
+        con.execute('INSERT INTO ledger_vouchers VALUES(?,?,?,?,?)',
+                    (voucher_id, 'ORPHAN-BALANCED', 'Both original sides retained',
+                     '2026-11-17T00:00:00', user_id))
+        con.execute('INSERT INTO ledger_lines VALUES(?,?,?,?,?,?)',
+                    (str(uuid4()), voucher_id, 'MISSING-ACCOUNT',
+                     'DR', 'INR', '100.00'))
+        con.execute('INSERT INTO ledger_lines VALUES(?,?,?,?,?,?)',
+                    (str(uuid4()), voucher_id, valid_account,
+                     'CR', 'INR', '100.00'))
+
+    report = audit_database(database)
+    assert any(problem['code'] == 'BROKEN_FOREIGN_KEY' and
+               problem['tag'].startswith('ledger_lines:')
+               for problem in report['issues'])
+    false_reports = [
+        problem for problem in report['issues']
+        if problem['tag'] == voucher_id and
+           problem['code'] in ('INCOMPLETE_VOUCHER', 'UNBALANCED_VOUCHER',
+                               'JOURNAL_UNIT_MISMATCH')
+    ]
+    assert false_reports == []
