@@ -90,6 +90,10 @@ try {
     & $python (Join-Path $PSScriptRoot 'tools\check_repository_hygiene.py')
     if ($LASTEXITCODE -ne 0) { throw 'Repository integrity audit failed; no Windows release may proceed.' }
 
+    Write-Host 'Verifying the locked HTTP route contract before packaging...' -ForegroundColor Cyan
+    & $python (Join-Path $PSScriptRoot 'tools\audit_api_routes.py')
+    if ($LASTEXITCODE -ne 0) { throw 'HTTP method/path/status contract drift detected; review the API change before packaging.' }
+
     Write-Host 'Running all SMD regression tests with disposable test data...' -ForegroundColor Cyan
     & $python -m pytest -q --tb=short
     if ($LASTEXITCODE -ne 0) { throw 'Regression tests failed; do not merge this branch.' }
