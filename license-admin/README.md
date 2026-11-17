@@ -27,8 +27,10 @@ customer-facing multi-tenant cloud access before this is implemented and tested.
 
 **Owner:** This administrative **website** intentionally requires a secure
 Supabase Auth administrator email/password session. That is *not* a customer
-login. A server environment variable `LICENSE_ADMIN_USER_ID` must match the
-administrator's trusted Supabase Auth UUID. All admin API calls re-validate
+login. Server environment variables `LICENSE_ADMIN_USER_ID` and `LICENSE_ADMIN_EMAIL`
+must match the administrator's trusted Supabase Auth UUID **and confirmed email**.
+The email is an additional restriction, never a replacement for the UUID and
+valid signed-in session. All admin API calls re-validate
 that session and call service-role-only Postgres RPC routines.
 
 ## Repository structure
@@ -53,14 +55,17 @@ a privileged key in a `VITE_*` variable, in GitHub, or in a customer EXE.
    These four migrations have already been applied to the connected SMD
    project. On a fresh project, apply each before using the website.
 2. Create/identify your **administrator account** in that project's Supabase
-   Auth, with password sign-in and a confirmed email. Record its UUID as
-   `LICENSE_ADMIN_USER_ID` in the host configuration; **not** a typed email.
+   Auth, with password sign-in and a confirmed email. Set its UUID as
+   `LICENSE_ADMIN_USER_ID` and its confirmed email as `LICENSE_ADMIN_EMAIL`.
+   The intended owner email is dakshiljain2009@gmail.com; do not assume that
+   naming it creates a Supabase Auth user or proves control of the inbox.
 3. Configure these values in your **private hosting environment**, never
    paste them into chat or commit them:
    - Browser/build-time: `VITE_SUPABASE_URL`,
      `VITE_SUPABASE_PUBLISHABLE_KEY` (public key only).
    - Server-only: `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`,
-     `LICENSE_ADMIN_USER_ID`, `LICENSE_ADMIN_ORIGIN` (exact HTTPS origin).
+     `LICENSE_ADMIN_USER_ID`, `LICENSE_ADMIN_EMAIL`,
+   `LICENSE_ADMIN_ORIGIN` (exact HTTPS origin).
 4. Deploy this folder as an independent Vite project with its `api/` serverless
    handler (for example, a compatible paid/commercial Vercel deployment).
    **Do not deploy commercial production software to a Vercel Hobby plan.**
