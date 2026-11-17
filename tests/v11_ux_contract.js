@@ -69,6 +69,9 @@ async function run(){
  assert.equal(element('#modal-title').textContent,'Add the recipient first');
  vm.runInContext("state.parties=[{id:'person-x',name:'X',kind:'CUSTOMER'}];openForm('custody-issue')",ctx);
  assert(element('#modal-body').innerHTML.includes('id="custody-tags"'));
+ assert.match(element('#modal-body').innerHTML,/name="purpose"/);
+ assert.match(element('#modal-body').innerHTML,/name="expected_return_date"/);
+ assert.match(element('#modal-body').innerHTML,/Charge: ₹0/);
  assert(!modal.includes('name="gross_g" type="number"  value="0"'));
  const parsed=vm.runInContext("parseTagList('RING-0001, RING-0002\\nRING-0003')",ctx);
  assert.equal(parsed.length,3);
@@ -76,9 +79,11 @@ async function run(){
  assert.match(status,/With artisan/);
  const html=fs.readFileSync(path.join(root,'static/index.html'),'utf8');
  const views=[...html.matchAll(/data-view="([a-z]+)"/g)].map(x=>x[1]);
- assert.equal(views.length,20);
- assert.equal(new Set(views).size,20);
+ assert.equal(views.length,21);
+ assert.equal(new Set(views).size,21);
  assert(html.includes('nav-group') && html.includes('id="global-find"'));
+ assert(html.includes('<summary>Jewellery Inventory') && html.includes('<summary>Accounting'));
+ assert.equal(views.filter(x=>x==='issue').length,1);
  assert(html.includes('/static/ux.css'));
  assert(html.includes('aria-labelledby="modal-title"'));
  // The second (newer) inventory response must win even when the first request

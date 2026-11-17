@@ -1843,7 +1843,7 @@ def print_party_custody_document(doc_id:str,user=Depends(require_user)):
             raise HTTPException(404,'Custody document not found')
         events=[dict(e) for e in db.execute('''SELECT l.tag_snapshot AS tag,l.gross_g_snapshot AS gross_g,
              l.fine_g_snapshot AS fine_g,l.diamond_ct_snapshot AS diamond_ct,
-             i.description AS description,e.action,ct.purpose,ct.expected_return_date
+             i.description AS description,e.action,ct.purpose,ct.expected_return_date,ct.charge_inr
              FROM party_custody_events e JOIN party_custody_lines l ON l.id=e.line_id
              JOIN items i ON i.id=l.item_id
              LEFT JOIN party_custody_line_terms ct ON ct.line_id=l.id
@@ -1877,7 +1877,12 @@ def print_party_custody_document(doc_id:str,user=Depends(require_user)):
            ' &nbsp; <b>To:</b> '+safe(doc['to_name'] or 'SMD premises')+'</p>')
     html+='<p><b>Recorded by:</b> '+safe(doc['username'])+' &nbsp; <b>Piece count:</b> '+str(len(distinct))+'</p>'
     html+='<p><b>Remarks:</b> '+safe(doc['note'])+'</p>'
-    html+='<p><b>Amount charged for this custody voucher: ₹0.</b> Returnable handover only; no sale, revenue, receivable or ownership transfer.</p>'
+    # Only claim zero charge when original issue terms prove it for every piece.
+    # Historical documents predate this field; never invent a financial amount.
+    if distinct and all(event['charge_inr']=='0' for event in distinct.values()):
+        html+='<p><b>Amount charged for this custody voucher: ₹0.</b> Returnable custody only; no sale or ownership transfer.</p>'
+    else:
+        html+='<p><b>Amount charged:</b> Not recorded for this legacy or mixed-evidence custody voucher. Verify original records.</p>'
     html+='<table><thead><tr><th>#</th><th>Unique tag</th><th>Piece description</th><th>Gross g</th><th>Fine g*</th><th>Diamond ct</th><th>Purpose</th><th>Expected return</th></tr></thead><tbody>'+rows+'</tbody></table>'
     html+='<p class="hint">*Fine weight is recorded per piece. Do not combine different metal types into one financial settlement. A custody memo is not an invoice and does not transfer legal ownership.</p>'
     html+='<div class="sign"><span>Issued / authorised by: __________________</span><span>Received by: __________________</span></div></body></html>'

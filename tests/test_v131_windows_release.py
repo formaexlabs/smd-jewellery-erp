@@ -57,4 +57,9 @@ def test_release_is_not_misrepresented_as_windows_tested():
     doc = (ROOT / 'docs' / 'v13-windows-release-gates.md').read_text()
     assert 'NOT compiled' in doc
     assert 'NOT yet tested' in doc
-    assert 'No GitHub repository has been created' in doc
+    assert 'already exists' in doc
+    assert 'does not publish to GitHub by default' in doc
+    script=(ROOT / 'release_smd_windows.ps1').read_text()
+    assert 'Verify-SMD-Review.ps1' in script
+    assert '[switch]$PublishGitHub' in script
+    assert 'if ($PublishGitHub -and -not $SkipGitHub)' in script

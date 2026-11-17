@@ -28,12 +28,15 @@ class Navigation(HTMLParser):
         if tag=='script':self.scripts.append(attrs.get('src',''))
 
 
-def test_all_20_modules_accessible_but_grouped():
+def test_all_21_destinations_accessible_in_two_workspaces():
     html=(ROOT/'static/index.html').read_text(encoding='utf-8')
     p=Navigation();p.feed(html)
-    assert len(p.views)==20
-    assert len(set(p.views))==20
-    assert p.summary==3  # Buying/selling, workshop, records/setup are collapsible.
+    assert len(p.views)==21
+    assert len(set(p.views))==21
+    assert p.summary==2  # Jewellery Inventory and Accounting are collapsible.
+    assert '<summary>Jewellery Inventory' in html
+    assert '<summary>Accounting' in html
+    assert p.views.count('issue')==1 and p.views.count('custody')==1
     assert 'id="global-find"' in html
     assert 'aria-current="page"' in html
     assert all(x.startswith('/static/') for x in p.scripts)
