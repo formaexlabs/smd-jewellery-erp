@@ -5,6 +5,8 @@ create a NEW application-data folder. Existing stock records are never replaced.
 """
 from __future__ import annotations
 
+from contextlib import closing
+
 import hashlib
 import json
 import os
@@ -92,8 +94,8 @@ def create_backup(db_path: Path | None = None, photos: Path | None = None,
         workspace = Path(workspace)
         snapshot = workspace / DB_NAME
         try:
-            with sqlite3.connect(database.as_uri() + "?mode=ro", uri=True) as src:
-                with sqlite3.connect(snapshot) as dst:
+            with closing(sqlite3.connect(database.as_uri() + "?mode=ro", uri=True)) as src:
+                with closing(sqlite3.connect(snapshot)) as dst:
                     src.backup(dst)  # Consistent online snapshot even with WAL mode.
         except sqlite3.DatabaseError as exc:
             raise RecoveryError("Could not make a consistent SQLite snapshot") from exc
@@ -103,7 +105,7 @@ def create_backup(db_path: Path | None = None, photos: Path | None = None,
             raise RecoveryError("Database exceeds the supported single-backup limit")
         # Only images actually referenced by the snapshot are included. If one
         # goes missing or changes while backing up, fail instead of silently losing it.
-        with sqlite3.connect(snapshot) as con:
+        with closing(sqlite3.connect(snapshot)) as con:
             image_rows = con.execute("SELECT storage_key,sha256 FROM item_images").fetchall()
         total = snapshot.stat().st_size
         for key, expected_hash in image_rows:
@@ -191,7 +193,7 @@ def verify_backup(archive: Path) -> dict:
                 with z.open(DB_NAME) as src, db_file.open("wb") as dst:
                     shutil.copyfileobj(src, dst, 1024 * 1024)
                 keys = set(_healthy_sqlite(db_file))
-                with sqlite3.connect(db_file) as snapshot:
+                with closing(sqlite3.connect(db_file)) as snapshot:
                     recorded_photos = snapshot.execute("SELECT storage_key,sha256 FROM item_images").fetchall()
                 if {"photos/" + k for k in keys} != set(files) - {DB_NAME}:
                     raise RecoveryError("The archive does not contain exactly the database's referenced photographs")
@@ -227,12 +229,12 @@ def restore_backup(archive: Path, destination: Path) -> dict:
         keys = _healthy_sqlite(stage / "smd.sqlite3")
         if len(keys) != result["photo_count"]:
             raise RecoveryError("Restored photo metadata is incomplete")
-        with sqlite3.connect(stage / "smd.sqlite3") as con:
+        with closing(sqlite3.connect(stage / "smd.sqlite3")) as con:
             rows = con.execute("SELECT storage_key,sha256 FROM item_images").fetchall()
             for key, expected in rows:
                 if not PHOTO_NAME.fullmatch("photos/" + key) or _sha256(stage / "photos" / key) != expected:
                     raise RecoveryError("A restored stock photograph does not match its source record")
-        with sqlite3.connect(stage / "smd.sqlite3") as con:
+        with closing(sqlite3.connect(stage / "smd.sqlite3")) as con, con:
             con.execute("DELETE FROM sessions")
         _healthy_sqlite(stage / "smd.sqlite3")
         os.replace(stage, target)
