@@ -7,6 +7,11 @@ $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
 Set-Location $PSScriptRoot
 
+# Run native process/probe tests on the packaging workstation (PowerShell 5.1).
+# They use only disposable temp files and never access customer stock data.
+Write-Host 'Checking real Windows Python probes and false-success launchers...' -ForegroundColor Cyan
+& (Join-Path $PSScriptRoot 'tests\windows_python_probe.ps1')
+
 # Locate a usable interpreter. The Windows 'py' launcher can exist even
 # when there is no Python runtime installed. Do not select it just by its name.
 $candidates = @()
