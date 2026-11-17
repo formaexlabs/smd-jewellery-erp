@@ -6,6 +6,14 @@ function service() {
   if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) {
     throw new Error('Private service environment is not configured');
   }
+  let endpoint;
+  try { endpoint = new URL(SUPABASE_URL); } catch {
+    throw new Error('Invalid Supabase URL');
+  }
+  if (endpoint.protocol !== 'https:' || endpoint.username || endpoint.password ||
+      endpoint.search || endpoint.hash) {
+    throw new Error('Supabase admin API requires an HTTPS endpoint without credentials');
+  }
   if (!serviceClient) {
     serviceClient = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, {
       auth: { persistSession: false, autoRefreshToken: false }
@@ -128,9 +136,15 @@ export default async function handler(req, res) {
     }
     const result = await client.rpc(name, args);
     if (result.error) {
-      // Never echo connection strings, internal SQL or user data in server logs.
-      if (result.error.code === '23505') return send(res, 409, { error: 'Email or receipt already exists' });
-      return send(res, 400, { error: 'The requested licensing change was rejected; check the email, receipt and subscription status' });
+      // Never echo connection strings, SQL or customer data in error messages.
+      const code = String(result.error.code || '');
+      if (code === '23505') return send(res, 409, { error: 'Email or receipt already exists' });
+      if (req.method === 'POST' && ['P0001', '23514', '22P02'].includes(code)) {
+        return send(res, 400, { error: 'Licence request rejected; verify the email, subscription state, and cash receipt' });
+      }
+      // GET has no form input: permission problems and RPC/service outages
+      // are infrastructure errors, not customer validation failures.
+      return send(res, 503, { error: 'Private licence database is temporarily unavailable' });
     }
     return send(res, 200, { data: result.data });
   } catch {
