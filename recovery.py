@@ -18,7 +18,7 @@ import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
 
-from local_storage import data_directory
+from smd_core.storage import data_directory
 
 PHOTO_NAME = re.compile(r"photos/[a-f0-9]{32}\.jpg\Z")
 MAX_DB_BYTES = 512 * 1024 * 1024
