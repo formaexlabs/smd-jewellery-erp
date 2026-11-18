@@ -12,7 +12,7 @@ function element(selector){
   innerHTML:'',value:'',textContent:'',hidden:false,open:false,
   classList:{add(){},remove(){},toggle(){}},
   addEventListener(){},focus(){},showModal(){this.open=true;},close(){this.open=false;},
-  setAttribute(){},removeAttribute(){},getAttribute(){return null;},querySelector(){return null;},
+  attributes:{},setAttribute(name,value){this.attributes[name]=value;},removeAttribute(name){delete this.attributes[name];},getAttribute(name){return this.attributes[name]??null;},querySelector(){return null;},
   setCustomValidity(message){this.validationMessage=message;},
   replaceChildren(){this.children=[];this.textContent='';},
   appendChild(child){this.children=this.children||[];this.children.push(child);},
@@ -56,8 +56,9 @@ async function run(){
  assert.match(dashboard,/In shop/);
  assert.match(dashboard,/With parties/);
  assert.match(dashboard,/Issue Jangad/);
- assert.match(dashboard,/data-action="custody-issue"/);
- assert.match(dashboard,/data-action="goto:tarij"/);
+ const stockHeader=dashboard.match(/<header class="desk-header">([\s\S]*?)<\/header>/)?.[1]||'';
+ assert.match(stockHeader,/<button[^>]*data-action="custody-issue"[^>]*>Issue Jangad<\/button>/);
+ assert.match(stockHeader,/<button[^>]*data-action="goto:tarij"[^>]*>Physical count<\/button>/);
  assert.match(dashboard,/Receive \/ transfer/);
  assert.match(dashboard,/Scan tag/);
  assert.match(dashboard,/<h2>Stock register<\/h2>/);
@@ -78,7 +79,11 @@ async function run(){
  assert.match(accounting,/Recent journal vouchers/);
  assert.match(accounting,/No journal vouchers posted yet/);
  assert.match(accounting,/Receive purchase/);
- assert.match(accounting,/Payments &amp; receipts/);
+ const accountingHeader=accounting.match(/<header class="desk-header">([\s\S]*?)<\/header>/)?.[1]||'';
+ assert.match(accountingHeader,/<button[^>]*data-action="goto:settlements"[^>]*>Payments &amp; receipts<\/button>/);
+ assert.match(accounting,/Loaded vouchers \(max 300\)/);
+ assert.match(accounting,/Loaded purchases \(max 300\)/);
+ assert.match(accounting,/Loaded dispatches \(max 300\)/);
  vm.runInContext("state.vouchers=[{voucher_no:'JV-0001',description:'Supplier <untrusted>',posted_at:'2026-11-18T12:00:00Z',lines:[{code:'A100',side:'DR',amount:'100.00',unit:'INR'}]}]",ctx);
  const withVoucher=vm.runInContext('accountingHome()',ctx);
  assert.match(withVoucher,/JV-0001/);
@@ -115,15 +120,30 @@ async function run(){
   'Photography should appear before the long technical weight and custody sections');
  assert.match(modal,/id="photo-preview"/);
  vm.runInContext("updatePhotoPreview([{name:'ring.jpg',type:'image/jpeg',size:2048}])",ctx);
- assert.equal(element('#new-item-photos').validationMessage,'');
+ assert.match(element('#new-item-photos').validationMessage,/Checking selected photographs/);
  assert.equal(imageUrls.length,1);
- assert(element('#photo-preview').children.length>=2,'Selected image preview not generated');
+ assert(element('#photo-preview').children.length>=2,'Selected preview frame not generated');
+ const thumb=()=>element('#photo-preview').children[1].children[0].children[0];
+ thumb().onload();
+ assert.equal(element('#new-item-photos').validationMessage,'');
+ assert.equal(element('#new-item-photos').attributes['aria-invalid'],'false');
+ vm.runInContext("updatePhotoPreview([{name:'ring.webp',type:'',size:200}])",ctx);
+ assert.match(element('#new-item-photos').validationMessage,/Checking selected photographs/);
+ thumb().onload();
+ assert.equal(element('#new-item-photos').validationMessage,'','Extension-known WebP without MIME should be accepted after preview');
+ vm.runInContext("updatePhotoPreview([{name:'damaged.jpg',type:'image/jpeg',size:200}])",ctx);
+ thumb().onerror();
+ assert.match(element('#new-item-photos').validationMessage,/Cannot preview damaged.jpg/);
+ assert.equal(element('#new-item-photos').attributes['aria-invalid'],'true');
  vm.runInContext("updatePhotoPreview([{name:'evil.svg',type:'image/svg+xml',size:200}])",ctx);
  assert.match(element('#new-item-photos').validationMessage,/JPEG, PNG or WebP/);
- assert.equal(revokedUrls.length,1,'Old preview URL must be revoked on change');
+ assert(revokedUrls.includes(imageUrls[0]),'Old preview URL should be revoked when selecting new files');
  vm.runInContext("updatePhotoPreview(Array.from({length:9},(_,i)=>({name:i+'.jpg',type:'image/jpeg',size:100})))",ctx);
  assert.match(element('#new-item-photos').validationMessage,/at most eight/);
+ vm.runInContext("updatePhotoPreview([{name:'one.jpg',type:'image/jpeg',size:100}])",ctx);
+ const lastPreviewUrl=imageUrls[imageUrls.length-1];
  vm.runInContext('releasePhotoPreview()',ctx);
+ assert(revokedUrls.includes(lastPreviewUrl),'Closing an active preview must release its blob URL');
  assert.match(modal,/type="file" accept="image\/jpeg,image\/png,image\/webp" name="photos"/);
  assert.match(modal,/value="JEWELLERY"/);
  assert(modal.includes("Design, size & hallmark"));
