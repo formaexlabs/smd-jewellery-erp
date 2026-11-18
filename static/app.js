@@ -110,26 +110,34 @@ function accountingHome(){
   `<div class="info-note">Internal bookkeeping only. This build does not provide certified statutory tax invoices, GST filing or customer subscription sign-in.</div>`;
 }
 
+// Operator-first inventory landing: show actual stock before secondary tools.
 async function dashboard(){
- const d=await api('/api/dashboard');
- const metrics=[['Tracked items',d.total_items,'Unique stock records'],['In SMD stock',d.items_in_vault,'Available in normal custody'],['With other people',d.jangad_out,'Outstanding Jangad'],['Reserved items',d.reserved_items,'Set aside for customer orders']];
- const tasks=[
-  {n:'01',title:'Add a jewellery piece',text:'Give every ring its own tag, weight and photo.',action:'item',tone:'mint',verb:'Add new piece'},
-  {n:'02',title:'Find a piece',text:'Search by tag, design, holder or weight.',action:'goto:inventory',tone:'sand',verb:'Open stock list'},
-  {n:'03',title:'Give stock to someone',text:'Issue 1 or 50 tagged pieces and track who has them.',action:'goto:issue',tone:'blue',verb:'Open jewellery issue'},
-  {n:'04',title:'Count physical stock',text:'Scan the pieces in a tray, vault or showroom.',action:'goto:tarij',tone:'lavender',verb:'Start stock counting'}
+ const [snapshot, register] = await Promise.all([api('/api/dashboard'),inventory({embedded:true})]);
+ const metrics=[
+  ['Total tags',snapshot.total_items],['In shop',snapshot.items_in_vault],
+  ['With parties',snapshot.jangad_out],['Reserved',snapshot.reserved_items]
  ];
- return `<section class="welcome-banner"><div><div class="eyebrow">INVENTORY MANAGEMENT</div><h1>Stock &amp; movement overview</h1><p>Every physical piece keeps its own tag, photograph, metal weights and custody history.</p></div><span class="welcome-mark" aria-hidden="true">SMD</span></section>`+
- `<section class="quick-tasks" aria-label="Common jewellery tasks">${tasks.map(t=>`<article class="quick-task ${t.tone}"><span class="quick-number">${t.n}</span><h2>${t.title}</h2><p>${t.text}</p>${button(t.verb,t.action,'outline quick-button')}</article>`).join('')}</section>`+
- `<div class="section-title section-title-spaced">Your stock at a glance <small>Figures are from the current stock book, not a physical count</small></div>`+
- `<div class="grid4">${metrics.map(x=>`<div class="card metric"><div class="label">${esc(x[0])}</div><div class="value stat-n">${x[1]}</div><div class="foot">${esc(x[2])}</div></div>`).join('')}</div>`+
- `<div class="splitgrid"><section class="card"><div class="section-title">Precious metals & stones <small>Recorded quantities</small></div>
- ${['GOLD','SILVER','PLATINUM'].map(m=>`<div class="barline"><div><strong>${m[0]+m.slice(1).toLowerCase()}</strong><br><span>Fine metal</span></div><div class="weight-val">${fmt(d.fine_metal_g[m])} <small>g</small></div></div>`).join('')}
- <div class="barline"><div><strong>Diamonds</strong><br><span>Recorded diamond weight</span></div><div class="weight-val">${fmt(d.diamond_ct)} <small>ct</small></div></div></section>
- <section class="card"><div class="section-title">Recent movements <small>Last ${d.recent.length}</small></div>
- ${d.recent.length?d.recent.map(m=>`<div class="barline"><div><strong>${esc(m.tag)}</strong><br><span>${esc(m.action.replaceAll('_',' '))} · ${esc(m.voucher_no)}</span></div><span>${esc(m.created_at.slice(0,10))}</span></div>`).join(''):empty('No movements yet','Create your first stock piece to begin.')}</section></div>`+
- workflowDirectory('inventory')+
- `<div class="info-note" role="note"><strong>Testing with SMD staff?</strong> Use sample data until stock, device connections, backups and business reports have been accepted for production use.</div>`;
+ return `<section class="operator-home" aria-label="Inventory Management">
+   <header class="desk-header">
+    <div><div class="eyebrow">INVENTORY MANAGEMENT</div>
+      <h1>Stock desk</h1><p>Search and act on individual jewellery tags. Every movement keeps its original ownership and stock value.</p></div>
+    <div class="desk-actions">
+      ${button('+ Add jewellery','item','primary')}
+      ${button('Issue Jangad','goto:issue','outline')}
+      ${button('Receive / transfer','goto:custody','outline')}
+      ${button('Scan tag','goto:hardware','outline')}
+    </div>
+   </header>
+   <div class="desk-figures" aria-label="Recorded stock position">
+    ${metrics.map(([label,value])=>`<div class="desk-figure"><span>${esc(label)}</span><strong class="stat-n">${esc(value)}</strong></div>`).join('')}
+    <div class="desk-figure desk-metal"><span>Fine gold in records</span><strong class="stat-n">${fmt(snapshot.fine_metal_g?.GOLD)} <small>g</small></strong></div>
+   </div>
+   <div class="desk-register">${register}</div>
+   ${snapshot.recent.length?`<section class="desk-recent" aria-label="Recent stock movements"><h2>Recent movements</h2>
+      <div class="desk-recent-rows">${snapshot.recent.slice(0,5).map(m=>`<div><strong class="code">${esc(m.tag)}</strong><span>${esc(m.action.replaceAll('_',' '))} · ${esc(m.voucher_no)}</span><time>${esc(m.created_at.slice(0,10))}</time></div>`).join('')}</div></section>`:''}
+   <div class="desk-tool-directory">${workflowDirectory('inventory')}</div>
+   <div class="info-note" role="note">Trial build: use fictional stock until device, financial and recovery acceptance has passed.</div>
+  </section>`;
 }
 async function inventory(){
  const f=state.invFilter;
