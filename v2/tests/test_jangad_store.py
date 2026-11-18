@@ -202,6 +202,21 @@ class JangadSqlitePilotTests(unittest.TestCase):
         with self.assertRaises(FileExistsError):
             self.db.backup_verified_new(backup,"T-A","OWNER")
 
+    def test_backup_does_not_export_another_tenant(self):
+        self.db.seed_fictional_tenant("T-B", "OWNER-B", [PilotArticle("RNG-0001", "OTHER", 200)])
+        dest = Path(self.temp.name) / "forbidden.db"
+        with self.assertRaises(StockConflict):
+            self.db.backup_verified_new(dest, "T-A", "OWNER")
+        self.assertFalse(dest.exists())
+
+    def test_viewer_cannot_backup_tenant_stock(self):
+        with closing(sqlite3.connect(self.path)) as con, con:
+            con.execute("INSERT INTO operators VALUES('T-A','VIEWER','VIEWER',1)")
+        dest = Path(self.temp.name) / "viewer.db"
+        with self.assertRaises(StockConflict):
+            self.db.backup_verified_new(dest, "T-A", "VIEWER")
+        self.assertFalse(dest.exists())
+
     def test_cannot_issue_to_same_legal_owner(self):
         self.db.create_draft("T-A","OWNER","JNG-SMD","SMD",["RNG-0001"],"D-SMD")
         with self.assertRaises(StockConflict):self.db.review_issue("T-A","OWNER","JNG-SMD")
