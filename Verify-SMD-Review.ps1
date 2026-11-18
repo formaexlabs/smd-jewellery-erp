@@ -94,10 +94,11 @@ try {
                                'static\operations_v09.js','static\operations_v10.js',
                                'license-admin\api\licenses.js','license-admin\src\main.js')) {
             $source = Join-Path $PSScriptRoot $relative
-            if (Test-Path $source -PathType Leaf) {
-                & $node.Source --check $source
-                if ($LASTEXITCODE -ne 0) { throw ('JavaScript syntax check failed: ' + $relative) }
+            if (-not (Test-Path $source -PathType Leaf)) {
+                throw ('Required JavaScript source is missing: ' + $relative)
             }
+            & $node.Source --check $source
+            if ($LASTEXITCODE -ne 0) { throw ('JavaScript syntax check failed: ' + $relative) }
         }
         $contract = Join-Path $PSScriptRoot 'tests\v11_ux_contract.js'
         if (-not (Test-Path $contract -PathType Leaf)) {
