@@ -44,6 +44,11 @@ class CustodyEvidenceTests(unittest.TestCase):
             self.assertEqual(actual.holder_id, "SMD" if tag not in result.outstanding("JNG-0078") else "Rajesh Jewellers")
         self.assertEqual(opening["RNG-0001"].holder_id, "SMD")
 
+    def test_opening_book_rejects_case_insensitive_duplicate_tags(self):
+        a = SampleArticle("RNG-0001")
+        b = SampleArticle("rng-0001")
+        with self.assertRaises(CustodyError): replay_custody({a.tag: a, b.tag: b}, [])
+
     def test_idempotent_duplicate_event(self):
         original = sample_book(1)
         e = issue("RNG-0001", 1)
