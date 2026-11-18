@@ -139,7 +139,7 @@ async function dashboard(){
    <div class="info-note" role="note">Trial build: use fictional stock until device, financial and recovery acceptance has passed.</div>
   </section>`;
 }
-async function inventory(){
+async function inventory({embedded=false}={}){
  const f=state.invFilter;
  const params=new URLSearchParams(Object.fromEntries(Object.entries(f).map(([k,v])=>[k,String(v)])));
  const result=await api('/api/inventory/search?'+params);
@@ -161,15 +161,23 @@ async function inventory(){
   ['Diamond & stone grades', [['stone_origin','Stone origin'],['stone_shape','Shape'],['stone_colour','Colour'],['stone_clarity','Clarity'],['stone_cut','Cut grade']]]
  ];
  const sortSelect=()=>`<label class="filter-label">Sort stock by<select data-inv-filter="sort_by">${sortGroups.map(([group,opts])=>`<optgroup label="${esc(group)}">${opts.map(([v,t])=>`<option value="${esc(v)}" ${f.sort_by===v?'selected':''}>${esc(t)}</option>`).join('')}</optgroup>`).join('')}</select><small>Sorting changes display order, never stock balances.</small></label>`;
- return header('STOCK RECORDS','Find & manage jewellery',`${result.total} matching unique pieces. Each tagged ring has its own photo, weight and history.`,button('+ New piece with photos','item')+button('Attach stock photos','bulkphotos','outline')+button('Import CSV / Excel','bulk','outline')+button('Print page labels','labelpage','outline tiny')+button('Open scanner','goto:hardware','outline tiny'))+
- `<div class="plain-tip"><strong>One piece = one tag.</strong> 500 unique rings are 500 records, even if their designs are similar. Use <strong>Attach stock photos</strong> to match a ZIP of TAG.jpg images, or open an item to upload individual photos.</div>`+
+ return (embedded?
+   `<header class="register-heading"><div><h2>Stock register</h2><p>${result.total} matching tagged pieces · recorded weights, locations and photographs</p></div><div class="register-actions">
+    ${button('Attach photos','bulkphotos','outline tiny')}
+    ${button('Import spreadsheet','bulk','outline tiny')}
+    ${button('All filters & grades','goto:inventory','outline tiny')}
+   </div></header>`:
+   header('STOCK RECORDS','Find & manage jewellery',`${result.total} matching unique pieces. Each tagged ring has its own photo, weight and history.`,
+    button('+ New piece with photos','item')+button('Attach stock photos','bulkphotos','outline')+button('Import CSV / Excel','bulk','outline')+button('Print page labels','labelpage','outline tiny')+button('Open scanner','goto:hardware','outline tiny')))+
+ (embedded?'':`<div class="plain-tip"><strong>One piece = one tag.</strong> 500 unique rings are 500 records, even if their designs are similar. Use <strong>Attach stock photos</strong> to match a ZIP of TAG.jpg images, or open an item to upload individual photos.</div>`)+
  `<div class="inventory-filters inventory-filters-simple"><label class="filter-label filter-search">Search jewellery <input id="inventory-search" autocomplete="off" placeholder="Enter stock tag, design or description…" value="${esc(f.q)}"></label>`+
  filterSelect('kind','Stock class',[['','All items'],...['JEWELLERY','DIAMOND','GEMSTONE','BULLION','LOOSE_METAL','OTHER'].map(v=>[v,v.replaceAll('_',' ')])])+
  filterSelect('metal','Metal',[['','All metals'],...['GOLD','SILVER','PLATINUM','NONE'].map(v=>[v,v])])+
  filterSelect('custody','Custody',[['','Any custody'],...['OWN_STOCK','JANGAD_OUT','JANGAD_IN','AT_KARIGAR','CLIENT_SAFE_CUSTODY','SOLD'].map(v=>[v,v.replaceAll('_',' ')])])+
- filterSelect('location_id','Location',[['','All locations'],...state.locations.map(l=>[l.id,l.name])])+
+ (embedded?'':filterSelect('location_id','Location',[['','All locations'],...state.locations.map(l=>[l.id,l.name])]))+
  filterSelect('party_id','Current holder',[['','All people'],...state.parties.map(p=>[p.id,p.name])])+
  sortSelect()+
+ (embedded?'':
  `<section class="advanced-filters" id="inventory-advanced" aria-labelledby="advanced-filter-heading"><div class="advanced-heading"><h2 id="advanced-filter-heading">Detailed stock filters</h2><p>All options are available. Choose only those you need; blank values do not narrow the results.</p></div><div class="advanced-fields">`+
  `<h3 class="filter-group-heading">Metal, design and production stage</h3>`+
  filterSelect('purity_grade_filter','Purity grade',[['','All fineness grades'],...['14K585','18K750','20K833','22K916','23K958','24KS995','24KF999','925','990'].map(v=>[v,v])])+
@@ -190,7 +198,8 @@ async function inventory(){
  `<label class="filter-label">Maximum gross (g)<input type="number" min="0" step="0.0001" data-inv-filter="max_gross_g" value="${esc(f.max_gross_g)}"></label>`+
  `<label class="filter-label">Minimum diamonds (ct)<input type="number" min="0" step="0.0001" data-inv-filter="min_diamond_ct" value="${esc(f.min_diamond_ct)}"></label>`+
  `<label class="filter-label">Maximum diamonds (ct)<input type="number" min="0" step="0.0001" data-inv-filter="max_diamond_ct" value="${esc(f.max_diamond_ct)}"></label>`+
- `</div></section><div class="filter-footer">${button('Clear filters','inventory-reset','outline tiny')}<span>${result.total} matches</span></div></div>`+
+ `</div></section>`)+
+ `<div class="filter-footer">${button('Clear filters','inventory-reset','outline tiny')}<span>${result.total} matches</span></div></div>`+
  `<div class="table-card"><div class="table-toolbar"><div><strong>${result.total}</strong> matching individual records · showing ${result.total?result.offset+1:0}–${Math.min(result.offset+result.items.length,result.total)}</div><div class="row">`+
  button('← Previous','invpage:'+Math.max(0,result.offset-f.limit),'outline tiny',result.offset===0?'disabled':'')+
  button('Next →','invpage:'+(result.offset+f.limit),'outline tiny',result.offset+f.limit>=result.total?'disabled':'')+
