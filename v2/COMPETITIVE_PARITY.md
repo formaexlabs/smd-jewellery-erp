@@ -45,6 +45,21 @@ At 900px use horizontal table scrolling **inside** register, with sticky identit
 
 AI is embedded into recognized tasks: photo/certificate draft, duplicate design suggestion, contextual search, Jangad reminder draft, variance explanation, accountant source inspection and troubleshooting; **no chatbot as the third main workspace**.
 
+## Additional market segments, without confusing the wholesale desk
+
+A competitive jewellery ERP may eventually need **retail POS**, old-gold exchange, repairs, made-to-order retail, customer bookings, B2B wholesale distribution, branch/warehouse transfers, consignment, supplier CRM, multi-currency international trading, employee authorization, tax integrations and e-commerce/channel stock synchronization. These are **conditional segment capabilities**, not permission to crowd the initial wholesale interface or advertise them as working.
+
+| Segment profile | Contextual functionality within the SAME two workspaces | Specific gate |
+| --- | --- | --- |
+| Wholesale / Zaveri Bazaar | Jobbed/tagged stock, B2B quotes, returnable Jangad, angadiya/dispatch evidence, party metal+INR balance, unfixed trade and invoicing | Multi-party, multi-tag partial returns; custody cost conservation; real source-linked debt |
+| Diamond trader | Single stones, mêlée/parcel sieve, purchase memo, lab-out/in, split/merge, worldwide currency and permitted market list updates | Carat/pcs/cost conservation, certified source evidence, currency locked at posting |
+| Jewellery manufacturer | Design/BOM, karigar issue/receipt, job stage, subcontracting, dust/recovery, rework, QC, hallmarking | Metal/stone stage reconciliation, approval for losses, karigar liability |
+| Retail counter | Barcode checkout, gold-rate pricing/making charges, HUID, quotes/orders, advance, sales return, old-gold exchange, repair slip and GST invoice scope | Double-entry sale/return, tax counsel acceptance, rate source/date, unit and provenance controls |
+| Multi-branch chain | Branch custody/ownership transfer, physical count, role permissions, synchronized stock and centralized accounts | Offline conflict policy, no double allocation, verified tenant isolation |
+| Omnichannel/export | Real stock catalog, inventory reservation, source-controlled merchant feeds, shipping, B2B reorder and FX pricing | Idempotent allocation, customer/party consent, secure integration and no oversell |
+
+**Interaction principle:** show the actual business capabilities for the selected company/role clearly in their respective workspace, with meaningful section headings and search. Do not show all segments as equal-priority empty tabs. Do not hide available advanced functionality behind a misleading "expert" setting either.
+
 ## Ordered engineering slices: no feature accumulation on disorganized code
 
 **A. Data trust / source contract first:** deterministic types and event references, typed API, local encrypted persistence design, snapshot/copy migration and hashes. Preserve old backend source behavior until signed off.
