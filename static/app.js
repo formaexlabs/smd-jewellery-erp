@@ -437,38 +437,73 @@ function classFields(d={}){
 }
 function extractClass(fd){return Object.fromEntries(classKeys.map(k=>[k,String(fd.get('class_'+k)||'')]));}
 
-function imagePicker(){return `<div class="wide photo-picker"><label for="new-item-photos"><strong>Choose jewellery photographs</strong><span>JPEG, PNG or WebP · up to 8 photographs · 5 MB each</span></label><input id="new-item-photos" type="file" accept="image/jpeg,image/png,image/webp" name="photos" multiple aria-label="Choose photos for this jewellery piece"><div id="photo-preview" class="photo-preview" aria-live="polite">No photos selected</div><small>Review photos before saving. Images are attached after the stock record is saved; EXIF/GPS metadata is stripped.</small></div>`;}
+function imagePicker(){return `<div class="wide photo-picker"><label for="new-item-photos"><strong>Choose jewellery photographs</strong><span id="new-item-photo-help">JPEG, PNG or WebP · up to 8 photographs · 5 MB each</span></label><input id="new-item-photos" aria-describedby="new-item-photo-help photo-preview" type="file" accept="image/jpeg,image/png,image/webp" name="photos" multiple aria-label="Choose photos for this jewellery piece"><div id="photo-preview" class="photo-preview" aria-live="polite">No photos selected</div><small>Review photos before saving. Images are attached after the stock record is saved; EXIF/GPS metadata is stripped.</small></div>`;}
 let photoPreviewUrls=[];
+let photoPreviewGeneration=0;
 function releasePhotoPreview(){
+ photoPreviewGeneration++;
  for(const url of photoPreviewUrls)URL.revokeObjectURL(url);
  photoPreviewUrls=[];
+}
+function setPhotoValidity(message,target){
+ const picker=$('#new-item-photos');
+ if(picker){
+  picker.setCustomValidity(message);
+  picker.setAttribute('aria-invalid',String(Boolean(message)));
+ }
+ target.classList.toggle('photo-preview-error',Boolean(message)&&message!=='Checking selected photographs...');
 }
 function updatePhotoPreview(files){
  const target=$('#photo-preview');
  if(!target)return;
  releasePhotoPreview();
+ const token=photoPreviewGeneration;
  target.replaceChildren();
  const chosen=Array.from(files||[]);
- const invalid=chosen.length>8?'Select at most eight images.':chosen.some(f=>!['image/jpeg','image/png','image/webp'].includes(f.type))?'Choose JPEG, PNG or WebP only.':chosen.some(f=>f.size>5*1024*1024)?'Each photograph must be 5 MB or smaller.':'';
- $('#new-item-photos')?.setCustomValidity(invalid);
- if(invalid){target.textContent=invalid;target.classList.add('photo-preview-error');return;}
- target.classList.remove('photo-preview-error');
+ const supported=['image/jpeg','image/png','image/webp'];
+ const invalid=chosen.length>8?'Select at most eight images.':
+  chosen.some(f=>(f.type&&!supported.includes(f.type))||(!f.type&&!/\.(jpe?g|png|webp)$/i.test(f.name)))?'Choose JPEG, PNG or WebP only.':
+  chosen.some(f=>f.size<=0||f.size>5*1024*1024)?'Each photograph must be larger than zero and 5 MB or smaller.':'';
+ setPhotoValidity(invalid,target);
+ if(invalid){target.textContent=invalid;return;}
  if(!chosen.length){target.textContent='No photos selected';return;}
+ setPhotoValidity('Checking selected photographs...',target);
  const message=document.createElement('p');
- message.textContent=chosen.length+' photo'+(chosen.length===1?'':'s')+' ready to upload after saving';
+ message.textContent='Checking '+chosen.length+' photograph'+(chosen.length===1?'':'s')+'...';
  target.appendChild(message);
  const gallery=document.createElement('div');gallery.className='photo-preview-grid';
+ let ready=0;
+ let failed=false;
+ function settle(ok,file){
+  if(token!==photoPreviewGeneration||failed)return;
+  if(!ok){
+   failed=true;
+   const error='Cannot preview '+file.name+'. Replace this photograph before saving.';
+   setPhotoValidity(error,target);
+   message.textContent=error;
+   return;
+  }
+  ready++;
+  if(ready===chosen.length){
+   setPhotoValidity('',target);
+   message.textContent=chosen.length+' photograph'+(chosen.length===1?'':'s')+' ready to upload after saving';
+  }
+ }
  for(const file of chosen){
   const frame=document.createElement('div');frame.className='photo-preview-frame';
-  const thumb=document.createElement('img');const url=URL.createObjectURL(file);
-  photoPreviewUrls.push(url);
+  const thumb=document.createElement('img');
+  const url=URL.createObjectURL(file);photoPreviewUrls.push(url);
+  thumb.onload=()=>{
+   if(typeof thumb.decode==='function')thumb.decode().then(()=>settle(true,file),()=>settle(false,file));
+   else settle(true,file);
+  };
+  thumb.onerror=()=>settle(false,file);
   thumb.src=url;thumb.alt='Selected jewellery photograph: '+file.name;
   const caption=document.createElement('span');caption.textContent=file.name;
   frame.appendChild(thumb);frame.appendChild(caption);gallery.appendChild(frame);
  }
  target.appendChild(gallery);
 }
-
 async function uploadPhotos(itemId,files){
  for(const f of files){
   const body=new FormData();body.append('photo',f);
