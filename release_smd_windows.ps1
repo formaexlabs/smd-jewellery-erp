@@ -26,6 +26,6 @@ if ($BuildInstaller) {
     & (Join-Path $PSScriptRoot 'build_windows_installer.ps1')
     if ($LASTEXITCODE -ne 0) { throw 'The optional Windows installer build failed' }
 }
-Write-Host 'Step 4 / 4: Release verification complete; GitHub source is never published by this script.'
+Write-Host 'Step 4 / 4: Build-stage checks finished; GitHub source is never published by this script.'
 Write-Host 'SMD Windows release preparation completed. For a normal installed app, run .\\build_windows_installer.ps1 (requires Inno Setup), then run Setup.exe once.'
 Write-Host 'Device, licence and Windows installer acceptance are still required before distributing to customers.'
