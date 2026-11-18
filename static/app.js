@@ -101,13 +101,39 @@ function workflowDirectory(workspace){
     ${button('Open','goto:'+id,'outline tiny')}
    </div>`).join('')}</div></section>`).join('')}</div></section>`;
 }
+// Accounting opens on posted evidence, not a collection of decorative cards.
 function accountingHome(){
- return header('ACCOUNTING WORKSPACE','Accounting',
-  'Purchases, sales, settlements and financial records remain connected to each piece and its source documents.',
-  button('Accounts & journals','goto:ledger')+button('Receive purchase','goto:purchases','outline'))+
-  `<div class="workspace-intro"><strong>Source documents first.</strong> Review cost, delivery and payment evidence before posting. A returnable ₹0 Jangad handover is not a sale or stock write-off.</div>`+
-  workflowDirectory('accounting')+
-  `<div class="info-note">Internal bookkeeping only. This build does not provide certified statutory tax invoices, GST filing or customer subscription sign-in.</div>`;
+ const vouchers=state.vouchers.slice(0,8);
+ const rows=vouchers.map(v=>`<tr><td><strong class="code">${esc(v.voucher_no)}</strong></td>
+   <td>${esc(v.description)}</td><td>${esc(String(v.posted_at||'').slice(0,10))}</td>
+   <td>${esc(v.lines?.map(l=>l.code+' '+l.side+' '+l.amount+' '+l.unit).join(' | ')||'—')}</td></tr>`).join('');
+ return `<section class="operator-home accounting-desk" aria-label="Accounting">
+  <header class="desk-header">
+    <div><div class="eyebrow">ACCOUNTING</div><h1>Accounting desk</h1>
+     <p>Work from purchase, sales and settlement documents. Review posted vouchers without changing their values.</p></div>
+    <div class="desk-actions">
+     ${button('Receive purchase','goto:purchases','primary')}
+     ${button('Customer order','goto:orders','outline')}
+     ${button('Payments & receipts','goto:settlements','outline')}
+     ${button('New journal','voucher','outline')}
+    </div>
+  </header>
+  <div class="desk-figures accounting-figures" aria-label="Book record counts">
+    <div class="desk-figure"><span>Ledger accounts</span><strong class="stat-n">${state.accounts.length}</strong></div>
+    <div class="desk-figure"><span>Posted vouchers</span><strong class="stat-n">${state.vouchers.length}</strong></div>
+    <div class="desk-figure"><span>Supplier receipts</span><strong class="stat-n">${state.purchases.length}</strong></div>
+    <div class="desk-figure"><span>Dispatch records</span><strong class="stat-n">${state.invoices.length}</strong></div>
+  </div>
+  <section class="desk-register" aria-label="Recently posted journals">
+   <header class="register-heading"><div><h2>Recent journal vouchers</h2><p>Recorded accounting entries, with their source references.</p></div>
+     <div class="register-actions">${button('Open full ledger','goto:ledger','outline tiny')}</div></header>
+   ${rows?table(['Voucher','Narration','Date','Balanced entries'],rows):
+     `<div class="desk-empty"><strong>No journal vouchers posted yet</strong><span>Start with your chart of accounts or an evidenced supplier purchase.</span>
+       ${button('Open accounts','goto:ledger','outline tiny')}</div>`}
+  </section>
+  <div class="desk-tool-directory">${workflowDirectory('accounting')}</div>
+  <div class="info-note">These are internal records, not certified statutory tax invoices or completed GST filing. Do not use a test build for real accounts.</div>
+ </section>`;
 }
 
 // Operator-first inventory landing: show actual stock before secondary tools.
