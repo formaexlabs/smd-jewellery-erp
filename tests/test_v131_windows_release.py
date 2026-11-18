@@ -124,7 +124,7 @@ def test_native_smoke_launch_uses_isolated_storage_and_no_real_owner_profile():
     assert "Test-Path -LiteralPath $expectedDb -PathType Leaf" in script
     assert "Remove-Item -LiteralPath $smokeRoot -Recurse -Force" in script
     assert "Stop-Process -Id $process.Id -Force" in script
-    assert "Join-Path $originalLocalAppData 'SMD Jewellery ERP\smd.sqlite3'" in script
+    assert r"Join-Path $originalLocalAppData 'SMD Jewellery ERP\smd.sqlite3'" in script
     assert "env.get('LOCALAPPDATA')" in storage
     assert "os.environ['SMD_DB_PATH']" in storage
 
