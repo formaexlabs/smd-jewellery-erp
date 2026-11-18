@@ -31,44 +31,24 @@
 <div id="app-shell" class="shell" hidden>
   <aside class="sidebar">
     <div class="brand"><span class="smd-logo-lockup smd-logo-sidebar" data-smd-brand><img class="smd-official-logo" src="/static/branding/smd-logo.png?v=13" alt="SMD — S. Mahendrakumar Devichand" hidden><span class="smd-logo-fallback" aria-label="SMD">SMD</span></span><div class="smd-brand-title"><strong>SMD</strong><span>JEWELLERY ERP</span></div></div>
-    <div class="nav-caption">YOUR WORKSPACE</div>
-    <nav id="nav" aria-label="Main navigation">
-      <div class="nav-group nav-group-main" aria-label="Home">
-        <button type="button" data-view="dashboard" class="active" aria-current="page"><span aria-hidden="true">◫</span> Home</button>
-      </div>
-      <section class="nav-group" aria-labelledby="nav-inventory-heading">
-        <h2 class="nav-group-label" id="nav-inventory-heading">Jewellery Inventory</h2>
-        <button type="button" data-view="inventory"><span aria-hidden="true">▦</span> Stock register &amp; item details</button>
-        <button type="button" data-view="diamonds"><span aria-hidden="true">◇</span> Diamond register</button>
-        <button type="button" data-view="issue"><span aria-hidden="true">⇢</span> Issue pieces to parties</button>
-        <button type="button" data-view="tarij"><span aria-hidden="true">▤</span> Physical stock count</button>
-        <button type="button" data-view="reconciliation"><span aria-hidden="true">◉</span> Stock audit &amp; discrepancies</button>
-        <button type="button" data-view="lifecycle"><span aria-hidden="true">◎</span> Piece history &amp; tracking</button>
-        <button type="button" data-view="audit"><span aria-hidden="true">⦿</span> Stock movement history</button>
-        <button type="button" data-view="hardware"><span aria-hidden="true">▣</span> Hardware workbench</button>
-        <button type="button" data-view="locations"><span aria-hidden="true">⌂</span> Vaults &amp; locations</button>
+    <div class="nav-caption">TWO WORKSPACES</div>
+    <nav id="nav" class="workspace-switcher" aria-label="Primary workspaces">
+      <section class="workspace-nav-group" aria-labelledby="nav-inventory-heading">
+        <h2 class="sr-only" id="nav-inventory-heading">Inventory Management</h2>
+        <button type="button" data-view="inventory-home" class="active" aria-current="page"><span aria-hidden="true">▦</span><span class="workspace-nav-text"><strong>Inventory Management</strong><small>Stock, Jangad, manufacturing &amp; physical control</small></span></button>
       </section>
-      <section class="nav-group" aria-labelledby="nav-accounting-heading">
-        <h2 class="nav-group-label" id="nav-accounting-heading">Accounting</h2>
-        <button type="button" data-view="purchases"><span aria-hidden="true">↧</span> Purchases</button>
-        <button type="button" data-view="orders"><span aria-hidden="true">▤</span> Customer orders</button>
-        <button type="button" data-view="invoices"><span aria-hidden="true">↥</span> Sales &amp; invoices</button>
-        <button type="button" data-view="returns"><span aria-hidden="true">↩</span> Customer returns</button>
-        <button type="button" data-view="custody"><span aria-hidden="true">⇄</span> Jangad / custody management</button>
-        <button type="button" data-view="jobs"><span aria-hidden="true">⌁</span> Manufacturing job bags</button>
-        <button type="button" data-view="production"><span aria-hidden="true">⚙</span> Production stages</button>
-        <button type="button" data-view="ledger"><span aria-hidden="true">▥</span> Accounts &amp; journals</button>
-        <button type="button" data-view="settlements"><span aria-hidden="true">₹</span> Payments &amp; receipts</button>
-        <button type="button" data-view="reports"><span aria-hidden="true">▥</span> Imports &amp; reports</button>
-        <button type="button" data-view="parties"><span aria-hidden="true">♧</span> People &amp; businesses</button>
+      <section class="workspace-nav-group" aria-labelledby="nav-accounting-heading">
+        <h2 class="sr-only" id="nav-accounting-heading">Accounting</h2>
+        <button type="button" data-view="accounting-home"><span aria-hidden="true">▤</span><span class="workspace-nav-text"><strong>Accounting</strong><small>Purchases, sales, payments &amp; books</small></span></button>
       </section>
     </nav>
+    <p class="workspace-nav-note">Choose a workspace. All its tools are grouped by everyday jobs on the next screen.</p>
     <button id="help-shortcuts" type="button" class="sidebar-help"><span aria-hidden="true">?</span> How workflows work</button>
     <div class="sidebar-bottom"><span class="signal"></span> LOCAL DESKTOP · v1.4</div>
   </aside>
   <div class="workspace">
     <header class="topbar">
-      <div class="crumb"><button id="mobile-menu" type="button" aria-label="Open menu" aria-expanded="false">☰</button><span class="desktop-crumb">Workspace</span><span class="chevron desktop-crumb">›</span><b id="crumb-label">Overview</b></div>
+      <div class="crumb"><button id="mobile-menu" type="button" aria-label="Open menu" aria-expanded="false">☰</button><span class="desktop-crumb">SMD</span><span class="chevron desktop-crumb">›</span><b id="crumb-label">Inventory Management</b></div>
       <div class="topbar-right">
         <label class="global-find"><span aria-hidden="true">⌕</span><span class="sr-only">Find an item anywhere in the application</span><input id="global-find" autocomplete="off" placeholder="Find a stock tag or design…" aria-label="Find a stock tag or design"><kbd>Ctrl K</kbd></label>
         <div class="header-actions"><span class="prototype">TEST BUILD</span><span id="current-user">Owner</span><button id="logout" class="outline tiny" type="button">Sign out</button></div>

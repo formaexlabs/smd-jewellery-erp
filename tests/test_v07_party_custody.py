@@ -290,12 +290,12 @@ def test_two_workspace_sidebar_and_inventory_issue_entry_point():
     html=(root/'static'/'index.html').read_text(encoding='utf-8')
     js=(root/'static'/'app.js').read_text(encoding='utf-8')
     # Workspace destinations stay visible without collapsed navigation groups.
-    assert 'id="nav-inventory-heading">Jewellery Inventory' in html
+    assert 'id="nav-inventory-heading">Inventory Management' in html
     assert 'id="nav-accounting-heading">Accounting' in html
     assert '<summary>Jewellery Inventory' not in html
     assert '<summary>Accounting' not in html
-    assert html.count('data-view="issue"')==1
-    assert html.count('data-view="custody"')==1
+    assert html.count('data-view="inventory-home"')==1
+    assert html.count('data-view="accounting-home"')==1
     assert 'issue:issueWorkspace' in js
     assert "button('Import stock Excel / CSV','bulk'" in js
     assert "['EXHIBITION','Exhibition']" in js

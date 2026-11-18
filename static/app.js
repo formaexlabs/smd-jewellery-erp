@@ -1,6 +1,14 @@
 /* Original SMD ERP prototype. No external trackers, paid libraries or remote APIs. */
 const $ = s => document.querySelector(s);
-const state = { view:'dashboard', user:null, items:[], locations:[], parties:[], jobs:[], counts:[], orders:[], diamonds:[], accounts:[], vouchers:[], purchases:[], invoices:[], invFilter:{q:'',kind:'',metal:'',custody:'',location_id:'',party_id:'',sort_by:'newest',sort_dir:'desc',limit:50,offset:0,purity_grade_filter:'',metal_colour:'',metal_form:'',jewellery_style:'',stone_shape:'',stone_colour:'',stone_clarity:'',stone_origin:'',stone_cut:'',work_stage:'',jewellery_type:'',min_gross_g:'',max_gross_g:'',min_diamond_ct:'',max_diamond_ct:''},currentPageTags:[],bulkReady:null,custodyParty:'',custodyOffset:0,custodySelection:[],lifecycleTag:'' };
+const state = { view:'inventory-home', user:null, items:[], locations:[], parties:[], jobs:[], counts:[], orders:[], diamonds:[], accounts:[], vouchers:[], purchases:[], invoices:[], invFilter:{q:'',kind:'',metal:'',custody:'',location_id:'',party_id:'',sort_by:'newest',sort_dir:'desc',limit:50,offset:0,purity_grade_filter:'',metal_colour:'',metal_form:'',jewellery_style:'',stone_shape:'',stone_colour:'',stone_clarity:'',stone_origin:'',stone_cut:'',work_stage:'',jewellery_type:'',min_gross_g:'',max_gross_g:'',min_diamond_ct:'',max_diamond_ct:''},currentPageTags:[],bulkReady:null,custodyParty:'',custodyOffset:0,custodySelection:[],lifecycleTag:'' };
+// Only two primary navigation destinations; specialist workflows live within them.
+const INVENTORY_PAGES=new Set(['inventory','diamonds','issue','custody','tarij','reconciliation','lifecycle','audit','hardware','locations','jobs','production','reports']);
+const ACCOUNTING_PAGES=new Set(['purchases','orders','invoices','returns','ledger','settlements','parties']);
+function workspaceForView(view){
+ if(view==='inventory-home'||view==='dashboard'||INVENTORY_PAGES.has(view))return 'inventory-home';
+ if(view==='accounting-home'||ACCOUNTING_PAGES.has(view))return 'accounting-home';
+ throw new Error('Unknown workspace destination: '+view);
+}
 function esc(v) { return String(v ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 function alertToast(s, error=false) { const t=$('#toast');t.textContent=s;t.className=error?'error':'';t.style.display='block';clearTimeout(window.toastTimer);window.toastTimer=setTimeout(()=>t.style.display='none',4200); }
 async function api(url,method='GET',data){
@@ -32,7 +40,7 @@ function go(view){
  state.view=view;
  $('.sidebar').classList.remove('open');$('#mobile-menu').setAttribute('aria-expanded','false');
  $('#nav button.active')?.classList.remove('active');$('#nav button[aria-current=page]')?.removeAttribute('aria-current');
- const link=$(`#nav button[data-view="${view}"]`);
+ const link=$(`#nav button[data-view="${workspaceForView(view)}"]`);
  link?.classList.add('active');link?.setAttribute('aria-current','page');
  window.scrollTo({top:0,behavior:'auto'});
  // The dashboard workflow button is removed by navigation; focus the new heading.
@@ -43,7 +51,7 @@ function go(view){
   if(heading){heading.setAttribute('tabindex','-1');heading.focus({preventScroll:true});}
  });
 }
-function navLabel(){return {dashboard:'Home',inventory:'Stock register & item details',issue:'Issue pieces to parties',jobs:'Artisan job bags',custody:'Jangad / custody management',parties:'People & businesses',locations:'Vaults & locations',tarij:'Count physical stock',reports:'Imports & reports',audit:'Movement history',orders:'Customer orders',purchases:'Receive purchases',invoices:'Sales records',diamonds:'Diamond register',ledger:'Accounts & journals',hardware:'Scan, weigh & print',production:'Production stages',reconciliation:'Resolve discrepancies',settlements:'Payments & receipts',lifecycle:'Piece history',returns:'Customer returns'}[state.view];}
+function navLabel(){return {'inventory-home':'Inventory Management','accounting-home':'Accounting',dashboard:'Inventory Management',inventory:'Stock register & item details',issue:'Issue pieces to parties',jobs:'Artisan job bags',custody:'Jangad / custody management',parties:'People & businesses',locations:'Vaults & locations',tarij:'Count physical stock',reports:'Imports & reports',audit:'Movement history',orders:'Customer orders',purchases:'Receive purchases',invoices:'Sales records',diamonds:'Diamond register',ledger:'Accounts & journals',hardware:'Scan, weigh & print',production:'Production stages',reconciliation:'Resolve discrepancies',settlements:'Payments & receipts',lifecycle:'Piece history',returns:'Customer returns'}[state.view];}
 function header(kicker,title,subtitle,buttons=''){return `<div class="page-head"><div><div class="eyebrow">${esc(kicker)}</div><h1>${esc(title)}</h1><p>${esc(subtitle)}</p></div><div class="head-btns">${buttons}</div></div>`;}
 function button(text,action,style='primary',extra=''){return `<button type="button" class="${style}" data-action="${action}" ${extra}>${text}</button>`;}
 function statusBadge(s){
@@ -59,14 +67,17 @@ let renderSerial=0;
 async function render(){
  const ticket=++renderSerial;
  $('#crumb-label').textContent=navLabel();$('#current-user').textContent=state.user?.username||'Owner';
- const views={dashboard:dashboard,inventory:inventory,issue:issueWorkspace,jobs:jobs,custody:custody,parties:parties,locations:locations,tarij:tarij,reports:reports,audit:audit,orders:orders,purchases:purchases,invoices:invoices,diamonds:diamonds,ledger:ledger,hardware:hardwareStation,production:productionView,reconciliation:reconciliationView,settlements:settlementsView,lifecycle:lifecycleView,returns:salesReturnsView};
+ const views={'inventory-home':dashboard,'accounting-home':accountingHome,dashboard:dashboard,inventory:inventory,issue:issueWorkspace,jobs:jobs,custody:custody,parties:parties,locations:locations,tarij:tarij,reports:reports,audit:audit,orders:orders,purchases:purchases,invoices:invoices,diamonds:diamonds,ledger:ledger,hardware:hardwareStation,production:productionView,reconciliation:reconciliationView,settlements:settlementsView,lifecycle:lifecycleView,returns:salesReturnsView};
  const searchInput=$('#inventory-search');
  const rememberFocus=document.activeElement===searchInput && searchInput;
  const cursor=rememberFocus?{start:searchInput.selectionStart,end:searchInput.selectionEnd}:null;
  try {
   const html=await views[state.view]();
   if(ticket!==renderSerial)return false; // Older asynchronous results must not replace a newer screen.
-  $('#content').innerHTML=html;
+  const home=workspaceForView(state.view);
+  const subview=state.view!==home && state.view!=='dashboard';
+  const returnLink=subview?'<nav class="workspace-path" aria-label="Current workspace"><span>'+(home==='inventory-home'?'INVENTORY MANAGEMENT':'ACCOUNTING')+'</span>'+button('← All '+(home==='inventory-home'?'inventory':'accounting')+' tools','goto:'+home,'outline tiny')+'</nav>':'';
+  $('#content').innerHTML=returnLink+html;
   if(cursor&&$('#inventory-search')){
    const updated=$('#inventory-search');updated.focus({preventScroll:true});
    updated.setSelectionRange(cursor.start,cursor.end);
@@ -75,40 +86,30 @@ async function render(){
  }catch(e){if(ticket===renderSerial)$('#content').innerHTML=empty('Unable to load',e.message);return false;}
 }
 // Every workspace remains accessible; descriptions lead with the task outcome.
-function workflowDirectory(){
- const groups=[
-  {name:'Jewellery Inventory',note:'Find, hand over and reconcile individual jewellery pieces.',entries:[
-   ['inventory','Stock register','Find tagged items, photos, weights and details.'],
-   ['diamonds','Diamond register','Record loose diamonds and their grading details.'],
-   ['issue','Issue pieces','Send exhibitions, samples or returnable Jangad at ₹0 charge.'],
-   ['tarij','Physical stock count','Scan what is actually present and compare it with the book.'],
-   ['reconciliation','Stock discrepancies','Investigate differences without overwriting stock.'],
-   ['lifecycle','Piece history','Follow each tag across purchases, custody and sales.'],
-   ['audit','Movement history','Review source vouchers and recorded movements.'],
-   ['hardware','Scanner, scale & labels','Work with barcode scanners, scales and tag printers.'],
-   ['locations','Vaults & locations','Record where pieces are held.']]},
-  {name:'Accounting',note:'Work with purchases, sales, manufacturing and reports.',entries:[
-   ['purchases','Purchases','Record purchased items and evidenced source costs.'],
-   ['orders','Customer orders','Reserve individual tagged pieces.'],
-   ['invoices','Sales & dispatch','Inspect internal invoices and outgoing stock.'],
-   ['returns','Customer returns','Link returned goods to their original sale.'],
-   ['custody','Jangad / custody','See outstanding pieces, returns and party transfers.'],
-   ['jobs','Karigar job bags','Record jewellery sent to and received from artisans.'],
-   ['production','Production stages','Review work stages, inputs, recoveries and losses.'],
-   ['ledger','Accounts & journals','Inspect balanced INR and metal-unit postings.'],
-   ['settlements','Payments & receipts','Record payments with source references.'],
-   ['reports','Imports & reports','Import stock and inspect book valuation summaries.'],
-   ['parties','People & businesses','Manage customers, recipients and suppliers.']]}
- ];
- return `<section class="workflow-directory" aria-labelledby="all-workflows-title">
-  <div class="section-title"><h2 id="all-workflows-title">Every tool, clearly organised</h2><p>Nothing is hidden behind an expert mode. Choose a task to open its full controls.</p></div>
+// Group task launchers by business intent; never remove the specialist views.
+const WORKSPACE_SECTIONS={"inventory":[{"name":"Stock & identification","note":"One tag per physical piece; photos, metal and stone data stay with it.","entries":[["inventory","Stock register","Find, sort, attach photos and inspect tagged pieces."],["diamonds","Loose diamonds","Carats, shape, colour, clarity and certificates."],["locations","Vaults & locations","Find where each piece is physically kept."],["reports","Stock imports & reports","Validate batch imports and inspect recorded values."]]},{"name":"Jangad, issues & reconciliation","note":"Temporary custody never means a sale or a zero-valued inventory write-off.","entries":[["issue","Issue for approval","Give selected tags to a party for returnable approval or exhibition."],["custody","Jangad & return","Track the holder, due date, partial returns and transfers."],["tarij","Physical stock count","Scan a tray or vault and compare against the stock book."],["reconciliation","Stock discrepancies","Investigate differences without silent stock adjustments."],["lifecycle","Piece history","Trace the life of a physical tag."],["audit","Stock movement audit","Inspect movements and their source vouchers."]]},{"name":"Manufacturing & equipment","note":"Track individual jobs, material movements and real hardware.","entries":[["jobs","Karigar job bags","Issue work to an artisan and receive finished pieces."],["production","Production stages","Track metal input, recovery, stage and output."],["hardware","Scanners, scales & labels","Use barcode readers, weighing interfaces and label print."]]}],"accounting":[{"name":"Sales & procurement","note":"Keep orders, cost evidence and dispatches linked to their source records.","entries":[["purchases","Supplier purchases","Receive tagged items with evidenced costs."],["orders","Customer orders","Quotes, reservations, confirmations and dispatch."],["invoices","Sales & dispatch","See linked stock, internal invoices and costs."],["returns","Customer returns","Review original-sale linked return records."]]},{"name":"Ledgers & counterparties","note":"Follow every posting and record who owes or holds what.","entries":[["ledger","Accounts & journals","Review balanced INR and metal-unit journals."],["settlements","Payments & receipts","Track money with source references."],["parties","People & businesses","Customers, suppliers and artisans."]]}]};
+function workflowDirectory(workspace){
+ const groups=WORKSPACE_SECTIONS[workspace];
+ if(!groups)throw Error('Unknown workspace directory: '+workspace);
+ const title=workspace==='inventory'?'Inventory tools by operation':'Accounting tools by operation';
+ return `<section class="workflow-directory" aria-labelledby="workspace-tasks-title">
+  <div class="section-title"><h2 id="workspace-tasks-title">${title}</h2><p>Every specialist tool is available here, grouped around the work you need to finish.</p></div>
   <div class="workflow-columns">${groups.map(g=>`<section class="workflow-group" aria-label="${esc(g.name)}">
-    <h3>${esc(g.name)}</h3><p class="workflow-intro">${esc(g.note)}</p>
-    <div class="workflow-rows">${g.entries.map(([id,label,detail])=>`<div class="workflow-row">
-       <div><strong>${esc(label)}</strong><span>${esc(detail)}</span></div>
-       ${button('Open '+esc(label),'goto:'+id,'outline tiny')}
-    </div>`).join('')}</div></section>`).join('')}</div></section>`;
+   <h3>${esc(g.name)}</h3><p class="workflow-intro">${esc(g.note)}</p>
+   <div class="workflow-rows">${g.entries.map(([id,label,detail])=>`<div class="workflow-row">
+    <div><strong>${esc(label)}</strong><span>${esc(detail)}</span></div>
+    ${button('Open','goto:'+id,'outline tiny')}
+   </div>`).join('')}</div></section>`).join('')}</div></section>`;
 }
+function accountingHome(){
+ return header('ACCOUNTING WORKSPACE','Accounting',
+  'Purchases, sales, settlements and financial records remain connected to each piece and its source documents.',
+  button('Accounts & journals','goto:ledger')+button('Receive purchase','goto:purchases','outline'))+
+  `<div class="workspace-intro"><strong>Source documents first.</strong> Review cost, delivery and payment evidence before posting. A returnable ₹0 Jangad handover is not a sale or stock write-off.</div>`+
+  workflowDirectory('accounting')+
+  `<div class="info-note">Internal bookkeeping only. This build does not provide certified statutory tax invoices, GST filing or customer subscription sign-in.</div>`;
+}
+
 async function dashboard(){
  const d=await api('/api/dashboard');
  const metrics=[['Tracked items',d.total_items,'Unique stock records'],['In SMD stock',d.items_in_vault,'Available in normal custody'],['With other people',d.jangad_out,'Outstanding Jangad'],['Reserved items',d.reserved_items,'Set aside for customer orders']];
@@ -118,7 +119,7 @@ async function dashboard(){
   {n:'03',title:'Give stock to someone',text:'Issue 1 or 50 tagged pieces and track who has them.',action:'goto:issue',tone:'blue',verb:'Open jewellery issue'},
   {n:'04',title:'Count physical stock',text:'Scan the pieces in a tray, vault or showroom.',action:'goto:tarij',tone:'lavender',verb:'Start stock counting'}
  ];
- return `<section class="welcome-banner"><div><div class="eyebrow">YOUR DAILY WORKSPACE</div><h1>What would you like to do?</h1><p>Start with a task. The software will keep each piece's details and movement history together.</p></div><span class="welcome-mark" aria-hidden="true">SMD</span></section>`+
+ return `<section class="welcome-banner"><div><div class="eyebrow">INVENTORY MANAGEMENT</div><h1>Stock &amp; movement overview</h1><p>Every physical piece keeps its own tag, photograph, metal weights and custody history.</p></div><span class="welcome-mark" aria-hidden="true">SMD</span></section>`+
  `<section class="quick-tasks" aria-label="Common jewellery tasks">${tasks.map(t=>`<article class="quick-task ${t.tone}"><span class="quick-number">${t.n}</span><h2>${t.title}</h2><p>${t.text}</p>${button(t.verb,t.action,'outline quick-button')}</article>`).join('')}</section>`+
  `<div class="section-title section-title-spaced">Your stock at a glance <small>Figures are from the current stock book, not a physical count</small></div>`+
  `<div class="grid4">${metrics.map(x=>`<div class="card metric"><div class="label">${esc(x[0])}</div><div class="value stat-n">${x[1]}</div><div class="foot">${esc(x[2])}</div></div>`).join('')}</div>`+
@@ -127,7 +128,7 @@ async function dashboard(){
  <div class="barline"><div><strong>Diamonds</strong><br><span>Recorded diamond weight</span></div><div class="weight-val">${fmt(d.diamond_ct)} <small>ct</small></div></div></section>
  <section class="card"><div class="section-title">Recent movements <small>Last ${d.recent.length}</small></div>
  ${d.recent.length?d.recent.map(m=>`<div class="barline"><div><strong>${esc(m.tag)}</strong><br><span>${esc(m.action.replaceAll('_',' '))} · ${esc(m.voucher_no)}</span></div><span>${esc(m.created_at.slice(0,10))}</span></div>`).join(''):empty('No movements yet','Create your first stock piece to begin.')}</section></div>`+
- workflowDirectory()+
+ workflowDirectory('inventory')+
  `<div class="info-note" role="note"><strong>Testing with SMD staff?</strong> Use sample data until stock, device connections, backups and business reports have been accepted for production use.</div>`;
 }
 async function inventory(){
@@ -144,17 +145,23 @@ async function inventory(){
  <td class="stat-n">${Number(i.diamond_ct)?fmt(i.diamond_ct)+' ct':'—'}<div class="muted small">${esc(i.size_label?'Size '+i.size_label:'')}</div></td>
  <td><strong>${esc(i.custodian_name||i.location_code||'Location missing')}</strong><div class="muted small">${!i.location_code?'Location missing — needs review':i.custodian_name?'With recipient':'In store/location'}</div></td>
  <td>${statusBadge(i.custody)}${i.reserved_order_id?'<div><span class="pill out">RESERVED</span></div>':''}</td>
- <td>${button('View details','detail:'+i.id,'outline tiny')}</td></tr>`).join('');
+ <td>${button('Details & photos','detail:'+i.id,'outline tiny')}</td></tr>`).join('');
  const filterSelect=(name,label,opts)=>`<label class="filter-label">${esc(label)}<select data-inv-filter="${name}">${opts.map(([v,t])=>`<option value="${esc(v)}" ${String(f[name])===String(v)?'selected':''}>${esc(t)}</option>`).join('')}</select></label>`;
- return header('STOCK RECORDS','Find & manage jewellery',`${result.total} matching unique pieces. Each tagged ring has its own photo, weight and history.`,button('+ Add a piece','item')+button('Import Excel / CSV','bulk','outline')+button('More actions','inventory-more','outline'))+
- `<div class="plain-tip"><strong>One piece = one tag.</strong> 500 unique rings are 500 records, even if their designs are similar. Select a piece to see its photos and entire history.</div>`+
+ const sortGroups=[
+  ['Everyday stock', [['newest','Date added'],['tag','Stock tag'],['style','Design / SKU'],['jewellery_type','Jewellery type'],['gross_weight','Gross weight (g)'],['fine_weight','Fine metal (g)'],['diamond_carats','Total diamond (ct)'],['location','Location'],['custody','Custody status'],['holder','Current holder']]],
+  ['Metal & manufacture', [['fineness','Fineness (ppt)'],['purity_grade','Purity grade'],['metal_colour','Metal colour'],['metal_form','Metal form'],['jewellery_style','Style'],['work_stage','Production stage']]],
+  ['Diamond & stone grades', [['stone_origin','Stone origin'],['stone_shape','Shape'],['stone_colour','Colour'],['stone_clarity','Clarity'],['stone_cut','Cut grade']]]
+ ];
+ const sortSelect=()=>`<label class="filter-label">Sort stock by<select data-inv-filter="sort_by">${sortGroups.map(([group,opts])=>`<optgroup label="${esc(group)}">${opts.map(([v,t])=>`<option value="${esc(v)}" ${f.sort_by===v?'selected':''}>${esc(t)}</option>`).join('')}</optgroup>`).join('')}</select><small>Sorting changes display order, never stock balances.</small></label>`;
+ return header('STOCK RECORDS','Find & manage jewellery',`${result.total} matching unique pieces. Each tagged ring has its own photo, weight and history.`,button('+ New piece with photos','item')+button('Attach stock photos','bulkphotos','outline')+button('Import CSV / Excel','bulk','outline')+button('Print page labels','labelpage','outline tiny')+button('Open scanner','goto:hardware','outline tiny'))+
+ `<div class="plain-tip"><strong>One piece = one tag.</strong> 500 unique rings are 500 records, even if their designs are similar. Use <strong>Attach stock photos</strong> to match a ZIP of TAG.jpg images, or open an item to upload individual photos.</div>`+
  `<div class="inventory-filters inventory-filters-simple"><label class="filter-label filter-search">Search jewellery <input id="inventory-search" autocomplete="off" placeholder="Enter stock tag, design or description…" value="${esc(f.q)}"></label>`+
  filterSelect('kind','Stock class',[['','All items'],...['JEWELLERY','DIAMOND','GEMSTONE','BULLION','LOOSE_METAL','OTHER'].map(v=>[v,v.replaceAll('_',' ')])])+
  filterSelect('metal','Metal',[['','All metals'],...['GOLD','SILVER','PLATINUM','NONE'].map(v=>[v,v])])+
  filterSelect('custody','Custody',[['','Any custody'],...['OWN_STOCK','JANGAD_OUT','JANGAD_IN','AT_KARIGAR','CLIENT_SAFE_CUSTODY','SOLD'].map(v=>[v,v.replaceAll('_',' ')])])+
  filterSelect('location_id','Location',[['','All locations'],...state.locations.map(l=>[l.id,l.name])])+
  filterSelect('party_id','Current holder',[['','All people'],...state.parties.map(p=>[p.id,p.name])])+
- filterSelect('sort_by','Sort by',[['newest','Date added'],['tag','Tag'],['style','Style/SKU'],['jewellery_type','Jewellery type'],['gross_weight','Gross grams'],['fine_weight','Fine grams'],['diamond_carats','Diamond carats'],['location','Location'],['custody','Custody'],['holder','Current holder'],['fineness','Fineness (ppt)'],['purity_grade','Purity grade'],['metal_colour','Metal colour'],['metal_form','Material form'],['jewellery_style','Jewellery style'],['stone_origin','Diamond origin'],['stone_shape','Stone shape'],['stone_colour','Stone colour'],['stone_clarity','Clarity'],['stone_cut','Cut grade'],['work_stage','Work stage']])+
+ sortSelect()+
  `<section class="advanced-filters" id="inventory-advanced" aria-labelledby="advanced-filter-heading"><div class="advanced-heading"><h2 id="advanced-filter-heading">Detailed stock filters</h2><p>All options are available. Choose only those you need; blank values do not narrow the results.</p></div><div class="advanced-fields">`+
  `<h3 class="filter-group-heading">Metal, design and production stage</h3>`+
  filterSelect('purity_grade_filter','Purity grade',[['','All fineness grades'],...['14K585','18K750','20K833','22K916','23K958','24KS995','24KF999','925','990'].map(v=>[v,v])])+
@@ -170,7 +177,7 @@ async function inventory(){
  filterSelect('stone_clarity','Clarity',[['','All clarities'],...['FL','IF','VVS1','VVS2','VS1','VS2','SI1','SI2','I1','I2','I3'].map(v=>[v,v])])+
  filterSelect('stone_cut','Cut quality',[['','Any cut'],...['EXCELLENT','VERY_GOOD','GOOD','FAIR','POOR','NOT_GRADED','UNKNOWN'].map(v=>[v,v])])+
  `<h3 class="filter-group-heading">Weight ranges and sort order</h3>`+
- filterSelect('sort_dir','Direction',[['desc','High → low / newest'],['asc','Low → high / oldest']])+
+ filterSelect('sort_dir','Sort order',[['desc','Descending (newest, largest or Z → A)'],['asc','Ascending (oldest, smallest or A → Z)']])+
  `<label class="filter-label">Minimum gross (g)<input type="number" min="0" step="0.0001" data-inv-filter="min_gross_g" value="${esc(f.min_gross_g)}"></label>`+
  `<label class="filter-label">Maximum gross (g)<input type="number" min="0" step="0.0001" data-inv-filter="max_gross_g" value="${esc(f.max_gross_g)}"></label>`+
  `<label class="filter-label">Minimum diamonds (ct)<input type="number" min="0" step="0.0001" data-inv-filter="min_diamond_ct" value="${esc(f.min_diamond_ct)}"></label>`+
@@ -184,7 +191,7 @@ async function inventory(){
 async function jobs(){
  let body=state.jobs.map(j=>`<tr><td><strong class="code">${esc(j.bag_no)}</strong></td><td>${esc(j.item_tag)}</td><td>${esc(j.karigar)}</td><td>${esc(j.process)}</td><td>${statusBadge(j.status==='ISSUED'?'AT_KARIGAR':'OWN_STOCK')}</td><td>${esc(j.created_at.slice(0,10))}</td><td>${j.status==='ISSUED'?button('Receive','receive:'+j.id,'outline tiny'):'Closed'}</td></tr>`).join('');
  return header('Manufacturing operations','Job bags','Issue material to artisans and record production custody in one auditable workflow.',button('+ Issue job bag','job'))+
- `<div class="explain">Job bags record who physically holds a piece and when it comes back. For metal input, output, recovery and labour, open Production stages in Accounting. These are linked but different records.</div>`+
+ `<div class="explain">Job bags record who physically holds a piece and when it comes back. For metal input, output, recovery and labour, open Production stages under Inventory Management. These are linked but different records.</div>`+
  table(['Bag','Stock tag','Artisan','Process','Status','Created','Action'],body||`<tr><td colspan="7">${empty('No job bags','Issue an owned stock unit to a registered Karigar to get started.')}</td></tr>`);
 }
 
@@ -382,7 +389,7 @@ function classFields(d={}){
 }
 function extractClass(fd){return Object.fromEntries(classKeys.map(k=>[k,String(fd.get('class_'+k)||'')]));}
 
-function imagePicker(){return `<label class="wide">Photographs (optional, up to 8 per item)<input type="file" accept="image/jpeg,image/png,image/webp" name="photos" multiple><small>Each image max 5 MB. Exif/GPS metadata is removed on upload. Files stay private to the signed-in application.</small></label>`;}
+function imagePicker(){return `<label class="wide photo-picker"><strong>Choose jewellery photographs</strong><span>JPEG, PNG or WebP · up to 8 photos · 5 MB each</span><input type="file" accept="image/jpeg,image/png,image/webp" name="photos" multiple aria-label="Choose photos for this jewellery piece"><small>Photos are attached after saving the piece; location metadata is stripped. They remain private.</small></label>`;}
 async function uploadPhotos(itemId,files){
  for(const f of files){
   const body=new FormData();body.append('photo',f);
@@ -749,13 +756,6 @@ async function actionClick(action){
   state.invFilter={q:'',kind:'',metal:'',custody:'',location_id:'',party_id:'',sort_by:'newest',sort_dir:'desc',limit:50,offset:0,purity_grade_filter:'',metal_colour:'',metal_form:'',jewellery_style:'',stone_shape:'',stone_colour:'',stone_clarity:'',stone_origin:'',stone_cut:'',work_stage:'',jewellery_type:'',min_gross_g:'',max_gross_g:'',min_diamond_ct:'',max_diamond_ct:''};
   // Detailed filters are always visible; resetting values simply re-renders the list.
   await render();return;
- }
- if(action==='inventory-more'){
-  showModal('More inventory actions',`<div class="action-menu">
-   ${button('Match photos from a ZIP','bulkphotos','outline')}
-   ${button('Print labels for this page','labelpage','outline')}
-   ${button('Open barcode scanner','goto:hardware','outline')}
-   </div>`);return;
  }
  if(action.startsWith('hw-')){await hardwareAction(action);return;}
  if(action.startsWith('op-')){await opsAction(action);return;}
