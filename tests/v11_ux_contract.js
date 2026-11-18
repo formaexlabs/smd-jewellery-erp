@@ -12,7 +12,7 @@ function element(selector){
   innerHTML:'',value:'',textContent:'',hidden:false,open:false,
   classList:{add(){},remove(){},toggle(){}},
   addEventListener(){},focus(){},showModal(){this.open=true;},close(){this.open=false;},
-  setAttribute(){},getAttribute(){return null;},querySelector(){return null;},
+  setAttribute(){},removeAttribute(){},getAttribute(){return null;},querySelector(){return null;},
   setSelectionRange(){},scrollTop:0,
  });
  return ui.get(selector);
