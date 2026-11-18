@@ -36,8 +36,8 @@
       <div class="nav-group nav-group-main" aria-label="Home">
         <button type="button" data-view="dashboard" class="active" aria-current="page"><span aria-hidden="true">◫</span> Home</button>
       </div>
-      <details class="nav-group" open>
-        <summary>Jewellery Inventory <span class="nav-arrow" aria-hidden="true">⌄</span></summary>
+      <section class="nav-group" aria-labelledby="nav-inventory-heading">
+        <h2 class="nav-group-label" id="nav-inventory-heading">Jewellery Inventory</h2>
         <button type="button" data-view="inventory"><span aria-hidden="true">▦</span> Stock register &amp; item details</button>
         <button type="button" data-view="diamonds"><span aria-hidden="true">◇</span> Diamond register</button>
         <button type="button" data-view="issue"><span aria-hidden="true">⇢</span> Issue pieces to parties</button>
@@ -47,9 +47,9 @@
         <button type="button" data-view="audit"><span aria-hidden="true">⦿</span> Stock movement history</button>
         <button type="button" data-view="hardware"><span aria-hidden="true">▣</span> Hardware workbench</button>
         <button type="button" data-view="locations"><span aria-hidden="true">⌂</span> Vaults &amp; locations</button>
-      </details>
-      <details class="nav-group" open>
-        <summary>Accounting <span class="nav-arrow" aria-hidden="true">⌄</span></summary>
+      </section>
+      <section class="nav-group" aria-labelledby="nav-accounting-heading">
+        <h2 class="nav-group-label" id="nav-accounting-heading">Accounting</h2>
         <button type="button" data-view="purchases"><span aria-hidden="true">↧</span> Purchases</button>
         <button type="button" data-view="orders"><span aria-hidden="true">▤</span> Customer orders</button>
         <button type="button" data-view="invoices"><span aria-hidden="true">↥</span> Sales &amp; invoices</button>
@@ -61,9 +61,9 @@
         <button type="button" data-view="settlements"><span aria-hidden="true">₹</span> Payments &amp; receipts</button>
         <button type="button" data-view="reports"><span aria-hidden="true">▥</span> Imports &amp; reports</button>
         <button type="button" data-view="parties"><span aria-hidden="true">♧</span> People &amp; businesses</button>
-      </details>
+      </section>
     </nav>
-    <button id="help-shortcuts" type="button" class="sidebar-help"><span aria-hidden="true">?</span> How to use SMD ERP</button>
+    <button id="help-shortcuts" type="button" class="sidebar-help"><span aria-hidden="true">?</span> How workflows work</button>
     <div class="sidebar-bottom"><span class="signal"></span> LOCAL DESKTOP · v1.4</div>
   </aside>
   <div class="workspace">

@@ -289,8 +289,11 @@ def test_two_workspace_sidebar_and_inventory_issue_entry_point():
     root=Path(__file__).resolve().parents[1]
     html=(root/'static'/'index.html').read_text(encoding='utf-8')
     js=(root/'static'/'app.js').read_text(encoding='utf-8')
-    assert '<summary>Jewellery Inventory' in html
-    assert '<summary>Accounting' in html
+    # Workspace destinations stay visible without collapsed navigation groups.
+    assert 'id="nav-inventory-heading">Jewellery Inventory' in html
+    assert 'id="nav-accounting-heading">Accounting' in html
+    assert '<summary>Jewellery Inventory' not in html
+    assert '<summary>Accounting' not in html
     assert html.count('data-view="issue"')==1
     assert html.count('data-view="custody"')==1
     assert 'issue:issueWorkspace' in js

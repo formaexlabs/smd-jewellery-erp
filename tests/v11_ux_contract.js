@@ -12,7 +12,7 @@ function element(selector){
   innerHTML:'',value:'',textContent:'',hidden:false,open:false,
   classList:{add(){},remove(){},toggle(){}},
   addEventListener(){},focus(){},showModal(){this.open=true;},close(){this.open=false;},
-  setAttribute(){},getAttribute(){return null;},querySelector(){return null;},
+  setAttribute(){},removeAttribute(){},getAttribute(){return null;},querySelector(){return null;},
   setSelectionRange(){},scrollTop:0,
  });
  return ui.get(selector);
@@ -47,22 +47,32 @@ async function run(){
  assert.equal((dashboard.match(/class="quick-task /g)||[]).length,4);
  assert.match(dashboard,/Give stock to someone/);
  assert.match(dashboard,/Count physical stock/);
+ assert.match(dashboard,/Every tool, clearly organised/);
+ assert.match(dashboard,/Jangad \/ custody/);
+ assert.match(dashboard,/Production stages/);
+ assert.match(dashboard,/Scanner, scale &amp; labels/);
+ assert.equal((dashboard.match(/class="workflow-row"/g)||[]).length,20);
  const inventory=await vm.runInContext('inventory()',ctx);
  assert(inventory.includes('Find &amp; manage jewellery'));
  assert.match(inventory,/RING-0001/);
  assert.match(inventory,/With recipient/);
  assert(inventory.includes('&amp; stones &lt;untrusted&gt;'));
  assert(!inventory.includes('Gold ring & stones <untrusted>'));
- assert.match(inventory,/<details class="advanced-filters"/);
+ assert.match(inventory,/<section class="advanced-filters"/);
+ assert.match(inventory,/Metal, design and production stage/);
+ assert.match(inventory,/Diamonds and stones/);
+ assert.match(inventory,/Weight ranges and sort order/);
  assert.match(inventory,/Search jewellery/);
  assert.match(inventory,/Clear filters/);
  vm.runInContext("openForm('item')",ctx);
  const modal=element('#modal-body').innerHTML;
  assert.match(modal,/Identify and weigh the piece/);
- assert.match(modal,/Add a photo and save/);
+ assert.match(modal,/Photograph the piece/);
  assert.match(modal,/value="JEWELLERY"/);
  assert(modal.includes("Design, size & hallmark"));
- assert.match(modal,/Advanced classification/);
+ assert.match(modal,/<section class="wide form-expander"/);
+ assert(!modal.includes('<details class="wide form-expander"'));
+ assert.match(modal,/Classification & grading/);
  assert.match(modal,/form-error/);
  assert.match(modal,/step="0.0001"/);
  vm.runInContext("state.parties=[];openForm('custody-issue')",ctx);
@@ -82,10 +92,27 @@ async function run(){
  assert.equal(views.length,21);
  assert.equal(new Set(views).size,21);
  assert(html.includes('nav-group') && html.includes('id="global-find"'));
- assert(html.includes('<summary>Jewellery Inventory') && html.includes('<summary>Accounting'));
+ assert(html.includes('id="nav-inventory-heading">Jewellery Inventory') && html.includes('id="nav-accounting-heading">Accounting'));
+ assert(!html.includes('<summary>Jewellery Inventory'));
+ const directoryTargets=[...dashboard.matchAll(/data-action="goto:([a-z]+)"/g)].map(x=>x[1]);
+ for(const destination of views.filter(v=>v!=='dashboard')){
+  assert(directoryTargets.includes(destination),'Not in task directory: '+destination);
+ }
  assert.equal(views.filter(x=>x==='issue').length,1);
  assert(html.includes('/static/ux.css'));
  assert(html.includes('aria-labelledby="modal-title"'));
+ // Navigation removes the clicked directory button; keyboard focus must
+ // follow the destination heading, but ordinary rerenders must not steal it.
+ let headingFocuses=0;
+ element('#content h1').focus=()=>{headingFocuses++};
+ await vm.runInContext("go('dashboard')",ctx);
+ assert.match(element('#content').innerHTML,/<h1(?:\s|>)/,'Home view has no focusable heading');
+ assert.equal(headingFocuses,1,'Home navigation did not focus its heading');
+ await vm.runInContext("go('inventory')",ctx);
+ assert.match(element('#content').innerHTML,/<h1(?:\s|>)/,'Stock view has no focusable heading');
+ assert.equal(headingFocuses,2,'Inventory navigation did not focus its heading');
+ await vm.runInContext("render()",ctx);
+ assert.equal(headingFocuses,2,'In-place inventory render stole keyboard focus');
  // The second (newer) inventory response must win even when the first request
  // returns late. This reproduces rapid sorting/searching on a slow work PC.
  let firstResolve,call=0;
