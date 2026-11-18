@@ -272,6 +272,42 @@ async function run(){
  await slowFocusRender;
  assert.equal(printFocuses,1,'A later print-button focus must not be sent back to Clear filters');
  ctx.document.activeElement=null;ctx.fetch=normalFetch;
+ // Two populated stock pages with offset-changing actions must keep pagination focus.
+ ctx.fetch=async url=>{
+  if(url.startsWith('/api/inventory/search?')){
+   const offset=Number(url.match(/[?&]offset=(\\d+)/)?.[1]||0);
+   return {ok:true,json:async()=>({items:[{...example,tag:'RING-PAGE-'+offset}],total:160,offset})};
+  }
+  return normalFetch(url);
+ };
+ vm.runInContext("state.view='inventory';state.invFilter.offset=0;",ctx);
+ await vm.runInContext('render()',ctx);
+ assert.match(element('#content').innerHTML,/RING-PAGE-0/);
+ assert.match(element('#content').innerHTML,/data-page-control="next"/);
+ assert.match(element('#content').innerHTML,/data-action="invpage:50"/);
+ const firstNext=element('#content button[data-action="invpage:50"]');
+ firstNext.dataset={action:'invpage:50',pageControl:'next'};firstNext.__insideContent=true;
+ const nextAfterPaging=element('#content button[data-page-control="next"]:not(:disabled)');
+ let nextPageFocuses=0;nextAfterPaging.focus=()=>{nextPageFocuses++;ctx.document.activeElement=nextAfterPaging;};
+ ctx.document.activeElement=firstNext;
+ vm.runInContext("state.invFilter.offset=50",ctx);
+ await vm.runInContext('render()',ctx);
+ assert.match(element('#content').innerHTML,/RING-PAGE-50/);
+ assert.match(element('#content').innerHTML,/data-action="invpage:100"/);
+ assert.equal(nextPageFocuses,1,'Next button should retain focus when its page offset changes');
+ assert.deepEqual(Array.from(vm.runInContext('state.currentPageTags',ctx)),['RING-PAGE-50']);
+ const oldPrevious=element('#content button[data-action="invpage:50"]');
+ oldPrevious.dataset={action:'invpage:50',pageControl:'previous'};oldPrevious.__insideContent=true;
+ const previousAfterPaging=element('#content button[data-page-control="previous"]:not(:disabled)');
+ let previousPageFocuses=0;previousAfterPaging.focus=()=>{previousPageFocuses++;ctx.document.activeElement=previousAfterPaging;};
+ ctx.document.activeElement=oldPrevious;
+ vm.runInContext("state.invFilter.offset=100",ctx);
+ await vm.runInContext('render()',ctx);
+ assert.match(element('#content').innerHTML,/RING-PAGE-100/);
+ assert.match(element('#content').innerHTML,/data-action="invpage:50"/);
+ assert.equal(previousPageFocuses,1,'Previous button should retain focus when its page offset changes');
+ ctx.document.activeElement=null;ctx.fetch=normalFetch;
+ vm.runInContext("state.invFilter.offset=0",ctx);
 
  // The second (newer) inventory response must win even when the first request
  // returns late. This reproduces rapid sorting/searching on a slow work PC.
