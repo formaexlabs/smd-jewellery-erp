@@ -242,6 +242,7 @@ class JangadSqlitePilotTests(unittest.TestCase):
     def test_backup_rejects_tenant_committed_between_check_and_copy(self):
         target = Path(self.temp.name) / "race-backup.db"
         original_connection = self.db._connection
+        database_path = self.path
         inserted = []
         class SourceConnectionProxy:
             def __init__(self, conn):
@@ -250,7 +251,7 @@ class JangadSqlitePilotTests(unittest.TestCase):
                 cursor = self.conn.execute(statement, params)
                 if statement == "SELECT COUNT(*) FROM tenants" and not inserted:
                     inserted.append(True)
-                    other = JangadPilotStore(self.path)
+                    other = JangadPilotStore(database_path)
                     other.seed_fictional_tenant("T-B", "OWNER-B", [PilotArticle("RNG-0001", "OTHER", 9999)])
                 return cursor
             def __getattr__(self, name):
