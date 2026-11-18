@@ -11,7 +11,7 @@ function element(selector){
  if(!ui.has(selector))ui.set(selector,{
   innerHTML:'',value:'',textContent:'',hidden:false,open:false,
   classList:{add(){},remove(){},toggle(){}},
-  addEventListener(){},focus(){},showModal(){this.open=true;},close(){this.open=false;},
+  addEventListener(name,fn){this.listeners=this.listeners||{};this.listeners[name]=fn;},focus(){},showModal(){this.open=true;},close(){this.open=false;this.listeners?.close?.();},
   attributes:{},setAttribute(name,value){this.attributes[name]=value;},removeAttribute(name){delete this.attributes[name];},getAttribute(name){return this.attributes[name]??null;},querySelector(){return null;},
   setCustomValidity(message){this.validationMessage=message;},
   replaceChildren(){this.children=[];this.textContent='';},
@@ -135,19 +135,16 @@ async function run(){
  assert.equal(imageUrls.length,1);
  assert(element('#photo-preview').children.length>=2,'Selected preview frame not generated');
  const thumb=()=>element('#photo-preview').children[1].children[0].children[0];
- thumb().onload();
- await Promise.resolve();
+ await thumb().onload();
  assert.equal(element('#new-item-photos').validationMessage,'');
  assert.equal(element('#new-item-photos').attributes['aria-invalid'],'false');
- vm.runInContext("updatePhotoPreview([{name:'ring.webp',type:'',size:200}])",ctx);
+ vm.runInContext("updatePhotoPreview([{name:'ring.webp',type:'',size:200,slice(){return {arrayBuffer:async()=>new Uint8Array([82,73,70,70,0,0,0,0,87,69,66,80]).buffer};}}])",ctx);
  assert.match(element('#new-item-photos').validationMessage,/Checking selected photographs/);
- thumb().onload();
- await Promise.resolve();
+ await thumb().onload();
  assert.equal(element('#new-item-photos').validationMessage,'','Extension-known WebP without MIME should be accepted after preview');
  vm.runInContext("updatePhotoPreview([{name:'damaged.jpg',type:'image/jpeg',size:200}])",ctx);
  thumb().decode=()=>Promise.reject(new Error('Corrupted image'));
- thumb().onload();
- await Promise.resolve();
+ await thumb().onload();
  assert.match(element('#new-item-photos').validationMessage,/Cannot preview damaged.jpg/);
  assert.equal(element('#new-item-photos').attributes['aria-invalid'],'true');
  vm.runInContext("updatePhotoPreview([{name:'evil.svg',type:'image/svg+xml',size:200}])",ctx);
@@ -157,8 +154,8 @@ async function run(){
  assert.match(element('#new-item-photos').validationMessage,/at most eight/);
  vm.runInContext("updatePhotoPreview([{name:'one.jpg',type:'image/jpeg',size:100}])",ctx);
  const lastPreviewUrl=imageUrls[imageUrls.length-1];
- vm.runInContext('releasePhotoPreview()',ctx);
- assert(revokedUrls.includes(lastPreviewUrl),'Closing an active preview must release its blob URL');
+ element('#modal').close();
+ assert(revokedUrls.includes(lastPreviewUrl),'Closing the dialog must revoke its active preview URL');
  assert.match(modal,/type="file" accept="image\/jpeg,image\/png,image\/webp" name="photos"/);
  assert.match(modal,/value="JEWELLERY"/);
  assert(modal.includes("Design, size & hallmark"));
