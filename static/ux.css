@@ -355,6 +355,19 @@ tbody tr:hover { background:#f5f9fa; }
 .desk-tool-directory .workflow-directory > .section-title h2 { font-size:17px; }
 .desk-tool-directory .workflow-directory > .section-title p { font-size:12px; }
 
+.accounting-figures { grid-template-columns:repeat(4,minmax(0,1fr)); }
+.accounting-figures .desk-figure:nth-child(4) { border-right:0; }
+.desk-empty { display:flex; flex-wrap:wrap; align-items:center; gap:7px 17px; background:#fff; border:1px dashed #cbd9df; border-radius:9px; padding:22px; color:#526977; }
+.desk-empty strong { display:block; font-size:14px; color:#223e51; width:100%; }
+.desk-empty span { font-size:13px; }
+.desk-empty button { margin-left:auto; }
+.accounting-desk .table-card table { min-width:680px; }
+@media(max-width:1100px) {
+ .accounting-figures { grid-template-columns:repeat(2,minmax(0,1fr)); }
+ .accounting-figures .desk-figure:nth-child(2) { border-right:0; }
+ .accounting-figures .desk-figure:nth-child(n+3) { border-top:1px solid #e5ebef; }
+}
+
 /* Windows local login: clear hierarchy without a fake subscription form. */
 .login-page { background:#112431; min-height:100vh; padding:32px; }
 .login-layout { display:grid; grid-template-columns:1fr .86fr; overflow:hidden; border:1px solid #334857; border-radius:14px; width:min(990px,100%); box-shadow:0 22px 70px #07182156; background:#fff; }
