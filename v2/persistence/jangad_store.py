@@ -200,6 +200,13 @@ class JangadPilotStore:
             try:
                 with closing(sqlite3.connect(str(target))) as dest:
                     src.backup(dest)
+                    # A different tenant may have committed after the earlier
+                    # count: verify the ACTUAL database image we would export.
+                    copied_tenants = [
+                        row[0] for row in dest.execute("SELECT tenant_id FROM tenants")
+                    ]
+                    if copied_tenants != [tenant]:
+                        raise StockConflict("Backup contains data outside the authorized tenant")
                     if dest.execute("PRAGMA quick_check").fetchone()[0] != "ok":
                         raise StockConflict("Backup failed SQLite integrity check")
                     if dest.execute("PRAGMA foreign_key_check").fetchall():
@@ -416,18 +423,30 @@ class JangadPilotStore:
             stock={x["tag"]:x for x in db.execute("SELECT * FROM stock WHERE tenant_id=?",(t,))}
             current={tag:r["initial_holder_id"] for tag,r in stock.items()}
             outstanding={}
+            voucher_parties={
+                row["voucher_id"]:row["party_id"]
+                for row in db.execute("SELECT voucher_id,party_id FROM vouchers WHERE tenant_id=?",(t,))
+            }
+            event_line_counts={}
             for ev in db.execute("SELECT * FROM custody_events WHERE tenant_id=? ORDER BY sequence",(t,)):
                 tag=ev["tag"]
                 if tag not in current or current[tag]!=ev["from_holder"] or stock[tag]["owner_id"]!=ev["owner_id"]:
                     raise StockConflict("Custody event chain mismatch at "+tag)
+                party=voucher_parties.get(ev["voucher_id"])
+                if party is None:
+                    raise StockConflict("Custody event has no source voucher")
                 if ev["kind"]=="ISSUE":
-                    if tag in outstanding or ev["from_holder"]!=ev["owner_id"]:
-                        raise StockConflict("Invalid issue event chain")
+                    if tag in outstanding or ev["from_holder"]!=ev["owner_id"] or ev["to_holder"]!=party:
+                        raise StockConflict("Invalid issue event chain or voucher party")
                     outstanding[tag]=ev["voucher_id"]
-                else:
-                    if outstanding.get(tag)!=ev["voucher_id"] or ev["to_holder"]!=ev["owner_id"]:
-                        raise StockConflict("Invalid return event chain")
+                elif ev["kind"]=="RETURN":
+                    if outstanding.get(tag)!=ev["voucher_id"] or ev["to_holder"]!=ev["owner_id"] or ev["from_holder"]!=party:
+                        raise StockConflict("Invalid return event chain or voucher party")
                     del outstanding[tag]
+                else:
+                    raise StockConflict("Unknown custody event type")
+                line_key=(ev["voucher_id"],tag,ev["kind"])
+                event_line_counts[line_key]=event_line_counts.get(line_key,0)+1
                 current[tag]=ev["to_holder"]
             if any(stock[tag]["holder_id"]!=value for tag,value in current.items()):
                 raise StockConflict("Current holder diverges from event replay")
@@ -435,13 +454,18 @@ class JangadPilotStore:
                 "SELECT tag,voucher_id FROM voucher_tags WHERE tenant_id=? AND issued=1 AND returned=0",(t,))}
             if recorded!=outstanding:
                 raise StockConflict("Voucher outstanding does not match custody events")
+            expected_event_counts={}
+            for line in db.execute("SELECT voucher_id,tag,issued,returned FROM voucher_tags WHERE tenant_id=?",(t,)):
+                if line["returned"] and not line["issued"]:
+                    raise StockConflict("Voucher return exists without issue")
+                for kind,flag in (("ISSUE",line["issued"]),("RETURN",line["returned"])):
+                    if flag:
+                        key=(line["voucher_id"],line["tag"],kind)
+                        expected_event_counts[key]=expected_event_counts.get(key,0)+1
+            if event_line_counts!=expected_event_counts:
+                raise StockConflict("Voucher tag identities do not match immutable movement evidence")
             for v in db.execute("SELECT * FROM vouchers WHERE tenant_id=?",(t,)):
                 p=self._position(db,t,v["voucher_id"])
-                counts={row["kind"]:row["count"] for row in db.execute(
-                    "SELECT kind,COUNT(*) AS count FROM custody_events WHERE tenant_id=? AND voucher_id=? GROUP BY kind",
-                    (t,v["voucher_id"]))}
-                if counts.get("ISSUE",0)!=p["issued"] or counts.get("RETURN",0)!=p["returned"]:
-                    raise StockConflict("Voucher lines do not match immutable event counts")
                 expected=("DRAFT" if not p["issued"] else "CLOSED" if not p["outstanding"] else "PARTIAL" if p["returned"] else "ISSUED")
                 if expected!=p["status"]:
                     raise StockConflict("Voucher status disagrees with source transactions")
