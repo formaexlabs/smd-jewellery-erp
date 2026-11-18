@@ -86,40 +86,30 @@ async function render(){
  }catch(e){if(ticket===renderSerial)$('#content').innerHTML=empty('Unable to load',e.message);return false;}
 }
 // Every workspace remains accessible; descriptions lead with the task outcome.
-function workflowDirectory(){
- const groups=[
-  {name:'Jewellery Inventory',note:'Find, hand over and reconcile individual jewellery pieces.',entries:[
-   ['inventory','Stock register','Find tagged items, photos, weights and details.'],
-   ['diamonds','Diamond register','Record loose diamonds and their grading details.'],
-   ['issue','Issue pieces','Send exhibitions, samples or returnable Jangad at ₹0 charge.'],
-   ['tarij','Physical stock count','Scan what is actually present and compare it with the book.'],
-   ['reconciliation','Stock discrepancies','Investigate differences without overwriting stock.'],
-   ['lifecycle','Piece history','Follow each tag across purchases, custody and sales.'],
-   ['audit','Movement history','Review source vouchers and recorded movements.'],
-   ['hardware','Scanner, scale & labels','Work with barcode scanners, scales and tag printers.'],
-   ['locations','Vaults & locations','Record where pieces are held.']]},
-  {name:'Accounting',note:'Work with purchases, sales, manufacturing and reports.',entries:[
-   ['purchases','Purchases','Record purchased items and evidenced source costs.'],
-   ['orders','Customer orders','Reserve individual tagged pieces.'],
-   ['invoices','Sales & dispatch','Inspect internal invoices and outgoing stock.'],
-   ['returns','Customer returns','Link returned goods to their original sale.'],
-   ['custody','Jangad / custody','See outstanding pieces, returns and party transfers.'],
-   ['jobs','Karigar job bags','Record jewellery sent to and received from artisans.'],
-   ['production','Production stages','Review work stages, inputs, recoveries and losses.'],
-   ['ledger','Accounts & journals','Inspect balanced INR and metal-unit postings.'],
-   ['settlements','Payments & receipts','Record payments with source references.'],
-   ['reports','Imports & reports','Import stock and inspect book valuation summaries.'],
-   ['parties','People & businesses','Manage customers, recipients and suppliers.']]}
- ];
- return `<section class="workflow-directory" aria-labelledby="all-workflows-title">
-  <div class="section-title"><h2 id="all-workflows-title">Every tool, clearly organised</h2><p>Nothing is hidden behind an expert mode. Choose a task to open its full controls.</p></div>
+// Group task launchers by business intent; never remove the specialist views.
+const WORKSPACE_SECTIONS={"inventory":[{"name":"Stock & identification","note":"One tag per physical piece; photos, metal and stone data stay with it.","entries":[["inventory","Stock register","Find, sort, attach photos and inspect tagged pieces."],["diamonds","Loose diamonds","Carats, shape, colour, clarity and certificates."],["locations","Vaults & locations","Find where each piece is physically kept."],["reports","Stock imports & reports","Validate batch imports and inspect recorded values."]]},{"name":"Jangad, issues & reconciliation","note":"Temporary custody never means a sale or a zero-valued inventory write-off.","entries":[["issue","Issue for approval","Give selected tags to a party for returnable approval or exhibition."],["custody","Jangad & return","Track the holder, due date, partial returns and transfers."],["tarij","Physical stock count","Scan a tray or vault and compare against the stock book."],["reconciliation","Stock discrepancies","Investigate differences without silent stock adjustments."],["lifecycle","Piece history","Trace the life of a physical tag."],["audit","Stock movement audit","Inspect movements and their source vouchers."]]},{"name":"Manufacturing & equipment","note":"Track individual jobs, material movements and real hardware.","entries":[["jobs","Karigar job bags","Issue work to an artisan and receive finished pieces."],["production","Production stages","Track metal input, recovery, stage and output."],["hardware","Scanners, scales & labels","Use barcode readers, weighing interfaces and label print."]]}],"accounting":[{"name":"Sales & procurement","note":"Keep orders, cost evidence and dispatches linked to their source records.","entries":[["purchases","Supplier purchases","Receive tagged items with evidenced costs."],["orders","Customer orders","Quotes, reservations, confirmations and dispatch."],["invoices","Sales & dispatch","See linked stock, internal invoices and costs."],["returns","Customer returns","Review original-sale linked return records."]]},{"name":"Ledgers & counterparties","note":"Follow every posting and record who owes or holds what.","entries":[["ledger","Accounts & journals","Review balanced INR and metal-unit journals."],["settlements","Payments & receipts","Track money with source references."],["parties","People & businesses","Customers, suppliers and artisans."]]}]};
+function workflowDirectory(workspace){
+ const groups=WORKSPACE_SECTIONS[workspace];
+ if(!groups)throw Error('Unknown workspace directory: '+workspace);
+ const title=workspace==='inventory'?'Inventory tools by operation':'Accounting tools by operation';
+ return `<section class="workflow-directory" aria-labelledby="workspace-tasks-title">
+  <div class="section-title"><h2 id="workspace-tasks-title">${title}</h2><p>Every specialist tool is available here, grouped around the work you need to finish.</p></div>
   <div class="workflow-columns">${groups.map(g=>`<section class="workflow-group" aria-label="${esc(g.name)}">
-    <h3>${esc(g.name)}</h3><p class="workflow-intro">${esc(g.note)}</p>
-    <div class="workflow-rows">${g.entries.map(([id,label,detail])=>`<div class="workflow-row">
-       <div><strong>${esc(label)}</strong><span>${esc(detail)}</span></div>
-       ${button('Open '+esc(label),'goto:'+id,'outline tiny')}
-    </div>`).join('')}</div></section>`).join('')}</div></section>`;
+   <h3>${esc(g.name)}</h3><p class="workflow-intro">${esc(g.note)}</p>
+   <div class="workflow-rows">${g.entries.map(([id,label,detail])=>`<div class="workflow-row">
+    <div><strong>${esc(label)}</strong><span>${esc(detail)}</span></div>
+    ${button('Open','goto:'+id,'outline tiny')}
+   </div>`).join('')}</div></section>`).join('')}</div></section>`;
 }
+function accountingHome(){
+ return header('ACCOUNTING WORKSPACE','Accounting',
+  'Purchases, sales, settlements and financial records remain connected to each piece and its source documents.',
+  button('Accounts & journals','goto:ledger')+button('Receive purchase','goto:purchases','outline'))+
+  `<div class="workspace-intro"><strong>Source documents first.</strong> Review cost, delivery and payment evidence before posting. A returnable ₹0 Jangad handover is not a sale or stock write-off.</div>`+
+  workflowDirectory('accounting')+
+  `<div class="info-note">Internal bookkeeping only. This build does not provide certified statutory tax invoices, GST filing or customer subscription sign-in.</div>`;
+}
+
 async function dashboard(){
  const d=await api('/api/dashboard');
  const metrics=[['Tracked items',d.total_items,'Unique stock records'],['In SMD stock',d.items_in_vault,'Available in normal custody'],['With other people',d.jangad_out,'Outstanding Jangad'],['Reserved items',d.reserved_items,'Set aside for customer orders']];
@@ -129,7 +119,7 @@ async function dashboard(){
   {n:'03',title:'Give stock to someone',text:'Issue 1 or 50 tagged pieces and track who has them.',action:'goto:issue',tone:'blue',verb:'Open jewellery issue'},
   {n:'04',title:'Count physical stock',text:'Scan the pieces in a tray, vault or showroom.',action:'goto:tarij',tone:'lavender',verb:'Start stock counting'}
  ];
- return `<section class="welcome-banner"><div><div class="eyebrow">YOUR DAILY WORKSPACE</div><h1>What would you like to do?</h1><p>Start with a task. The software will keep each piece's details and movement history together.</p></div><span class="welcome-mark" aria-hidden="true">SMD</span></section>`+
+ return `<section class="welcome-banner"><div><div class="eyebrow">INVENTORY MANAGEMENT</div><h1>Stock &amp; movement overview</h1><p>Every physical piece keeps its own tag, photograph, metal weights and custody history.</p></div><span class="welcome-mark" aria-hidden="true">SMD</span></section>`+
  `<section class="quick-tasks" aria-label="Common jewellery tasks">${tasks.map(t=>`<article class="quick-task ${t.tone}"><span class="quick-number">${t.n}</span><h2>${t.title}</h2><p>${t.text}</p>${button(t.verb,t.action,'outline quick-button')}</article>`).join('')}</section>`+
  `<div class="section-title section-title-spaced">Your stock at a glance <small>Figures are from the current stock book, not a physical count</small></div>`+
  `<div class="grid4">${metrics.map(x=>`<div class="card metric"><div class="label">${esc(x[0])}</div><div class="value stat-n">${x[1]}</div><div class="foot">${esc(x[2])}</div></div>`).join('')}</div>`+
@@ -138,7 +128,7 @@ async function dashboard(){
  <div class="barline"><div><strong>Diamonds</strong><br><span>Recorded diamond weight</span></div><div class="weight-val">${fmt(d.diamond_ct)} <small>ct</small></div></div></section>
  <section class="card"><div class="section-title">Recent movements <small>Last ${d.recent.length}</small></div>
  ${d.recent.length?d.recent.map(m=>`<div class="barline"><div><strong>${esc(m.tag)}</strong><br><span>${esc(m.action.replaceAll('_',' '))} · ${esc(m.voucher_no)}</span></div><span>${esc(m.created_at.slice(0,10))}</span></div>`).join(''):empty('No movements yet','Create your first stock piece to begin.')}</section></div>`+
- workflowDirectory()+
+ workflowDirectory('inventory')+
  `<div class="info-note" role="note"><strong>Testing with SMD staff?</strong> Use sample data until stock, device connections, backups and business reports have been accepted for production use.</div>`;
 }
 async function inventory(){
