@@ -147,6 +147,12 @@ async function inventory(){
  <td>${statusBadge(i.custody)}${i.reserved_order_id?'<div><span class="pill out">RESERVED</span></div>':''}</td>
  <td>${button('Details & photos','detail:'+i.id,'outline tiny')}</td></tr>`).join('');
  const filterSelect=(name,label,opts)=>`<label class="filter-label">${esc(label)}<select data-inv-filter="${name}">${opts.map(([v,t])=>`<option value="${esc(v)}" ${String(f[name])===String(v)?'selected':''}>${esc(t)}</option>`).join('')}</select></label>`;
+ const sortGroups=[
+  ['Everyday stock', [['newest','Date added'],['tag','Stock tag'],['style','Design / SKU'],['jewellery_type','Jewellery type'],['gross_weight','Gross weight (g)'],['fine_weight','Fine metal (g)'],['diamond_carats','Total diamond (ct)'],['location','Location'],['custody','Custody status'],['holder','Current holder']]],
+  ['Metal & manufacture', [['fineness','Fineness (ppt)'],['purity_grade','Purity grade'],['metal_colour','Metal colour'],['metal_form','Metal form'],['jewellery_style','Style'],['work_stage','Production stage']]],
+  ['Diamond & stone grades', [['stone_origin','Stone origin'],['stone_shape','Shape'],['stone_colour','Colour'],['stone_clarity','Clarity'],['stone_cut','Cut grade']]]
+ ];
+ const sortSelect=()=>`<label class="filter-label">Sort stock by<select data-inv-filter="sort_by">${sortGroups.map(([group,opts])=>`<optgroup label="${esc(group)}">${opts.map(([v,t])=>`<option value="${esc(v)}" ${f.sort_by===v?'selected':''}>${esc(t)}</option>`).join('')}</optgroup>`).join('')}</select><small>Sorting changes display order, never stock balances.</small></label>`;
  return header('STOCK RECORDS','Find & manage jewellery',`${result.total} matching unique pieces. Each tagged ring has its own photo, weight and history.`,button('+ New piece with photos','item')+button('Attach stock photos','bulkphotos','outline')+button('Import CSV / Excel','bulk','outline')+button('Print page labels','labelpage','outline tiny')+button('Open scanner','goto:hardware','outline tiny'))+
  `<div class="plain-tip"><strong>One piece = one tag.</strong> 500 unique rings are 500 records, even if their designs are similar. Use <strong>Attach stock photos</strong> to match a ZIP of TAG.jpg images, or open an item to upload individual photos.</div>`+
  `<div class="inventory-filters inventory-filters-simple"><label class="filter-label filter-search">Search jewellery <input id="inventory-search" autocomplete="off" placeholder="Enter stock tag, design or description…" value="${esc(f.q)}"></label>`+
@@ -155,7 +161,7 @@ async function inventory(){
  filterSelect('custody','Custody',[['','Any custody'],...['OWN_STOCK','JANGAD_OUT','JANGAD_IN','AT_KARIGAR','CLIENT_SAFE_CUSTODY','SOLD'].map(v=>[v,v.replaceAll('_',' ')])])+
  filterSelect('location_id','Location',[['','All locations'],...state.locations.map(l=>[l.id,l.name])])+
  filterSelect('party_id','Current holder',[['','All people'],...state.parties.map(p=>[p.id,p.name])])+
- filterSelect('sort_by','Sort by',[['newest','Date added'],['tag','Tag'],['style','Style/SKU'],['jewellery_type','Jewellery type'],['gross_weight','Gross grams'],['fine_weight','Fine grams'],['diamond_carats','Diamond carats'],['location','Location'],['custody','Custody'],['holder','Current holder'],['fineness','Fineness (ppt)'],['purity_grade','Purity grade'],['metal_colour','Metal colour'],['metal_form','Material form'],['jewellery_style','Jewellery style'],['stone_origin','Diamond origin'],['stone_shape','Stone shape'],['stone_colour','Stone colour'],['stone_clarity','Clarity'],['stone_cut','Cut grade'],['work_stage','Work stage']])+
+ sortSelect()+
  `<section class="advanced-filters" id="inventory-advanced" aria-labelledby="advanced-filter-heading"><div class="advanced-heading"><h2 id="advanced-filter-heading">Detailed stock filters</h2><p>All options are available. Choose only those you need; blank values do not narrow the results.</p></div><div class="advanced-fields">`+
  `<h3 class="filter-group-heading">Metal, design and production stage</h3>`+
  filterSelect('purity_grade_filter','Purity grade',[['','All fineness grades'],...['14K585','18K750','20K833','22K916','23K958','24KS995','24KF999','925','990'].map(v=>[v,v])])+
