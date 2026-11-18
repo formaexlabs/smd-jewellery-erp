@@ -149,9 +149,10 @@ async function dashboard(){
       <h1>Stock desk</h1><p>Search and act on individual jewellery tags. Every movement keeps its original ownership and stock value.</p></div>
     <div class="desk-actions">
       ${button('+ Add jewellery','item','primary')}
-      ${button('Issue Jangad','goto:issue','outline')}
+      ${button('Issue Jangad','custody-issue','outline')}
       ${button('Receive / transfer','goto:custody','outline')}
       ${button('Scan tag','goto:hardware','outline')}
+      ${button('Physical count','goto:tarij','outline')}
     </div>
    </header>
    <div class="desk-figures" aria-label="Recorded stock position">
