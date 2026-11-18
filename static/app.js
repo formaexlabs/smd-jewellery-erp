@@ -145,10 +145,10 @@ async function inventory(){
  <td class="stat-n">${Number(i.diamond_ct)?fmt(i.diamond_ct)+' ct':'—'}<div class="muted small">${esc(i.size_label?'Size '+i.size_label:'')}</div></td>
  <td><strong>${esc(i.custodian_name||i.location_code||'Location missing')}</strong><div class="muted small">${!i.location_code?'Location missing — needs review':i.custodian_name?'With recipient':'In store/location'}</div></td>
  <td>${statusBadge(i.custody)}${i.reserved_order_id?'<div><span class="pill out">RESERVED</span></div>':''}</td>
- <td>${button('View details','detail:'+i.id,'outline tiny')}</td></tr>`).join('');
+ <td>${button('Details & photos','detail:'+i.id,'outline tiny')}</td></tr>`).join('');
  const filterSelect=(name,label,opts)=>`<label class="filter-label">${esc(label)}<select data-inv-filter="${name}">${opts.map(([v,t])=>`<option value="${esc(v)}" ${String(f[name])===String(v)?'selected':''}>${esc(t)}</option>`).join('')}</select></label>`;
- return header('STOCK RECORDS','Find & manage jewellery',`${result.total} matching unique pieces. Each tagged ring has its own photo, weight and history.`,button('+ Add a piece','item')+button('Import Excel / CSV','bulk','outline')+button('More actions','inventory-more','outline'))+
- `<div class="plain-tip"><strong>One piece = one tag.</strong> 500 unique rings are 500 records, even if their designs are similar. Select a piece to see its photos and entire history.</div>`+
+ return header('STOCK RECORDS','Find & manage jewellery',`${result.total} matching unique pieces. Each tagged ring has its own photo, weight and history.`,button('+ New piece with photos','item')+button('Attach stock photos','bulkphotos','outline')+button('Import CSV / Excel','bulk','outline')+button('Print page labels','labelpage','outline tiny')+button('Open scanner','goto:hardware','outline tiny'))+
+ `<div class="plain-tip"><strong>One piece = one tag.</strong> 500 unique rings are 500 records, even if their designs are similar. Use <strong>Attach stock photos</strong> to match a ZIP of TAG.jpg images, or open an item to upload individual photos.</div>`+
  `<div class="inventory-filters inventory-filters-simple"><label class="filter-label filter-search">Search jewellery <input id="inventory-search" autocomplete="off" placeholder="Enter stock tag, design or description…" value="${esc(f.q)}"></label>`+
  filterSelect('kind','Stock class',[['','All items'],...['JEWELLERY','DIAMOND','GEMSTONE','BULLION','LOOSE_METAL','OTHER'].map(v=>[v,v.replaceAll('_',' ')])])+
  filterSelect('metal','Metal',[['','All metals'],...['GOLD','SILVER','PLATINUM','NONE'].map(v=>[v,v])])+
@@ -171,7 +171,7 @@ async function inventory(){
  filterSelect('stone_clarity','Clarity',[['','All clarities'],...['FL','IF','VVS1','VVS2','VS1','VS2','SI1','SI2','I1','I2','I3'].map(v=>[v,v])])+
  filterSelect('stone_cut','Cut quality',[['','Any cut'],...['EXCELLENT','VERY_GOOD','GOOD','FAIR','POOR','NOT_GRADED','UNKNOWN'].map(v=>[v,v])])+
  `<h3 class="filter-group-heading">Weight ranges and sort order</h3>`+
- filterSelect('sort_dir','Direction',[['desc','High → low / newest'],['asc','Low → high / oldest']])+
+ filterSelect('sort_dir','Sort order',[['desc','Descending (newest, largest or Z → A)'],['asc','Ascending (oldest, smallest or A → Z)']])+
  `<label class="filter-label">Minimum gross (g)<input type="number" min="0" step="0.0001" data-inv-filter="min_gross_g" value="${esc(f.min_gross_g)}"></label>`+
  `<label class="filter-label">Maximum gross (g)<input type="number" min="0" step="0.0001" data-inv-filter="max_gross_g" value="${esc(f.max_gross_g)}"></label>`+
  `<label class="filter-label">Minimum diamonds (ct)<input type="number" min="0" step="0.0001" data-inv-filter="min_diamond_ct" value="${esc(f.min_diamond_ct)}"></label>`+
@@ -185,7 +185,7 @@ async function inventory(){
 async function jobs(){
  let body=state.jobs.map(j=>`<tr><td><strong class="code">${esc(j.bag_no)}</strong></td><td>${esc(j.item_tag)}</td><td>${esc(j.karigar)}</td><td>${esc(j.process)}</td><td>${statusBadge(j.status==='ISSUED'?'AT_KARIGAR':'OWN_STOCK')}</td><td>${esc(j.created_at.slice(0,10))}</td><td>${j.status==='ISSUED'?button('Receive','receive:'+j.id,'outline tiny'):'Closed'}</td></tr>`).join('');
  return header('Manufacturing operations','Job bags','Issue material to artisans and record production custody in one auditable workflow.',button('+ Issue job bag','job'))+
- `<div class="explain">Job bags record who physically holds a piece and when it comes back. For metal input, output, recovery and labour, open Production stages in Accounting. These are linked but different records.</div>`+
+ `<div class="explain">Job bags record who physically holds a piece and when it comes back. For metal input, output, recovery and labour, open Production stages under Inventory Management. These are linked but different records.</div>`+
  table(['Bag','Stock tag','Artisan','Process','Status','Created','Action'],body||`<tr><td colspan="7">${empty('No job bags','Issue an owned stock unit to a registered Karigar to get started.')}</td></tr>`);
 }
 
@@ -383,7 +383,7 @@ function classFields(d={}){
 }
 function extractClass(fd){return Object.fromEntries(classKeys.map(k=>[k,String(fd.get('class_'+k)||'')]));}
 
-function imagePicker(){return `<label class="wide">Photographs (optional, up to 8 per item)<input type="file" accept="image/jpeg,image/png,image/webp" name="photos" multiple><small>Each image max 5 MB. Exif/GPS metadata is removed on upload. Files stay private to the signed-in application.</small></label>`;}
+function imagePicker(){return `<label class="wide photo-picker"><strong>Choose jewellery photographs</strong><span>JPEG, PNG or WebP · up to 8 photos · 5 MB each</span><input type="file" accept="image/jpeg,image/png,image/webp" name="photos" multiple aria-label="Choose photos for this jewellery piece"><small>Photos are attached after saving the piece; location metadata is stripped. They remain private.</small></label>`;}
 async function uploadPhotos(itemId,files){
  for(const f of files){
   const body=new FormData();body.append('photo',f);
