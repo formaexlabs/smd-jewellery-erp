@@ -23,6 +23,8 @@ V2 is deliberately isolated from the original ERP. No current SQLite records, AP
 - `core/`: pure deterministic domain contract experiments (do not use in live processing)
 - `tests/`: isolated contract tests, including nineteen parcel/accounting/material cases
 - `core/trade_contracts.py`: **pure experiments** for diamond parcel splits/merges, independent-unit journal drafts and accountable material stages. No database integration or posting.
+- `core/custody_events.py`: **pure evidence-linked Jangad event replay**, idempotency, outstanding voucher projection, original owner/recorded cost preservation. It is NOT yet an atomic database implementation.
+- `tests/test_custody_events.py`: 14 new isolated issue/return/duplicate/source-error test cases; 50 issued / 45 received / 5 outstanding.
 
 ## Existing source of truth
 
@@ -33,7 +35,11 @@ No uploads from third-party design-skill archives are redistributed in this bran
 ## Locally verify experiments
 
 ```powershell
-python -m unittest -v v2.tests.test_domain v2.tests.test_trade_contracts
+python -m unittest -v v2.tests.test_domain v2.tests.test_trade_contracts v2.tests.test_custody_events
 ```
 
 The 19 new trade-contract tests passed in an isolated local Python evaluation; the complete v2 suite must also pass on Windows and in PR review before any integration. The current application is not replaced by this source tree.
+
+## New reference-driven design and AI selection
+
+`DESIGN.md` includes the SMD v4 stock-grid/right-inspector interaction contract adapted from the user-supplied reference (not third-party UI code). `AI.md` ranks task-specific AI pilots, explicit non-AI business rules, Cloudflare vendor evaluation and hard security gates. The **standalone v4 HTML prototype** and screenshots were independently browser-tested at 1440, 1280, 900 and 390px, but are not included as production source or connected to customer data. All current customer inventory, ERP installation and licences remain untouched by this draft.
