@@ -556,7 +556,7 @@ function updatePhotoPreview(files){
   thumb.onload=async()=>{
    try{
     if(typeof thumb.decode==='function')await thumb.decode();
-    if(!file.type&&!await supportedPhotoSignature(file))throw Error('Unsupported photo bytes');
+    if(!await supportedPhotoSignature(file))throw Error('Unsupported photo bytes');
     settle(true,file);
    }catch{settle(false,file);}
   };
