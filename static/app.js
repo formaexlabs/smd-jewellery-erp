@@ -453,6 +453,18 @@ function setPhotoValidity(message,target){
  }
  target.classList.toggle('photo-preview-error',Boolean(message)&&message!=='Checking selected photographs...');
 }
+async function supportedPhotoSignature(file){
+ // WebView2 can omit File.type. Check the first bytes, not just the filename.
+ try{
+  if(typeof file.slice!=='function')return false;
+  const bytes=new Uint8Array(await file.slice(0,16).arrayBuffer());
+  const jpg=bytes.length>=3&&bytes[0]===255&&bytes[1]===216&&bytes[2]===255;
+  const png=bytes.length>=8&&[137,80,78,71,13,10,26,10].every((b,i)=>bytes[i]===b);
+  const webp=bytes.length>=12&&[82,73,70,70].every((b,i)=>bytes[i]===b)
+    &&[87,69,66,80].every((b,i)=>bytes[i+8]===b);
+  return jpg||png||webp;
+ }catch{return false;}
+}
 function updatePhotoPreview(files){
  const target=$('#photo-preview');
  if(!target)return;
@@ -493,9 +505,12 @@ function updatePhotoPreview(files){
   const frame=document.createElement('div');frame.className='photo-preview-frame';
   const thumb=document.createElement('img');
   const url=URL.createObjectURL(file);photoPreviewUrls.push(url);
-  thumb.onload=()=>{
-   if(typeof thumb.decode==='function')thumb.decode().then(()=>settle(true,file),()=>settle(false,file));
-   else settle(true,file);
+  thumb.onload=async()=>{
+   try{
+    if(typeof thumb.decode==='function')await thumb.decode();
+    if(!file.type&&!await supportedPhotoSignature(file))throw Error('Unsupported photo bytes');
+    settle(true,file);
+   }catch{settle(false,file);}
   };
   thumb.onerror=()=>settle(false,file);
   thumb.src=url;thumb.alt='Selected jewellery photograph: '+file.name;
