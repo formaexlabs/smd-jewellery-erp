@@ -39,11 +39,13 @@ $smokeRoot = Join-Path ([System.IO.Path]::GetTempPath()) ('smd-release-smoke-' +
 $expectedDb = Join-Path $smokeRoot 'SMD Jewellery ERP\smd.sqlite3'
 $expectedPhotos = Join-Path $smokeRoot 'SMD Jewellery ERP\photos'
 $originalLocalAppData = [Environment]::GetEnvironmentVariable('LOCALAPPDATA', 'Process')
-if ($originalLocalAppData -and
-    [System.IO.Path]::GetFullPath($expectedDb).Equals(
-        [System.IO.Path]::GetFullPath((Join-Path $originalLocalAppData 'SMD Jewellery ERP\smd.sqlite3')),
-        [StringComparison]::OrdinalIgnoreCase)) {
-    throw 'Smoke-test data path collides with the real inventory directory.'
+if ($originalLocalAppData) {
+    $liveDb = Join-Path $originalLocalAppData 'SMD Jewellery ERP\smd.sqlite3'
+    $liveDbFullPath = [System.IO.Path]::GetFullPath($liveDb)
+    $testDbFullPath = [System.IO.Path]::GetFullPath($expectedDb)
+    if ($testDbFullPath -ieq $liveDbFullPath) {
+        throw 'Smoke-test data path collides with the real inventory directory.'
+    }
 }
 New-Item -ItemType Directory -Path $smokeRoot -ErrorAction Stop | Out-Null
 $envNames = @('LOCALAPPDATA', 'SMD_ADMIN_PASSWORD', 'SMD_DATABASE_URL',
