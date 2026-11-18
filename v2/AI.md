@@ -34,3 +34,32 @@ Local desktop → current device identity/tenant authorization layer → explici
 7. Cost/neuron and concurrency caps, explicit network timeout and reliable offline UI.
 
 **Pilot evidence:** representative consented/synthetic gold/diamond records, 50/45 Jangad, 100 bad/corrupt/unknown document images, accounting ledgers with distinct units, plus false-answer and cross-tenant tests. Stop when false authority or data leakage is detected.
+
+## Pilot priorities from gold and diamond ERP R&D (18 November 2026)
+
+The initial UI prototype had generic “AI Explain” controls in stock, Jangad, manufacturing and Accounting. **These have been removed from the independent SMD v4 workbench design** pending demonstrated task-specific value. There is no AI processing or model call in that concept. First determine where uncertain imagery or language actually costs operators time.
+
+| Priority | Operator step | Proposed AI task (explicitly requested) | Hard non-AI gate | Evaluation before enable |
+| --- | --- | --- | --- | --- |
+| P1 | Read supplier memo / old Jangad / invoice | Extract candidate fields with highlights to original evidence | Tag, weight, currency, supplier, duplicate and posting validation in code; cannot save automatically | 200 consented/synthetic docs, per-field precision/recall, unsupported-value/abstain |
+| P1 | Record a diamond lab certificate | Extract **as-reported** 4Cs, lab, reference, origin fields | GIA/IGI verification through authorized sources, not model assertion; no stone grading from photo | 150 reports incl. damaged/contradictory specimens |
+| P1 | Search stock by description in English/Hindi/Gujarati | Convert free text into typed permission-checked read-only filters | Exact database query on authorized company records, no LLM SQL | 150 actual-style queries, wrong-party false positives, cross-tenant denial |
+| P2 | Photograph stock and prepare design data | Suggest category/description and visually similar design candidates | User confirms; tag remains unique; no gold purity or measured weight inferred | 200 consented photos, false match rate and human correction time |
+| P2 | Review measured manufacturing differences | Explain **existing deterministic** material calculations using cited voucher evidence | Unexplained loss remains exception until approval and measured evidence | 100 golden job bags; zero unapproved loss acceptance |
+| P2 | Prepare Jangad overdue communication | Draft reminder from confirmed outstanding voucher state | AI does not create sale, liability, return or payment | 100 records; no invented stock/account figures |
+| P3 | Accountant explores source-linked voucher | Cite source docs and summarize already computed money/metal balances | Authorized ledger, separate INR/g/ct units, no posting/rate fixing | 100 CA-reviewed examples |
+| P3 | Operator asks software usage question | Contextual help from approved documentation | Role gating; no fabricated feature or permission | Guided field trials and documented task completion |
+
+### Work that must never be delegated to a generative model
+
+Physical grams, fine-gold purity, diamond carat mass or natural/LGD authenticity, laboratory certification, billable tax computation, sauda/Bhav Cut fixation, price/rate locks, purchase/sale/jangad stock movement, settlement posting, inventory adjustment, journal posting, licence entitlement and tenant authorization. Deterministic rules and evidence should do the work; model output can be a **reviewable draft** only.
+
+### Cloudflare Workers AI candidate research
+
+Official Workers AI lists vision models including `@cf/moondream/moondream3.1-9B-A2B` with image query/caption/detection/structured response claims. Evaluate alongside another supported multimodal model (such as a current Gemma or Kimi candidate) **and a non-AI OCR baseline** on the same held-out authorized documents. Models, request schemas, per-neuron prices and availability evolve; pin only after benchmark, not because a model is advertised as “smartest”. Source: https://developers.cloudflare.com/changelog/post/2026-07-08-moondream3.1-workers-ai/ ; https://developers.cloudflare.com/workers-ai/models/ .
+
+Do not upload private customer photos/ledgers until operator + tenant identity is truly implemented, the user has opted in, a Cloudflare processing contract and all logging/storage behavior are reviewed. AI Gateway logging may contain request payloads depending on controls and the account's logging path; disabling one logging setting is not a universal zero-retention guarantee. Source: https://developers.cloudflare.com/workers-ai/platform/data-usage/ and https://developers.cloudflare.com/ai-gateway/observability/logging/ .
+
+### Measurable release gate
+
+Ship first only **read-only, evidence-citing** assistance. Compare deterministic OCR-only and two supported models on fixed ground truth. Measure per-field precision/recall, abstention correctness, false claims, median/p95 time, corrections per task, and cost per *accepted* assist. Reject any unauthorized write, cross-tenant disclosure, model claim of lab certification, invented grams/rupees, or inability to operate when offline. Keep customer AI disabled by default until these gates pass.
