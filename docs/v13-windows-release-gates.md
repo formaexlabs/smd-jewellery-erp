@@ -41,6 +41,13 @@ restores the PowerShell environment, stops the process it started, and removes
 the temporary test folder. If the smoke check cannot establish isolation or
 health, it fails. This behaviour **still needs actual Windows package testing**.
 
+Run release builds from a **normal, non-administrator PowerShell window**.
+PyInstaller 6 currently warns when started elevated, and the observed
+Windows build emitted that warning. Do not turn off this warning or run the
+compiler with administrator rights; native package validation should use
+least privilege. The smoke test's signed-distribution, hardware and installer
+gates are still separate.
+
 For an acceptance build, run `./release_smd_windows.ps1` without the
 `-SkipInteractiveTest` option. `-SkipInteractiveTest` exists only for
 non-acceptance developer diagnostics and cannot be paired with `-BuildInstaller`.
