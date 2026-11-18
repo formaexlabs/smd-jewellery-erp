@@ -56,6 +56,8 @@ async function run(){
  assert.match(dashboard,/In shop/);
  assert.match(dashboard,/With parties/);
  assert.match(dashboard,/Issue Jangad/);
+ assert.match(dashboard,/data-action="custody-issue"/);
+ assert.match(dashboard,/data-action="goto:tarij"/);
  assert.match(dashboard,/Receive \/ transfer/);
  assert.match(dashboard,/Scan tag/);
  assert.match(dashboard,/<h2>Stock register<\/h2>/);
