@@ -22,6 +22,43 @@ stock until the actual Windows workstation and hardware acceptance pass.
 - Neither code signing nor multi-jeweller cloud authorization, licence-gated
   desktop access, tenant isolation, or offline sync is finished.
 
+## 18 November 2026: automated Windows source verification and safer smoke testing
+
+The operator ran `Verify-SMD-Review.ps1 -RequireNode` on Windows using
+disposable SQLite/photos. It reported **151 passing Python tests**, **80
+matching HTTP routes**, a passing repository audit, and **10 JavaScript UI
+contract groups**. One non-failing third-party Starlette/httpx deprecation
+warning remains. This confirms the *source checkout*, **not** that a packaged
+Windows installer has been certified.
+
+The native `verify_windows_desktop.ps1` process check now starts the
+**packaged** executable under a unique temporary `LOCALAPPDATA` directory
+and temporary first-run test password. The child's database and photos are
+directed into that disposable directory rather than
+`%LOCALAPPDATA%\SMD Jewellery ERP`. The verifier requires a responding
+`127.0.0.1` health endpoint **and** a created test-only SQLite file,
+restores the PowerShell environment, stops the process it started, and removes
+the temporary test folder. If the smoke check cannot establish isolation or
+health, it fails. This behaviour **still needs actual Windows package testing**.
+
+Run release builds from a **normal, non-administrator PowerShell window**.
+PyInstaller 6 currently warns when started elevated, and the observed
+Windows build emitted that warning. Do not turn off this warning or run the
+compiler with administrator rights; native package validation should use
+least privilege. The smoke test's signed-distribution, hardware and installer
+gates are still separate.
+
+For an acceptance build, run `./release_smd_windows.ps1` without the
+`-SkipInteractiveTest` option. `-SkipInteractiveTest` exists only for
+non-acceptance developer diagnostics and cannot be paired with `-BuildInstaller`.
+Do not start the EXE manually as a "test" using the production Windows
+profile if it already holds real stock: instead use the guarded verifier.
+
+Before distribution, separately test the Inno Setup installer on a clean
+Windows test user: launch, upgrade, rollback, uninstall, and restore
+stock/photos into a **new** test folder. Neither a green code review nor a
+passing health check certifies these procedures or hardware peripherals.
+
 ## Build and test without GitHub Actions or accidental pushing
 
 On a Windows computer with Python 3.10+, pip, WebView2 Runtime, PowerShell,
