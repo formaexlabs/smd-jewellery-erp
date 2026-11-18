@@ -747,7 +747,8 @@ async function actionClick(action){
  if(action.startsWith('goto:')){if($('#modal').open)$('#modal').close();go(action.slice(5));return;}
  if(action==='inventory-reset'){
   state.invFilter={q:'',kind:'',metal:'',custody:'',location_id:'',party_id:'',sort_by:'newest',sort_dir:'desc',limit:50,offset:0,purity_grade_filter:'',metal_colour:'',metal_form:'',jewellery_style:'',stone_shape:'',stone_colour:'',stone_clarity:'',stone_origin:'',stone_cut:'',work_stage:'',jewellery_type:'',min_gross_g:'',max_gross_g:'',min_diamond_ct:'',max_diamond_ct:''};
-  state.inventoryAdvancedOpen=false;if($('#inventory-advanced'))$('#inventory-advanced').open=false;await render();return;
+  // Detailed filters are always visible; resetting values simply re-renders the list.
+  await render();return;
  }
  if(action==='inventory-more'){
   showModal('More inventory actions',`<div class="action-menu">
