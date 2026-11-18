@@ -16,7 +16,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 CONTRACT = Path("contracts/api_routes.json")
-METHODS = {"get", "post", "put", "patch", "delete"}
+METHODS = {"get", "post", "put", "patch", "delete", "head", "options", "trace"}
 IGNORED_DIRS = {"tests", "tools", ".venv", "dist", "build",
                 "__pycache__", ".pytest_cache", "client-data"}
 
@@ -51,6 +51,8 @@ def routes_from_source(root: Path = ROOT) -> list[dict]:
                     raise ValueError(f"API route must start with /: {path}:{node.lineno}")
                 status = 200
                 for kw in dec.keywords:
+                    if kw.arg is None:
+                        raise ValueError(f"Unresolved API route keyword unpacking in {path}:{node.lineno}")
                     if kw.arg == "status_code":
                         if not isinstance(kw.value, ast.Constant) or not isinstance(kw.value.value, int):
                             raise ValueError(f"Nonliteral API status in {path}:{node.lineno}")
