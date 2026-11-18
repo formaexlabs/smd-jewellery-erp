@@ -255,7 +255,7 @@ async function run(){
   if(url.startsWith('/api/inventory/search?')){
    call++;
    if(call===1)return new Promise(resolve=>{firstResolve=resolve});
-   return {ok:true,json:async()=>({items:[],total:0,offset:0})};
+   return {ok:true,json:async()=>({items:[{...example,tag:'RING-0002'}],total:1,offset:0})};
   }
   return {ok:true,json:async()=>fakeData[url]||{}};
  };
@@ -263,10 +263,18 @@ async function run(){
  const secondRender=vm.runInContext('render()',ctx);
  await secondRender;
  const freshest=element('#content').innerHTML;
- assert(freshest.includes('No matching pieces'));
+ assert(freshest.includes('RING-0002'));
+ assert.deepEqual(Array.from(vm.runInContext('state.currentPageTags',ctx)),['RING-0002'],
+   'Only the accepted displayed page should determine the printable labels');
  firstResolve({ok:true,json:async()=>({items:[example],total:1,offset:0})});
  await firstRender;
  assert.equal(element('#content').innerHTML,freshest);
+ assert.deepEqual(Array.from(vm.runInContext('state.currentPageTags',ctx)),['RING-0002'],
+   'A late stale query must not replace the printed-tag selection');
+ let labelsUrl='';
+ ctx.window.open=(url)=>{labelsUrl=url;};
+ await vm.runInContext("actionClick('labelpage')",ctx);
+ assert(labelsUrl.includes('RING-0002')&&!labelsUrl.includes('RING-0001'),'Label printing must follow visible page');
  console.log('v1.1 UI contract: 10 generated interface / interaction groups passed');
 }
 run().catch(e=>{console.error(e);process.exitCode=1});
