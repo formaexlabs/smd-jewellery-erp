@@ -47,7 +47,10 @@ def test_only_two_primary_destinations_with_all_specialists_inside_workspaces():
 def test_new_user_steps_have_no_new_public_dependencies():
     js=(ROOT/'static/app.js').read_text(encoding='utf-8')
     css=(ROOT/'static/ux.css').read_text(encoding='utf-8')
-    assert 'Stock &amp; movement overview' in js
+    assert '<h1>Stock desk</h1>' in js
+    assert 'inventory({embedded:true})' in js
+    assert 'class="desk-register"' in js
+    assert 'class="welcome-banner"' not in js
     assert 'One piece = one tag.' in js
     assert 'id="inventory-advanced"' in js
     assert 'Detailed stock filters' in js
