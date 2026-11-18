@@ -48,7 +48,7 @@ def test_new_user_steps_have_no_new_public_dependencies():
     js=(ROOT/'static/app.js').read_text(encoding='utf-8')
     css=(ROOT/'static/ux.css').read_text(encoding='utf-8')
     assert '<h1>Stock desk</h1>' in js
-    assert 'inventory({embedded:true})' in js
+    assert 'inventory({embedded:true,forRender:true})' in js  # dashboard renders page tags only with accepted HTML
     assert 'class="desk-register"' in js
     assert 'class="welcome-banner"' not in js
     assert 'One piece = one tag.' in js
