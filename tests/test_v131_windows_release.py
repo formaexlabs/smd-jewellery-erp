@@ -108,3 +108,35 @@ def test_release_requires_complete_frontend_contract_and_no_silent_skip():
     assert "static\\operations_v10.js" in review
     assert "tests\\v11_ux_contract.js" in review
     assert "if ($LASTEXITCODE -ne 0) { throw 'Generated desktop UI regression contract failed.' }" in review
+
+
+def test_native_smoke_launch_uses_isolated_storage_and_no_real_owner_profile():
+    """Source contract only: the actual Windows child process must still be tested."""
+    script = (ROOT / 'verify_windows_desktop.ps1').read_text(encoding='utf-8')
+    storage = (ROOT / 'smd_core' / 'storage.py').read_text(encoding='utf-8')
+    assert "smd-release-smoke-" in script
+    assert "SetEnvironmentVariable('LOCALAPPDATA', $smokeRoot, 'Process')" in script
+    assert "SetEnvironmentVariable('SMD_DB_PATH', $expectedDb, 'Process')" in script
+    assert "SetEnvironmentVariable('SMD_UPLOAD_DIR', $expectedPhotos, 'Process')" in script
+    assert "SetEnvironmentVariable('SMD_DATABASE_URL', $null, 'Process')" in script
+    assert "SetEnvironmentVariable('SMD_ADMIN_PASSWORD'," in script
+    assert "SetEnvironmentVariable($key, $previousEnv[$key], 'Process')" in script
+    assert "Test-Path -LiteralPath $expectedDb -PathType Leaf" in script
+    assert "Remove-Item -LiteralPath $smokeRoot -Recurse -Force" in script
+    assert "Stop-Process -Id $process.Id -Force" in script
+    assert "Join-Path $originalLocalAppData 'SMD Jewellery ERP\smd.sqlite3'" in script
+    assert "env.get('LOCALAPPDATA')" in storage
+    assert "os.environ['SMD_DB_PATH']" in storage
+
+
+def test_native_health_check_fails_closed_and_skip_cannot_build_installer():
+    verifier = (ROOT / 'verify_windows_desktop.ps1').read_text(encoding='utf-8')
+    release = (ROOT / 'release_smd_windows.ps1').read_text(encoding='utf-8')
+    assert "Get-Command Get-NetTCPConnection" in verifier
+    assert "throw 'Get-NetTCPConnection is required" in verifier
+    assert "if (-not $healthy)" in verifier
+    assert "throw 'Isolated packaged desktop did not answer /api/health" in verifier
+    assert "Smoke-test data path collides with the real inventory directory" in verifier
+    assert "This is not a release acceptance pass" in verifier
+    assert "if ($BuildInstaller -and $SkipInteractiveTest)" in release
+    assert "if ($SkipInteractiveTest)" in release
