@@ -120,9 +120,9 @@ function accountingHome(){
   </header>
   <div class="desk-figures accounting-figures" aria-label="Book record counts">
     <div class="desk-figure"><span>Ledger accounts</span><strong class="stat-n">${state.accounts.length}</strong></div>
-    <div class="desk-figure"><span>Posted vouchers</span><strong class="stat-n">${state.vouchers.length}</strong></div>
-    <div class="desk-figure"><span>Supplier receipts</span><strong class="stat-n">${state.purchases.length}</strong></div>
-    <div class="desk-figure"><span>Dispatch records</span><strong class="stat-n">${state.invoices.length}</strong></div>
+    <div class="desk-figure"><span>Loaded vouchers (max 300)</span><strong class="stat-n">${state.vouchers.length}</strong></div>
+    <div class="desk-figure"><span>Loaded purchases (max 300)</span><strong class="stat-n">${state.purchases.length}</strong></div>
+    <div class="desk-figure"><span>Loaded dispatches (max 300)</span><strong class="stat-n">${state.invoices.length}</strong></div>
   </div>
   <section class="desk-register" aria-label="Recently posted journals">
    <header class="register-heading"><div><h2>Recent journal vouchers</h2><p>Recorded accounting entries, with their source references.</p></div>
@@ -138,15 +138,16 @@ function accountingHome(){
 
 // Operator-first inventory landing: show actual stock before secondary tools.
 async function dashboard(){
- const [snapshot, register] = await Promise.all([api('/api/dashboard'),inventory({embedded:true})]);
- const metrics=[
+ const [snapshotState, register] = await Promise.all([api('/api/dashboard').then(value=>({value})).catch(error=>({error})),inventory({embedded:true})]);
+ const snapshot=snapshotState.value;
+ const metrics=snapshot?[
   ['Total tags',snapshot.total_items],['In shop',snapshot.items_in_vault],
   ['With parties',snapshot.jangad_out],['Reserved',snapshot.reserved_items]
- ];
+ ]:[];
  return `<section class="operator-home" aria-label="Inventory Management">
    <header class="desk-header">
     <div><div class="eyebrow">INVENTORY MANAGEMENT</div>
-      <h1>Stock desk</h1><p>Search and act on individual jewellery tags. Every movement keeps its original ownership and stock value.</p></div>
+      <h1>Stock desk</h1><p>Search and act on individual jewellery tags. Returnable Jangad movements preserve ownership and recorded stock value.</p></div>
     <div class="desk-actions">
       ${button('+ Add jewellery','item','primary')}
       ${button('Issue Jangad','custody-issue','outline')}
@@ -155,12 +156,12 @@ async function dashboard(){
       ${button('Physical count','goto:tarij','outline')}
     </div>
    </header>
-   <div class="desk-figures" aria-label="Recorded stock position">
+   ${snapshot?`<div class="desk-figures" aria-label="Recorded stock position">
     ${metrics.map(([label,value])=>`<div class="desk-figure"><span>${esc(label)}</span><strong class="stat-n">${esc(value)}</strong></div>`).join('')}
     <div class="desk-figure desk-metal"><span>Fine gold in records</span><strong class="stat-n">${fmt(snapshot.fine_metal_g?.GOLD)} <small>g</small></strong></div>
-   </div>
+   </div>`:`<p class="desk-summary-unavailable" role="status">Stock totals are temporarily unavailable. The searchable stock register below is still available.</p>`}
    <div class="desk-register">${register}</div>
-   ${snapshot.recent.length?`<section class="desk-recent" aria-label="Recent stock movements"><h2>Recent movements</h2>
+   ${snapshot?.recent?.length?`<section class="desk-recent" aria-label="Recent stock movements"><h2>Recent movements</h2>
       <div class="desk-recent-rows">${snapshot.recent.slice(0,5).map(m=>`<div><strong class="code">${esc(m.tag)}</strong><span>${esc(m.action.replaceAll('_',' '))} · ${esc(m.voucher_no)}</span><time>${esc(m.created_at.slice(0,10))}</time></div>`).join('')}</div></section>`:''}
    <div class="desk-tool-directory">${workflowDirectory('inventory')}</div>
    <div class="info-note" role="note">Trial build: use fictional stock until device, financial and recovery acceptance has passed.</div>
