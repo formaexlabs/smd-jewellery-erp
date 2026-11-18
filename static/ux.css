@@ -1,9 +1,9 @@
 /* v1.1 - quiet, task-first desktop UX for paper and spreadsheet operators.
    No external fonts, remote assets, telemetry, or web-hosting requirements. */
 :root {
-  --ink:#213733; --muted-ink:#61736e; --line:#e1e6e2;
-  --forest:#174a42; --forest-deep:#12352f; --paper:#f6f7f3;
-  --wash:#edf4f0; --focus:#1b7368;
+  --ink:#182a39; --muted-ink:#576674; --line:#dfe5e9;
+  --forest:#172c3c; --forest-deep:#102331; --paper:#f4f6f7;
+  --wash:#eef2f4; --focus:#946f37;
   color:var(--ink); background:var(--paper); font-size:15px;
   line-height:1.47; font-family:"Segoe UI Variable","Segoe UI",Arial,sans-serif;
 }
@@ -258,4 +258,162 @@ dialog { border:1px solid #d9e3db; max-width:850px; width:calc(100% - 28px); bor
  .advanced-fields { grid-template-columns:1fr; padding:15px; }
  .workflow-row { align-items:flex-start; }
  .page-head .head-btns { justify-content:flex-start; }
+}
+
+/* OPERATOR WORKSPACE / 2026-11 — authoritative, task-first layout.
+   Base styles define controls; approved brand stylesheet defines the logo;
+   this sheet defines responsive workflow hierarchy without changing data. */
+:root { font-size:15px; line-height:1.48; color:#172a3b; background:#f4f6f7; }
+body { background:#f4f6f7; }
+.shell { grid-template-columns:210px minmax(0,1fr); min-height:100vh; }
+.sidebar { background:#102331; padding:20px 12px 15px; }
+.sidebar .brand { align-items:center; margin:0 6px 26px; gap:5px; }
+.sidebar .smd-logo-lockup.smd-logo-sidebar { width:100%; max-width:160px; height:61px; padding:5px; margin:0 auto; border-radius:7px; }
+.sidebar .smd-brand-title span { color:#d7c59f; font-size:10px; letter-spacing:.12em; }
+.nav-caption { color:#9eb2c0; padding:11px 11px 9px; font-size:10px; letter-spacing:.1em; }
+.sidebar #nav { display:grid; gap:4px; padding:0; }
+.sidebar #nav button { min-height:54px; padding:12px 11px; align-items:center; gap:10px; font-size:14px; color:#ecf1f3; border:1px solid transparent; border-radius:8px; font-weight:700; }
+.sidebar #nav button > span[aria-hidden] { font-size:16px; width:18px; text-align:center; }
+.workspace-nav-text { display:block; width:auto!important; }
+.workspace-nav-text strong { font-size:13.5px; letter-spacing:0; font-weight:700; line-height:1.35; }
+.sidebar #nav button.active { color:#fff; background:#294151; border-color:#466170; box-shadow:inset 3px 0 #c2a068; }
+.sidebar #nav button:hover { background:#294151; border-color:#466170; }
+.sidebar-help { font-size:12px; padding:10px; margin:18px 0 0; background:transparent; border:1px solid #385366; color:#d7e2e9; }
+.sidebar-bottom { font-size:10px; color:#a4b8c5; }
+.topbar { min-height:64px; height:64px; padding:0 clamp(18px,2.6vw,40px); background:#fff; border-bottom:1px solid #dfe5e9; box-shadow:none; }
+.crumb b { color:#1c3447; }
+.global-find { width:min(31vw,380px); height:39px; border-color:#dce4e9; background:#f8fafb; color:#607485; }
+.global-find input { color:#142c3d; font-size:13px; }
+.global-find input::placeholder { color:#55697a; }
+.global-find kbd { color:#516675; background:#eaf0f3; }
+.content { max-width:none; margin:0; padding:25px clamp(18px,2.7vw,42px) 65px; }
+.primary { background:#163249; border-color:#163249; color:#fff; }
+.primary:hover { background:#254960; border-color:#254960; }
+.outline { color:#233f53; border-color:#ced9e0; }
+.outline:hover { color:#122d41; background:#eef3f6; border-color:#aebfc9; }
+.page-head h1 { color:#1b3448; }
+.page-head p { color:#536879; font-size:14px; }
+.eyebrow { color:#835f2c; }
+.table-card { border-radius:10px; box-shadow:none; border-color:#dce4e8; }
+.table-toolbar { padding:11px 17px; }
+th { font-size:11px; color:#546978; letter-spacing:.035em; background:#f5f7f8; padding:11px 15px; }
+td { color:#2c4352; font-size:13px; padding:11px 15px; }
+tbody tr:hover { background:#f5f9fa; }
+.table-card .piece-identity .stock-thumb { width:42px; height:42px; border-radius:6px; }
+.table-card .piece-identity { min-width:210px; gap:11px; }
+.table-card .piece-name { max-width:300px; font-size:13px; color:#3d5464; }
+.table-card .piece-tag { font-size:13px; color:#1b3447; }
+.pill.own { color:#246045; }
+.pill.out { color:#845616; }
+:focus-visible { outline:3px solid #a67a40!important; outline-offset:2px!important; }
+
+/* Inventory homepage: real records are the first substantial content. */
+.operator-home { display:grid; gap:0; }
+.desk-header { display:flex; align-items:center; justify-content:space-between; gap:24px; padding:3px 0 20px; }
+.desk-header .eyebrow { margin-bottom:4px; font-size:10px; letter-spacing:.09em; }
+.desk-header h1 { color:#173349; font-size:clamp(27px,2.5vw,34px); margin:0 0 6px; letter-spacing:-.035em; }
+.desk-header p { color:#4a6173; font-size:13px; line-height:1.6; margin:0; max-width:600px; }
+.desk-actions { display:flex; align-items:center; flex-wrap:wrap; justify-content:flex-end; gap:8px; max-width:650px; }
+.desk-actions button { font-size:13px; padding:10px 13px; white-space:nowrap; }
+.desk-figures { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); background:#fff; border:1px solid #dce4e8; border-radius:9px; margin:0 0 22px; }
+.desk-figure { min-width:0; display:grid; align-content:center; gap:4px; padding:12px 17px; border-right:1px solid #e5ebef; }
+.desk-figure:last-child { border-right:none; }
+.desk-figure span { color:#536b7a; font-size:12px; font-weight:600; }
+.desk-figure strong { color:#173549; font-size:20px; font-weight:750; line-height:1.1; }
+.desk-figure strong small { font-size:12px; font-weight:500; }
+.desk-register { min-width:0; }
+.register-heading { display:flex; align-items:center; justify-content:space-between; gap:16px; margin-bottom:12px; }
+.register-heading h2 { color:#172f42; font-size:19px; margin:0 0 3px; letter-spacing:-.02em; }
+.register-heading p { margin:0; color:#5a7080; font-size:12px; }
+.register-actions { display:flex; flex-wrap:wrap; align-items:center; justify-content:flex-end; gap:7px; }
+.register-actions button { font-size:12px; padding:8px 10px; }
+.operator-home .inventory-filters-simple { display:grid; grid-template-columns:minmax(215px,1.6fr) repeat(5,minmax(105px,1fr)); padding:14px 15px; gap:12px; margin-bottom:10px; border-radius:9px; }
+.operator-home .inventory-filters-simple .filter-search { grid-column:1; }
+.operator-home .inventory-filters-simple .filter-label { font-size:12px; }
+.operator-home .inventory-filters-simple .filter-label input,
+.operator-home .inventory-filters-simple .filter-label select { height:39px; margin-top:2px; padding:7px 8px; font-size:12.5px; }
+.operator-home .inventory-filters-simple .filter-label small { display:none; }
+.operator-home .inventory-filters-simple .filter-footer { grid-column:1/-1; margin-top:0; border-top:1px solid #edf0f2; padding-top:8px; }
+.operator-home .table-card table { min-width:820px; }
+.operator-home .table-card .table-toolbar { font-size:12px; padding:10px 14px; }
+.desk-recent { margin-top:20px; border:1px solid #dce4e8; background:#fff; border-radius:9px; padding:15px 18px; }
+.desk-recent h2 { margin:0 0 9px; color:#233d50; font-size:16px; }
+.desk-recent-rows > div { display:grid; grid-template-columns:minmax(110px,1fr) minmax(140px,2fr) auto; gap:15px; padding:8px 0; border-top:1px solid #edf0f2; font-size:12px; color:#435c6b; }
+.desk-recent-rows strong { color:#1b384a; }
+.desk-recent-rows time { white-space:nowrap; color:#637584; }
+.desk-tool-directory { margin-top:18px; }
+.desk-tool-directory .workflow-directory { margin-top:10px; }
+.desk-tool-directory .workflow-columns { grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; }
+.desk-tool-directory .workflow-group { padding:17px; border-radius:9px; box-shadow:none; }
+.desk-tool-directory .workflow-group h3 { font-size:15px; }
+.desk-tool-directory .workflow-intro { font-size:12px; margin-bottom:7px; }
+.desk-tool-directory .workflow-row { gap:7px; padding:10px 0; }
+.desk-tool-directory .workflow-row strong { font-size:12.5px; }
+.desk-tool-directory .workflow-row span { font-size:11.5px; line-height:1.35; }
+.desk-tool-directory .workflow-row .outline { min-width:55px; font-size:11px; padding:7px 8px; }
+.desk-tool-directory .workflow-directory > .section-title { margin-bottom:10px; }
+.desk-tool-directory .workflow-directory > .section-title h2 { font-size:17px; }
+.desk-tool-directory .workflow-directory > .section-title p { font-size:12px; }
+
+/* Windows local login: clear hierarchy without a fake subscription form. */
+.login-page { background:#112431; min-height:100vh; padding:32px; }
+.login-layout { display:grid; grid-template-columns:1fr .86fr; overflow:hidden; border:1px solid #334857; border-radius:14px; width:min(990px,100%); box-shadow:0 22px 70px #07182156; background:#fff; }
+.login-introduction { background:#142e41; color:#fff; padding:clamp(32px,5vw,60px); display:flex; flex-direction:column; align-items:flex-start; justify-content:center; gap:15px; }
+.login-introduction .smd-logo-lockup.smd-logo-login { width:min(255px,100%); height:113px; margin:0 0 10px; padding:0; background:transparent; border:0; }
+.login-introduction .micro { color:#d4b987; margin:0; }
+.login-introduction h1 { font-size:clamp(28px,3vw,38px); letter-spacing:-.04em; line-height:1.14; color:#fff; margin:0; }
+.login-introduction > p { color:#d8e3ea; font-size:15px; line-height:1.65; max-width:385px; margin:0; }
+.login-status { border-top:1px solid #436076; padding-top:18px; margin-top:12px; display:grid; gap:6px; font-size:12.5px; line-height:1.55; color:#c4d4e0; }
+.login-status strong { color:#fff; font-size:13px; }
+.login-panel { width:100%; max-width:none; min-width:0; padding:clamp(30px,4vw,58px); background:#fff; box-shadow:none; border:0; border-radius:0; align-self:center; }
+.login-panel .micro { color:#986f37; font-size:10px; margin:0 0 13px; }
+.login-panel h2 { color:#132e41; font-size:29px; letter-spacing:-.035em; margin:0 0 8px; }
+.login-panel p { color:#4d6575; font-size:13px; line-height:1.6; }
+.login-panel label { margin:25px 0 13px; font-size:13px; color:#284255; font-weight:700; }
+.login-panel input[type=password] { width:100%; min-height:49px; border:1px solid #b9c8d2; border-radius:7px; font-size:15px; padding:10px 12px; }
+.login-panel .block { width:100%; min-height:47px; font-size:14px; }
+.login-panel .login-disclaimer { border-top:1px solid #e4eaed; padding-top:13px; margin-top:17px; font-size:12px; color:#647889; }
+.login-panel .error:not(:empty) { display:block; margin:12px 0; font-size:13px; }
+@media(max-width:1450px){
+ .operator-home .inventory-filters-simple { grid-template-columns:repeat(3,minmax(0,1fr)); }
+ .operator-home .inventory-filters-simple .filter-search { grid-column:span 2; }
+ .desk-tool-directory .workflow-columns { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}
+@media(max-width:1100px){
+ .shell { grid-template-columns:196px minmax(0,1fr); }
+ .desk-header { display:block; }
+ .desk-actions { justify-content:flex-start; margin-top:12px; max-width:none; }
+ .desk-figures { grid-template-columns:repeat(3,minmax(0,1fr)); }
+ .desk-figure:nth-child(3) { border-right:0; }
+ .desk-figure:nth-child(4),.desk-figure:nth-child(5) { border-top:1px solid #e5ebef; }
+ .register-heading { align-items:flex-start; }
+ .register-actions { max-width:310px; }
+ .operator-home .inventory-filters-simple { grid-template-columns:repeat(2,minmax(0,1fr)); }
+ .operator-home .inventory-filters-simple .filter-search { grid-column:1/-1; }
+}
+@media(max-width:800px){
+ .shell { grid-template-columns:1fr; }
+ .sidebar { width:min(290px,85vw); }
+ .desk-figures { grid-template-columns:repeat(2,minmax(0,1fr)); }
+ .desk-figure { border-top:0; border-right:1px solid #e5ebef; }
+ .desk-figure:nth-child(2n) { border-right:0; }
+ .desk-figure:nth-child(n+3) { border-top:1px solid #e5ebef; }
+ .desk-tool-directory .workflow-columns { grid-template-columns:1fr; }
+ .login-layout { grid-template-columns:1fr; }
+ .login-introduction { padding:25px; gap:8px; }
+ .login-introduction h1 { font-size:25px; }
+ .login-introduction .smd-logo-lockup.smd-logo-login { height:80px; width:min(185px,100%); margin:0; }
+ .login-panel { padding:26px; }
+}
+@media(max-width:540px){
+ .login-page { padding:12px; }
+ .desk-header h1 { font-size:27px; }
+ .desk-actions button { flex:1 1 auto; }
+ .register-heading { display:block; }
+ .register-actions { justify-content:flex-start; max-width:none; margin-top:10px; }
+ .operator-home .inventory-filters-simple { grid-template-columns:1fr; }
+ .operator-home .inventory-filters-simple .filter-search { grid-column:1; }
+ .desk-recent-rows > div { grid-template-columns:1fr; gap:3px; }
+ .desk-figure { padding:12px; }
+ .desk-figure strong { font-size:19px; }
 }
