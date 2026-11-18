@@ -757,13 +757,6 @@ async function actionClick(action){
   // Detailed filters are always visible; resetting values simply re-renders the list.
   await render();return;
  }
- if(action==='inventory-more'){
-  showModal('More inventory actions',`<div class="action-menu">
-   ${button('Match photos from a ZIP','bulkphotos','outline')}
-   ${button('Print labels for this page','labelpage','outline')}
-   ${button('Open barcode scanner','goto:hardware','outline')}
-   </div>`);return;
- }
  if(action.startsWith('hw-')){await hardwareAction(action);return;}
  if(action.startsWith('op-')){await opsAction(action);return;}
  if(action.startsWith('life-')){await lifecycleAction(action);return;}
