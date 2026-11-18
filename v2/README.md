@@ -24,7 +24,7 @@ V2 is deliberately isolated from the original ERP. No current SQLite records, AP
 - `tests/`: isolated contract tests, including nineteen parcel/accounting/material cases
 - `core/trade_contracts.py`: **pure experiments** for diamond parcel splits/merges, independent-unit journal drafts and accountable material stages. No database integration or posting.
 - `core/custody_events.py`: **pure evidence-linked Jangad event replay**, idempotency, outstanding voucher projection, original owner/recorded cost preservation. It is NOT yet an atomic database implementation.
-- `tests/test_custody_events.py`: 14 new isolated issue/return/duplicate/source-error test cases; 50 issued / 45 received / 5 outstanding.
+- `tests/test_custody_events.py`: 15 isolated issue/return/duplicate/source-error/tag-alias test cases; 50 issued / 45 received / 5 outstanding.
 
 ## Existing source of truth
 
