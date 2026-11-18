@@ -88,3 +88,39 @@ def test_release_verifier_runs_route_contract_before_package():
     assert "tools\\audit_api_routes.py" in verifier
     assert "HTTP method/path/status contract drift detected" in verifier
     assert verifier.index("tools\\audit_api_routes.py") < verifier.index("Running all SMD regression tests")
+
+
+def test_new_http_method_decorators_are_detected(tmp_path):
+    """HEAD/OPTIONS/TRACE registrations cannot escape the locked contract."""
+    (tmp_path / "contracts").mkdir()
+    (tmp_path / "contracts" / "api_routes.json").write_text(
+        json.dumps({"schema_version": 1, "routes": [
+            {"method": "GET", "path": "/api/items", "status": 200}
+        ]}), encoding="utf-8",
+    )
+    for method in ("head", "options", "trace"):
+        (tmp_path / "app.py").write_text(
+            "@app.get('/api/items')\ndef existing(): pass\n"
+            f"@app.{method}('/api/items')\ndef added(): pass\n",
+            encoding="utf-8",
+        )
+        result = inspect_contract(tmp_path)
+        assert not result["ok"], method
+        assert result["total"] == 2, method
+        assert (method.upper(), "/api/items", 200) in result["added_or_changed"], method
+
+
+def test_status_keyword_unpacking_cannot_silently_change_routes(tmp_path):
+    """A nonliteral **kwargs status must not default silently to HTTP 200."""
+    for expression in ("**{'status_code': 201}", "**route_kwargs",
+                       "status_code=201, **{}"):
+        (tmp_path / "app.py").write_text(
+            f"@app.post('/api/items', {expression})\ndef added(): pass\n",
+            encoding="utf-8",
+        )
+        try:
+            routes_from_source(tmp_path)
+        except ValueError as exc:
+            assert "Unresolved API route keyword unpacking" in str(exc)
+        else:
+            raise AssertionError(f"Route decorator unpacking was ignored: {expression}")
