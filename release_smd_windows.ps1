@@ -6,6 +6,9 @@ Set-Location $PSScriptRoot
 if ([Environment]::OSVersion.Platform -ne [PlatformID]::Win32NT) {
     throw 'This build must run on a Windows computer.'
 }
+if ($BuildInstaller -and $SkipInteractiveTest) {
+    throw 'Cannot build the installer with the packaged-app launch/health check skipped.'
+}
 Write-Host 'Step 1 / 4: Run disposable regression tests before building'
 & (Join-Path $PSScriptRoot 'Verify-SMD-Review.ps1') -RequireNode
 if ($LASTEXITCODE -ne 0) { throw 'Regression verification failed' }
@@ -15,6 +18,9 @@ if ($LASTEXITCODE -ne 0) { throw 'Windows packaging failed' }
 Write-Host 'Step 3 / 4: Verify the packaged executable and branding'
 & (Join-Path $PSScriptRoot 'verify_windows_desktop.ps1') -SkipLaunch:$SkipInteractiveTest
 if ($LASTEXITCODE -ne 0) { throw 'Windows verification did not pass' }
+if ($SkipInteractiveTest) {
+    Write-Warning 'Packaged desktop startup and isolated health verification were skipped; this build is NOT release accepted.'
+}
 if ($BuildInstaller) {
     Write-Host 'Optional step: Create an install-once Windows Setup.exe'
     & (Join-Path $PSScriptRoot 'build_windows_installer.ps1')
