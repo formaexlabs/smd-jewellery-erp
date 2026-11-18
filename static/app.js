@@ -37,7 +37,7 @@ function go(view){
  window.scrollTo({top:0,behavior:'auto'});
  // The dashboard workflow button is removed by navigation; focus the new heading.
  // Only real navigation moves focus. In-place inventory renders keep their input.
- render().then(rendered=>{
+ return render().then(rendered=>{
   if(!rendered||state.view!==view)return;
   const heading=$('#content h1');
   if(heading){heading.setAttribute('tabindex','-1');heading.focus({preventScroll:true});}
