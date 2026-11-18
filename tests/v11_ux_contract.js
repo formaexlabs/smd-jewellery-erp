@@ -248,6 +248,31 @@ async function run(){
  assert.match(element('#content').innerHTML,/All inventory tools/);
  await vm.runInContext("render()",ctx);
  assert.equal(headingFocuses,3,'In-place inventory render stole keyboard focus');
+ // Clearing filters must restore the clicked control, not lose keyboard focus.
+ const contentRoot=element('#content');
+ contentRoot.contains=node=>Boolean(node?.__insideContent);
+ const clearButton=element('#content button[data-action="inventory-reset"]');
+ clearButton.dataset={action:'inventory-reset'};clearButton.__insideContent=true;
+ let clearFocuses=0;clearButton.focus=()=>{clearFocuses++;ctx.document.activeElement=clearButton;};
+ ctx.document.activeElement=clearButton;
+ await vm.runInContext('render()',ctx);
+ assert.equal(clearFocuses,1,'Clearing stock filters must restore its keyboard target');
+ // If focus moves while a slow request is outstanding, restore the new action.
+ const printButton=element('#content button[data-action="labelpage"]');
+ printButton.dataset={action:'labelpage'};printButton.__insideContent=true;
+ let printFocuses=0;printButton.focus=()=>{printFocuses++;ctx.document.activeElement=printButton;};
+ const normalFetch=ctx.fetch;
+ let resumeFocusQuery;
+ ctx.fetch=async url=>url.startsWith('/api/inventory/search?')
+   ?new Promise(resolve=>{resumeFocusQuery=resolve;}):normalFetch(url);
+ ctx.document.activeElement=clearButton;
+ const slowFocusRender=vm.runInContext('render()',ctx);
+ ctx.document.activeElement=printButton;
+ resumeFocusQuery({ok:true,json:async()=>({items:[example],total:1,offset:0})});
+ await slowFocusRender;
+ assert.equal(printFocuses,1,'A later print-button focus must not be sent back to Clear filters');
+ ctx.document.activeElement=null;ctx.fetch=normalFetch;
+
  // The second (newer) inventory response must win even when the first request
  // returns late. This reproduces rapid sorting/searching on a slow work PC.
  let firstResolve,call=0;
@@ -275,6 +300,9 @@ async function run(){
  ctx.window.open=(url)=>{labelsUrl=url;};
  await vm.runInContext("actionClick('labelpage')",ctx);
  assert(labelsUrl.includes('RING-0002')&&!labelsUrl.includes('RING-0001'),'Label printing must follow visible page');
+ await vm.runInContext("go('hardware')",ctx);
+ assert.deepEqual(Array.from(vm.runInContext('state.currentPageTags',ctx)),['RING-0002'],
+   'Opening scanner must retain last accepted printable inventory catalogue page');
  console.log('v1.1 UI contract: 10 generated interface / interaction groups passed');
 }
 run().catch(e=>{console.error(e);process.exitCode=1});
