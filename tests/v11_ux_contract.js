@@ -41,7 +41,7 @@ const ctx={
  window:{scrollTo(){},setTimeout(){},clearTimeout(){}},
  setTimeout(){},clearTimeout(){},
  requestAnimationFrame(){},
- document:{querySelector:element,addEventListener(){},activeElement:null,createElement(tag){return {tagName:tag,appendChild(child){this.children=this.children||[];this.children.push(child);}};}},
+ document:{querySelector:element,addEventListener(){},activeElement:null,createElement(tag){return {tagName:tag,decode(){return Promise.resolve();},appendChild(child){this.children=this.children||[];this.children.push(child);}};}},
  fetch:async url=>({ok:true,json:async()=>url.startsWith('/api/inventory/search?')
    ?{items:[example],total:1,offset:0}:fakeData[url]||{}}),
 };
@@ -136,14 +136,18 @@ async function run(){
  assert(element('#photo-preview').children.length>=2,'Selected preview frame not generated');
  const thumb=()=>element('#photo-preview').children[1].children[0].children[0];
  thumb().onload();
+ await Promise.resolve();
  assert.equal(element('#new-item-photos').validationMessage,'');
  assert.equal(element('#new-item-photos').attributes['aria-invalid'],'false');
  vm.runInContext("updatePhotoPreview([{name:'ring.webp',type:'',size:200}])",ctx);
  assert.match(element('#new-item-photos').validationMessage,/Checking selected photographs/);
  thumb().onload();
+ await Promise.resolve();
  assert.equal(element('#new-item-photos').validationMessage,'','Extension-known WebP without MIME should be accepted after preview');
  vm.runInContext("updatePhotoPreview([{name:'damaged.jpg',type:'image/jpeg',size:200}])",ctx);
- thumb().onerror();
+ thumb().decode=()=>Promise.reject(new Error('Corrupted image'));
+ thumb().onload();
+ await Promise.resolve();
  assert.match(element('#new-item-photos').validationMessage,/Cannot preview damaged.jpg/);
  assert.equal(element('#new-item-photos').attributes['aria-invalid'],'true');
  vm.runInContext("updatePhotoPreview([{name:'evil.svg',type:'image/svg+xml',size:200}])",ctx);
