@@ -28,16 +28,18 @@ class Navigation(HTMLParser):
         if tag=='script':self.scripts.append(attrs.get('src',''))
 
 
-def test_all_21_destinations_accessible_in_two_workspaces():
+def test_only_two_primary_destinations_with_all_specialists_inside_workspaces():
     html=(ROOT/'static/index.html').read_text(encoding='utf-8')
     p=Navigation();p.feed(html)
-    assert len(p.views)==21
-    assert len(set(p.views))==21
+    assert len(p.views)==2
+    assert set(p.views)=={'inventory-home','accounting-home'}
     assert p.summary==0  # All inventory and accounting pages stay visible.
-    assert '<h2 class="nav-group-label" id="nav-inventory-heading">Jewellery Inventory' in html
-    assert '<h2 class="nav-group-label" id="nav-accounting-heading">Accounting' in html
-    assert p.views.count('issue')==1 and p.views.count('custody')==1
+    assert 'id="nav-inventory-heading">Inventory Management' in html
+    assert 'id="nav-accounting-heading">Accounting' in html
+    assert p.views.count('inventory-home')==1 and p.views.count('accounting-home')==1
     assert 'id="global-find"' in html
+    assert 'class="workspace-switcher"' in html
+    assert 'data-view="issue"' not in html  # Specialist tools are inside their workspace
     assert 'aria-current="page"' in html
     assert all(x.startswith('/static/') for x in p.scripts)
 
@@ -45,12 +47,12 @@ def test_all_21_destinations_accessible_in_two_workspaces():
 def test_new_user_steps_have_no_new_public_dependencies():
     js=(ROOT/'static/app.js').read_text(encoding='utf-8')
     css=(ROOT/'static/ux.css').read_text(encoding='utf-8')
-    assert 'What would you like to do?' in js
+    assert 'Stock &amp; movement overview' in js
     assert 'One piece = one tag.' in js
     assert 'id="inventory-advanced"' in js
     assert 'Detailed stock filters' in js
     assert '<section class="wide form-expander"' in js
-    assert 'Nothing is hidden behind an expert mode' in js
+    assert 'Every specialist tool is available here' in js
     assert 'data-action="inventory-reset"' not in js  # generated through action builder
     assert 'inventory-reset' in js and 'form-error' in js
     assert "ticket!==renderSerial" in js  # don't render stale asynchronous results
