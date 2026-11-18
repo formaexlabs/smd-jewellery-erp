@@ -70,7 +70,7 @@ async function run(){
  assert.match(inventory,/Search jewellery/);
  assert.match(inventory,/Clear filters/);
  assert.match(inventory,/Attach stock photos/);
- assert.match(inventory,/Details &amp; photos/);
+ assert.match(inventory,/Details & photos/);
  assert.match(inventory,/Print page labels/);
  assert.match(inventory,/Descending \(newest, largest or Z → A\)/);
  vm.runInContext("openForm('item')",ctx);
@@ -99,9 +99,11 @@ async function run(){
  const status=vm.runInContext("statusBadge('AT_KARIGAR')",ctx);
  assert.match(status,/With artisan/);
  const html=fs.readFileSync(path.join(root,'static/index.html'),'utf8');
- const views=[...html.matchAll(/data-view="([a-z]+)"/g)].map(x=>x[1]);
+ const views=[...html.matchAll(/data-view="([a-z-]+)"/g)].map(x=>x[1]);
  assert.equal(views.length,2);
  assert.equal(new Set(views).size,2);
+ assert.equal(views[0],'inventory-home');
+ assert.equal(views[1],'accounting-home');
  assert(html.includes('workspace-switcher') && html.includes('id="global-find"'));
  assert(html.includes('id="nav-inventory-heading">Inventory Management') && html.includes('id="nav-accounting-heading">Accounting'));
  assert(!html.includes('<summary>Jewellery Inventory'));
