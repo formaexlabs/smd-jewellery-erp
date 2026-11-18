@@ -73,17 +73,25 @@ async function render(){
  const views={'inventory-home':dashboard,'accounting-home':accountingHome,dashboard:dashboard,inventory:inventory,issue:issueWorkspace,jobs:jobs,custody:custody,parties:parties,locations:locations,tarij:tarij,reports:reports,audit:audit,orders:orders,purchases:purchases,invoices:invoices,diamonds:diamonds,ledger:ledger,hardware:hardwareStation,production:productionView,reconciliation:reconciliationView,settlements:settlementsView,lifecycle:lifecycleView,returns:salesReturnsView};
  const searchInput=$('#inventory-search');
  const rememberFocus=document.activeElement===searchInput && searchInput;
+ const resetButton=$('#content button[data-action="inventory-reset"]');
+ const rememberResetFocus=Boolean(resetButton&&document.activeElement===resetButton);
+ const focusAtStart=document.activeElement;
  const cursor=rememberFocus?{start:searchInput.selectionStart,end:searchInput.selectionEnd}:null;
  try {
-  const html=await views[state.view]();
+  const viewResult=await views[state.view]({forRender:true});
+  const html=typeof viewResult==='string'?viewResult:viewResult.html;
   if(ticket!==renderSerial)return false; // Older asynchronous results must not replace a newer screen.
   const home=workspaceForView(state.view);
   const subview=state.view!==home && state.view!=='dashboard';
   const returnLink=subview?'<nav class="workspace-path" aria-label="Current workspace"><span>'+(home==='inventory-home'?'INVENTORY MANAGEMENT':'ACCOUNTING')+'</span>'+button('← All '+(home==='inventory-home'?'inventory':'accounting')+' tools','goto:'+home,'outline tiny')+'</nav>':'';
   $('#content').innerHTML=returnLink+html;
+  // A rejected/outdated request must never modify which stock labels will print.
+  state.currentPageTags=typeof viewResult==='string'?[]:(viewResult.pageTags||[]);
   if(cursor&&$('#inventory-search')){
    const updated=$('#inventory-search');updated.focus({preventScroll:true});
    updated.setSelectionRange(cursor.start,cursor.end);
+  }else if(rememberResetFocus&&(document.activeElement===focusAtStart||document.activeElement===document.body)){
+   $('#content button[data-action="inventory-reset"]')?.focus({preventScroll:true});
   }
   return true;
  }catch(e){if(ticket===renderSerial)$('#content').innerHTML=empty('Unable to load',e.message);return false;}
@@ -170,12 +178,12 @@ async function dashboard(){
    <div class="info-note" role="note">Trial build: use fictional stock until device, financial and recovery acceptance has passed.</div>
   </section>`;
 }
-async function inventory({embedded=false}={}){
+async function inventory({embedded=false,forRender=false}={}){
  const f=state.invFilter;
  const params=new URLSearchParams(Object.fromEntries(Object.entries(f).map(([k,v])=>[k,String(v)])));
  const result=await api('/api/inventory/search?'+params);
  const list=result.items;
- state.currentPageTags=list.map(x=>x.tag);
+ const pageTags=list.map(x=>x.tag);
  const image=i=>i.cover_image_id?`<img class="stock-thumb" alt="${esc(i.tag)} photograph" loading="lazy" src="/api/items/${encodeURIComponent(i.id)}/images/${encodeURIComponent(i.cover_image_id)}">`:'<span class="stock-thumb stock-thumb-empty">◇</span>';
  const body=list.map(i=>`<tr>
  <td><div class="piece-identity">${image(i)}<div><strong class="code piece-tag">${esc(i.tag)}</strong><div class="piece-name">${esc(i.description)}</div><div class="muted small">${esc(i.jewellery_type||i.kind)} · ${esc(i.design_code||i.sku)}</div></div></div></td>
@@ -192,7 +200,7 @@ async function inventory({embedded=false}={}){
   ['Diamond & stone grades', [['stone_origin','Stone origin'],['stone_shape','Shape'],['stone_colour','Colour'],['stone_clarity','Clarity'],['stone_cut','Cut grade']]]
  ];
  const sortSelect=()=>`<label class="filter-label">Sort stock by<select data-inv-filter="sort_by">${sortGroups.map(([group,opts])=>`<optgroup label="${esc(group)}">${opts.map(([v,t])=>`<option value="${esc(v)}" ${f.sort_by===v?'selected':''}>${esc(t)}</option>`).join('')}</optgroup>`).join('')}</select><small>Sorting changes display order, never stock balances.</small></label>`;
- return (embedded?
+ const html=(embedded?
    `<header class="register-heading"><div><h2>Stock register</h2><p>${result.total} matching tagged pieces · recorded weights, locations and photographs</p></div><div class="register-actions">
     ${button('Attach photos','bulkphotos','outline tiny')}
     ${button('Import spreadsheet','bulk','outline tiny')}
@@ -235,6 +243,7 @@ async function inventory({embedded=false}={}){
  button('← Previous','invpage:'+Math.max(0,result.offset-f.limit),'outline tiny',result.offset===0?'disabled':'')+
  button('Next →','invpage:'+(result.offset+f.limit),'outline tiny',result.offset+f.limit>=result.total?'disabled':'')+
  `</div></div><div class="table-wrap"><table><thead><tr>${['Item & photo','Metal','Weights','Diamonds / size','With / at','Status',''].map(x=>`<th>${x}</th>`).join('')}</tr></thead><tbody>${body||`<tr><td colspan="7">${empty('No matching pieces','Clear filters, or register a new piece.')}</td></tr>`}</tbody></table></div></div>`;
+ return forRender?{html,pageTags}:html;
 }
 async function jobs(){
  let body=state.jobs.map(j=>`<tr><td><strong class="code">${esc(j.bag_no)}</strong></td><td>${esc(j.item_tag)}</td><td>${esc(j.karigar)}</td><td>${esc(j.process)}</td><td>${statusBadge(j.status==='ISSUED'?'AT_KARIGAR':'OWN_STOCK')}</td><td>${esc(j.created_at.slice(0,10))}</td><td>${j.status==='ISSUED'?button('Receive','receive:'+j.id,'outline tiny'):'Closed'}</td></tr>`).join('');
