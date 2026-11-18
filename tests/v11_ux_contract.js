@@ -43,10 +43,23 @@ vm.createContext(ctx);vm.runInContext(code,ctx);
 async function run(){
  vm.runInContext(`state.user={username:'owner',csrf:'development-only'};state.locations=[{id:'vault-main',name:'Main Vault',code:'MAIN',kind:'VAULT'}];state.parties=[{id:'person-x',name:'X',kind:'CUSTOMER'}]`,ctx);
  const dashboard=await vm.runInContext('dashboard()',ctx);
- assert.match(dashboard,/Stock &amp; movement overview/);
- assert.equal((dashboard.match(/class="quick-task /g)||[]).length,4);
- assert.match(dashboard,/Give stock to someone/);
- assert.match(dashboard,/Count physical stock/);
+ assert.match(dashboard,/<h1>Stock desk<\/h1>/);
+ assert.equal((dashboard.match(/class="quick-task /g)||[]).length,0,'Task tiles must not push stock below the fold');
+ assert.match(dashboard,/class="desk-figures"/);
+ assert.match(dashboard,/Total tags/);
+ assert.match(dashboard,/In shop/);
+ assert.match(dashboard,/With parties/);
+ assert.match(dashboard,/Issue Jangad/);
+ assert.match(dashboard,/Receive \/ transfer/);
+ assert.match(dashboard,/Scan tag/);
+ assert.match(dashboard,/<h2>Stock register<\/h2>/);
+ assert.match(dashboard,/RING-0001/);
+ assert.match(dashboard,/Attach photos/);
+ assert.match(dashboard,/All filters & grades/);
+ assert(!dashboard.includes('id="inventory-advanced"'),'Full detailed filters belong on explicit stock register');
+ assert(!dashboard.includes('class="welcome-banner"'),'Old promotional banner must be removed');
+ assert(dashboard.indexOf('class="desk-register"') < dashboard.indexOf('class="desk-tool-directory"'),
+  'The stock register must precede secondary workflow links');
  assert.match(dashboard,/Inventory tools by operation/);
  assert.match(dashboard,/Jangad &amp; return/);
  assert.match(dashboard,/Production stages/);
