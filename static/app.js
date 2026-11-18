@@ -1,6 +1,14 @@
 /* Original SMD ERP prototype. No external trackers, paid libraries or remote APIs. */
 const $ = s => document.querySelector(s);
-const state = { view:'dashboard', user:null, items:[], locations:[], parties:[], jobs:[], counts:[], orders:[], diamonds:[], accounts:[], vouchers:[], purchases:[], invoices:[], invFilter:{q:'',kind:'',metal:'',custody:'',location_id:'',party_id:'',sort_by:'newest',sort_dir:'desc',limit:50,offset:0,purity_grade_filter:'',metal_colour:'',metal_form:'',jewellery_style:'',stone_shape:'',stone_colour:'',stone_clarity:'',stone_origin:'',stone_cut:'',work_stage:'',jewellery_type:'',min_gross_g:'',max_gross_g:'',min_diamond_ct:'',max_diamond_ct:''},currentPageTags:[],bulkReady:null,custodyParty:'',custodyOffset:0,custodySelection:[],lifecycleTag:'' };
+const state = { view:'inventory-home', user:null, items:[], locations:[], parties:[], jobs:[], counts:[], orders:[], diamonds:[], accounts:[], vouchers:[], purchases:[], invoices:[], invFilter:{q:'',kind:'',metal:'',custody:'',location_id:'',party_id:'',sort_by:'newest',sort_dir:'desc',limit:50,offset:0,purity_grade_filter:'',metal_colour:'',metal_form:'',jewellery_style:'',stone_shape:'',stone_colour:'',stone_clarity:'',stone_origin:'',stone_cut:'',work_stage:'',jewellery_type:'',min_gross_g:'',max_gross_g:'',min_diamond_ct:'',max_diamond_ct:''},currentPageTags:[],bulkReady:null,custodyParty:'',custodyOffset:0,custodySelection:[],lifecycleTag:'' };
+// Only two primary navigation destinations; specialist workflows live within them.
+const INVENTORY_PAGES=new Set(['inventory','diamonds','issue','custody','tarij','reconciliation','lifecycle','audit','hardware','locations','jobs','production','reports']);
+const ACCOUNTING_PAGES=new Set(['purchases','orders','invoices','returns','ledger','settlements','parties']);
+function workspaceForView(view){
+ if(view==='inventory-home'||view==='dashboard'||INVENTORY_PAGES.has(view))return 'inventory-home';
+ if(view==='accounting-home'||ACCOUNTING_PAGES.has(view))return 'accounting-home';
+ throw new Error('Unknown workspace destination: '+view);
+}
 function esc(v) { return String(v ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 function alertToast(s, error=false) { const t=$('#toast');t.textContent=s;t.className=error?'error':'';t.style.display='block';clearTimeout(window.toastTimer);window.toastTimer=setTimeout(()=>t.style.display='none',4200); }
 async function api(url,method='GET',data){
@@ -32,7 +40,7 @@ function go(view){
  state.view=view;
  $('.sidebar').classList.remove('open');$('#mobile-menu').setAttribute('aria-expanded','false');
  $('#nav button.active')?.classList.remove('active');$('#nav button[aria-current=page]')?.removeAttribute('aria-current');
- const link=$(`#nav button[data-view="${view}"]`);
+ const link=$(`#nav button[data-view="${workspaceForView(view)}"]`);
  link?.classList.add('active');link?.setAttribute('aria-current','page');
  window.scrollTo({top:0,behavior:'auto'});
  // The dashboard workflow button is removed by navigation; focus the new heading.
@@ -43,7 +51,7 @@ function go(view){
   if(heading){heading.setAttribute('tabindex','-1');heading.focus({preventScroll:true});}
  });
 }
-function navLabel(){return {dashboard:'Home',inventory:'Stock register & item details',issue:'Issue pieces to parties',jobs:'Artisan job bags',custody:'Jangad / custody management',parties:'People & businesses',locations:'Vaults & locations',tarij:'Count physical stock',reports:'Imports & reports',audit:'Movement history',orders:'Customer orders',purchases:'Receive purchases',invoices:'Sales records',diamonds:'Diamond register',ledger:'Accounts & journals',hardware:'Scan, weigh & print',production:'Production stages',reconciliation:'Resolve discrepancies',settlements:'Payments & receipts',lifecycle:'Piece history',returns:'Customer returns'}[state.view];}
+function navLabel(){return {'inventory-home':'Inventory Management','accounting-home':'Accounting',dashboard:'Inventory Management',inventory:'Stock register & item details',issue:'Issue pieces to parties',jobs:'Artisan job bags',custody:'Jangad / custody management',parties:'People & businesses',locations:'Vaults & locations',tarij:'Count physical stock',reports:'Imports & reports',audit:'Movement history',orders:'Customer orders',purchases:'Receive purchases',invoices:'Sales records',diamonds:'Diamond register',ledger:'Accounts & journals',hardware:'Scan, weigh & print',production:'Production stages',reconciliation:'Resolve discrepancies',settlements:'Payments & receipts',lifecycle:'Piece history',returns:'Customer returns'}[state.view];}
 function header(kicker,title,subtitle,buttons=''){return `<div class="page-head"><div><div class="eyebrow">${esc(kicker)}</div><h1>${esc(title)}</h1><p>${esc(subtitle)}</p></div><div class="head-btns">${buttons}</div></div>`;}
 function button(text,action,style='primary',extra=''){return `<button type="button" class="${style}" data-action="${action}" ${extra}>${text}</button>`;}
 function statusBadge(s){
@@ -59,14 +67,17 @@ let renderSerial=0;
 async function render(){
  const ticket=++renderSerial;
  $('#crumb-label').textContent=navLabel();$('#current-user').textContent=state.user?.username||'Owner';
- const views={dashboard:dashboard,inventory:inventory,issue:issueWorkspace,jobs:jobs,custody:custody,parties:parties,locations:locations,tarij:tarij,reports:reports,audit:audit,orders:orders,purchases:purchases,invoices:invoices,diamonds:diamonds,ledger:ledger,hardware:hardwareStation,production:productionView,reconciliation:reconciliationView,settlements:settlementsView,lifecycle:lifecycleView,returns:salesReturnsView};
+ const views={'inventory-home':dashboard,'accounting-home':accountingHome,dashboard:dashboard,inventory:inventory,issue:issueWorkspace,jobs:jobs,custody:custody,parties:parties,locations:locations,tarij:tarij,reports:reports,audit:audit,orders:orders,purchases:purchases,invoices:invoices,diamonds:diamonds,ledger:ledger,hardware:hardwareStation,production:productionView,reconciliation:reconciliationView,settlements:settlementsView,lifecycle:lifecycleView,returns:salesReturnsView};
  const searchInput=$('#inventory-search');
  const rememberFocus=document.activeElement===searchInput && searchInput;
  const cursor=rememberFocus?{start:searchInput.selectionStart,end:searchInput.selectionEnd}:null;
  try {
   const html=await views[state.view]();
   if(ticket!==renderSerial)return false; // Older asynchronous results must not replace a newer screen.
-  $('#content').innerHTML=html;
+  const home=workspaceForView(state.view);
+  const subview=state.view!==home && state.view!=='dashboard';
+  const returnLink=subview?'<nav class="workspace-path" aria-label="Current workspace"><span>'+(home==='inventory-home'?'INVENTORY MANAGEMENT':'ACCOUNTING')+'</span>'+button('← All '+(home==='inventory-home'?'inventory':'accounting')+' tools','goto:'+home,'outline tiny')+'</nav>':'';
+  $('#content').innerHTML=returnLink+html;
   if(cursor&&$('#inventory-search')){
    const updated=$('#inventory-search');updated.focus({preventScroll:true});
    updated.setSelectionRange(cursor.start,cursor.end);
