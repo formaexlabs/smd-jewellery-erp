@@ -13,6 +13,9 @@ function element(selector){
   classList:{add(){},remove(){},toggle(){}},
   addEventListener(){},focus(){},showModal(){this.open=true;},close(){this.open=false;},
   setAttribute(){},removeAttribute(){},getAttribute(){return null;},querySelector(){return null;},
+  setCustomValidity(message){this.validationMessage=message;},
+  replaceChildren(){this.children=[];this.textContent='';},
+  appendChild(child){this.children=this.children||[];this.children.push(child);},
   setSelectionRange(){},scrollTop:0,
  });
  return ui.get(selector);
@@ -28,14 +31,17 @@ const example={id:'item-1',tag:'RING-0001',sku:'R-STYLE',description:'Gold ring 
  metal_colour:'YELLOW',gross_g:'5.2500',fine_g:'4.8090',diamond_ct:'0.5000',size_label:'12',
  custodian_name:'X',location_code:'PARTY-OUT',custody:'JANGAD_OUT',reserved_order_id:null,
 };
+const imageUrls=[];
+const revokedUrls=[];
 const ctx={
+ URL:{createObjectURL(file){const url='blob:photo-'+file.name+'-'+imageUrls.length;imageUrls.push(url);return url;},revokeObjectURL(url){revokedUrls.push(url);}},
  hardwareStation:async()=>'',productionView:async()=>'',reconciliationView:async()=>'',
  settlementsView:async()=>'',lifecycleView:async()=>'',salesReturnsView:async()=>'',
  URLSearchParams,Number,Array,Set,Object,Date,Math,console,
  window:{scrollTo(){},setTimeout(){},clearTimeout(){}},
  setTimeout(){},clearTimeout(){},
  requestAnimationFrame(){},
- document:{querySelector:element,addEventListener(){},activeElement:null},
+ document:{querySelector:element,addEventListener(){},activeElement:null,createElement(tag){return {tagName:tag,appendChild(child){this.children=this.children||[];this.children.push(child);}};}},
  fetch:async url=>({ok:true,json:async()=>url.startsWith('/api/inventory/search?')
    ?{items:[example],total:1,offset:0}:fakeData[url]||{}}),
 };
@@ -66,6 +72,11 @@ async function run(){
  assert.match(dashboard,/Scanners, scales &amp; labels/);
  assert.equal((dashboard.match(/class="workflow-row"/g)||[]).length,13);
  const accounting=vm.runInContext('accountingHome()',ctx);
+ assert.match(accounting,/<h1>Accounting desk<\/h1>/);
+ assert.match(accounting,/Recent journal vouchers/);
+ assert.match(accounting,/No journal vouchers posted yet/);
+ assert.match(accounting,/Receive purchase/);
+ assert.match(accounting,/Payments &amp; receipts/);
  assert.match(accounting,/Accounting tools by operation/);
  assert.match(accounting,/Accounts &amp; journals/);
  assert.match(accounting,/Sales &amp; procurement/);
@@ -91,6 +102,19 @@ async function run(){
  assert.match(modal,/Identify and weigh the piece/);
  assert.match(modal,/Photograph the piece/);
  assert.match(modal,/Choose jewellery photographs/);
+ assert(modal.indexOf('Choose jewellery photographs') < modal.indexOf('name="gross_g"'),
+  'Photography should appear before the long technical weight and custody sections');
+ assert.match(modal,/id="photo-preview"/);
+ vm.runInContext("updatePhotoPreview([{name:'ring.jpg',type:'image/jpeg',size:2048}])",ctx);
+ assert.equal(element('#new-item-photos').validationMessage,'');
+ assert.equal(imageUrls.length,1);
+ assert(element('#photo-preview').children.length>=2,'Selected image preview not generated');
+ vm.runInContext("updatePhotoPreview([{name:'evil.svg',type:'image/svg+xml',size:200}])",ctx);
+ assert.match(element('#new-item-photos').validationMessage,/JPEG, PNG or WebP/);
+ assert.equal(revokedUrls.length,1,'Old preview URL must be revoked on change');
+ vm.runInContext("updatePhotoPreview(Array.from({length:9},(_,i)=>({name:i+'.jpg',type:'image/jpeg',size:100})))",ctx);
+ assert.match(element('#new-item-photos').validationMessage,/at most eight/);
+ vm.runInContext('releasePhotoPreview()',ctx);
  assert.match(modal,/type="file" accept="image\/jpeg,image\/png,image\/webp" name="photos"/);
  assert.match(modal,/value="JEWELLERY"/);
  assert(modal.includes("Design, size & hallmark"));
