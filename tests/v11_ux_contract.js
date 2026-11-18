@@ -275,7 +275,7 @@ async function run(){
  // Two populated stock pages with offset-changing actions must keep pagination focus.
  ctx.fetch=async url=>{
   if(url.startsWith('/api/inventory/search?')){
-   const offset=Number(url.match(/[?&]offset=(\\d+)/)?.[1]||0);
+   const offset=Number(url.match(/[?&]offset=(\d+)/)?.[1]||0);
    return {ok:true,json:async()=>({items:[{...example,tag:'RING-PAGE-'+offset}],total:160,offset})};
   }
   return normalFetch(url);
