@@ -1,6 +1,7 @@
 """Isolated transactional SQLite proofs; all records synthetic and disposable."""
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import closing
+from contextlib import closing, contextmanager
+from unittest.mock import patch
 from pathlib import Path
 import sqlite3
 import tempfile
@@ -216,6 +217,64 @@ class JangadSqlitePilotTests(unittest.TestCase):
         with self.assertRaises(StockConflict):
             self.db.backup_verified_new(dest, "T-A", "VIEWER")
         self.assertFalse(dest.exists())
+
+    def test_audit_rejects_voucher_party_tampering(self):
+        self.draft(); self.issue()
+        with closing(sqlite3.connect(self.path)) as con, con:
+            con.execute("UPDATE vouchers SET party_id='OTHER' WHERE tenant_id='T-A' AND voucher_id='JNG-01'")
+        with self.assertRaises(StockConflict):
+            self.db.audit("T-A", "OWNER")
+
+    def test_audit_rejects_closed_voucher_physical_tag_swap(self):
+        self.draft(); self.issue(); self.receive(["RNG-0001"])
+        self.assertTrue(self.db.audit("T-A", "OWNER")["balanced"])
+        # Both voucher lines remain 1 issued, 1 returned, with zero outstanding.
+        # Changing the tag previously fooled a count-only audit.
+        with closing(sqlite3.connect(self.path)) as con, con:
+            con.execute("UPDATE voucher_tags SET tag='RNG-0002' WHERE tenant_id='T-A' AND voucher_id='JNG-01'")
+        with self.assertRaises(StockConflict):
+            self.db.audit("T-A", "OWNER")
+        dest = Path(self.temp.name) / "tampered-backup.db"
+        with self.assertRaises(StockConflict):
+            self.db.backup_verified_new(dest, "T-A", "OWNER")
+        self.assertFalse(dest.exists())
+
+    def test_backup_rejects_tenant_committed_between_check_and_copy(self):
+        target = Path(self.temp.name) / "race-backup.db"
+        original_connection = self.db._connection
+        inserted = []
+        class SourceConnectionProxy:
+            def __init__(self, conn):
+                self.conn = conn
+            def execute(self, statement, params=()):
+                cursor = self.conn.execute(statement, params)
+                if statement == "SELECT COUNT(*) FROM tenants" and not inserted:
+                    inserted.append(True)
+                    other = JangadPilotStore(self.path)
+                    other.seed_fictional_tenant("T-B", "OWNER-B", [PilotArticle("RNG-0001", "OTHER", 9999)])
+                return cursor
+            def __getattr__(self, name):
+                return getattr(self.conn, name)
+        @contextmanager
+        def injected_connection():
+            with original_connection() as conn:
+                yield SourceConnectionProxy(conn)
+        # A tenant appears AFTER the permission check, BEFORE the snapshot.
+        with patch.object(self.db, "_connection", injected_connection):
+            with self.assertRaises(StockConflict):
+                self.db.backup_verified_new(target, "T-A", "OWNER")
+        self.assertEqual(inserted, [True])
+        self.assertFalse(target.exists())
+        self.assertEqual(len(self.db.list_stock("T-B", "OWNER-B")), 1)
+
+    def test_valid_reissue_after_return_preserves_both_voucher_histories(self):
+        self.draft(); self.issue(); self.receive(["RNG-0001"])
+        self.draft("JNG-02", ["RNG-0001"], "DRAFT-2")
+        review = self.db.review_issue("T-A", "OWNER", "JNG-02")
+        position = self.db.post_issue("T-A", "OWNER", "JNG-02", review["review_hash"], "MEMO-2", "POST-2")
+        self.assertEqual(position["outstanding"], ["RNG-0001"])
+        self.assertEqual(self.db.position("T-A", "OWNER", "JNG-01")["outstanding"], [])
+        self.assertEqual(self.db.audit("T-A", "OWNER")["events"], 3)
 
     def test_cannot_issue_to_same_legal_owner(self):
         self.db.create_draft("T-A","OWNER","JNG-SMD","SMD",["RNG-0001"],"D-SMD")
