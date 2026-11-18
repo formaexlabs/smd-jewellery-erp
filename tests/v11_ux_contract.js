@@ -33,7 +33,15 @@ const example={id:'item-1',tag:'RING-0001',sku:'R-STYLE',description:'Gold ring 
 };
 const imageUrls=[];
 const revokedUrls=[];
-const ctx={
+const jpegFile=(name='ring.jpg',type='image/jpeg')=>({
+ name,type,size:2048,
+ slice(){return {arrayBuffer:async()=>new Uint8Array([255,216,255,0,0,0,0,0,0,0,0,0]).buffer};}
+});
+const gifDisguised=(name='ring.webp',type='')=>({
+ name,type,size:1024,
+ slice(){return {arrayBuffer:async()=>new Uint8Array([71,73,70,56,57,97,0,0,0,0,0,0]).buffer};}
+});
+const ctx={jpegFile,gifDisguised,
  URL:{createObjectURL(file){const url='blob:photo-'+file.name+'-'+imageUrls.length;imageUrls.push(url);return url;},revokeObjectURL(url){revokedUrls.push(url);}},
  hardwareStation:async()=>'',productionView:async()=>'',reconciliationView:async()=>'',
  settlementsView:async()=>'',lifecycleView:async()=>'',salesReturnsView:async()=>'',
@@ -147,7 +155,7 @@ async function run(){
  assert(modal.indexOf('Choose jewellery photographs') < modal.indexOf('name="gross_g"'),
   'Photography should appear before the long technical weight and custody sections');
  assert.match(modal,/id="photo-preview"/);
- vm.runInContext("updatePhotoPreview([{name:'ring.jpg',type:'image/jpeg',size:2048}])",ctx);
+ vm.runInContext("updatePhotoPreview([jpegFile()])",ctx);
  assert.match(element('#new-item-photos').validationMessage,/Checking selected photographs/);
  assert.equal(imageUrls.length,1);
  assert(element('#photo-preview').children.length>=2,'Selected preview frame not generated');
@@ -159,7 +167,13 @@ async function run(){
  assert.match(element('#new-item-photos').validationMessage,/Checking selected photographs/);
  await thumb().onload();
  assert.equal(element('#new-item-photos').validationMessage,'','Extension-known WebP without MIME should be accepted after preview');
- vm.runInContext("updatePhotoPreview([{name:'damaged.jpg',type:'image/jpeg',size:200}])",ctx);
+ vm.runInContext("updatePhotoPreview([gifDisguised()])",ctx);
+ await thumb().onload();
+ assert.match(element('#new-item-photos').validationMessage,/Cannot preview ring.webp/,'A GIF renamed to WebP must not be accepted');
+ vm.runInContext("updatePhotoPreview([gifDisguised('mislabelled.jpg','image/jpeg')])",ctx);
+ await thumb().onload();
+ assert.match(element('#new-item-photos').validationMessage,/Cannot preview mislabelled.jpg/,'An advertised MIME type cannot override file bytes');
+ vm.runInContext("updatePhotoPreview([jpegFile('damaged.jpg')])",ctx);
  thumb().decode=()=>Promise.reject(new Error('Corrupted image'));
  await thumb().onload();
  assert.match(element('#new-item-photos').validationMessage,/Cannot preview damaged.jpg/);
@@ -169,7 +183,7 @@ async function run(){
  assert(revokedUrls.includes(imageUrls[0]),'Old preview URL should be revoked when selecting new files');
  vm.runInContext("updatePhotoPreview(Array.from({length:9},(_,i)=>({name:i+'.jpg',type:'image/jpeg',size:100})))",ctx);
  assert.match(element('#new-item-photos').validationMessage,/at most eight/);
- vm.runInContext("updatePhotoPreview([{name:'one.jpg',type:'image/jpeg',size:100}])",ctx);
+ vm.runInContext("updatePhotoPreview([jpegFile('one.jpg')])",ctx);
  const lastPreviewUrl=imageUrls[imageUrls.length-1];
  element('#modal').close();
  assert(revokedUrls.includes(lastPreviewUrl),'Closing the dialog must revoke its active preview URL');
