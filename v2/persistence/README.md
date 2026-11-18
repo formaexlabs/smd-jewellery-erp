@@ -11,7 +11,7 @@
 - One active returnable Jangad per tagged piece (database partial unique index), no duplicate return/reissue, source-linked append-only custody events, operator/tenant scoping and role checks **inside the pilot**.
 - Returning 45 of 50 sets 45 holders to the owner and leaves five holders with the party, keeping **all owner IDs, costs, fine-gold grams and diamond carats unchanged**; the charge remains ₹0, with **no journal or receivable generation**.
 - Independent event replay audit compares opening custodian, current custodian, voucher outstanding lines and expected states. Read-only queries take a consistent SQLite snapshot.
-- `backup_verified_new(path)` uses the SQLite backup API and checks SQLite integrity, FK constraints, reopened audit and SHA-256. Destination must **not** already exist. A backup is allowed only for the seeded OWNER of a **single-tenant** pilot file; shared-tenant export is blocked pending tenant-specific encryption and access design. This pilot backup is **unencrypted**: store only inside protected disposable test directories.
+- `backup_verified_new(path, tenant_id, actor_id)` uses the SQLite backup API and checks SQLite integrity, FK constraints, reopened audit and SHA-256. Destination must **not** already exist. A backup is allowed only for the seeded OWNER of a **single-tenant** pilot file; shared-tenant export is blocked pending tenant-specific encryption and access design. This pilot backup is **unencrypted**: store only inside protected disposable test directories.
 
 ## Local test
 
@@ -29,7 +29,7 @@ python -m v2.persistence.demo
 
 It creates a disposable SQLite database in the system temporary directory, issues 50 fictional tags, receives 45 and prints the five outstanding tags, unchanged owned cost basis and an audited 95-event movement history. It automatically removes the temporary database after completion and never opens the installed ERP data path.
 
-The 25 new tests run against isolated temporary files, cover a 2,000-piece stock book, concurrency, stale review, 50/45/5, duplicates, tenant limits, simulated mid-transaction failure, tampering detection, reopening and new-only backup. No external libraries, network or paid CI are needed. These tests passed in the development container and the exact GitHub blobs match; **native Windows verification still needs to run after review**.
+The 29 new tests run against isolated temporary files, cover a 2,000-piece stock book, concurrency, stale review, 50/45/5, duplicates, tenant limits, simulated mid-transaction failure, tampering detection, reopening and new-only backup. No external libraries, network or paid CI are needed. These tests passed in the development container and the exact GitHub blobs match; **native Windows verification still needs to run after review**.
 
 ## Security and production blockers
 
