@@ -44,10 +44,12 @@ def test_installer_build_is_explicit_and_validates_windows_package():
 def test_local_login_explicitly_is_not_cloud_email_whitelisting():
     html = (ROOT / 'static' / 'index.html').read_text(encoding='utf-8')
     desktop = (ROOT / 'desktop.py').read_text(encoding='utf-8')
-    assert 'name="username" autocomplete="username" value="owner" readonly' in html
-    assert 'Local desktop preview sign-in' in html
-    assert 'Email whitelisting and customer subscription access are not connected' in html
+    assert '<input type="hidden" name="username" value="owner">' in html
+    assert 'Unlock workspace' in html
+    assert 'Customer subscription sign-in is not connected' in html
     assert 'Local vault password' in html
+    assert 'name="password" type="password"' in html
+    assert 'name="email"' not in html  # No fake whitelist login
     assert "This is NOT an installer or subscription password." in desktop
     assert "setup_initial_password(base)" in desktop
     storage = (ROOT/'smd_core/storage.py').read_text(encoding='utf-8')
