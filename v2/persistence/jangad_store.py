@@ -183,6 +183,15 @@ class JangadPilotStore:
         tenant, actor = _id(tenant_id), _id(actor_id)
         with self._connection() as src:
             self._actor(src, tenant, actor)
+            operator = src.execute(
+                "SELECT role FROM operators WHERE tenant_id=? AND actor_id=?",
+                (tenant, actor),
+            ).fetchone()
+            # The SQLite backup API copies the WHOLE database, not one tenant.
+            # Until tenant-scoped backup/restore exists, fail closed on shared DBs.
+            total_tenants = src.execute("SELECT COUNT(*) FROM tenants").fetchone()[0]
+            if not operator or operator["role"] != "OWNER" or total_tenants != 1:
+                raise StockConflict("Only the owner may back up a single-tenant pilot database")
             target = Path(destination).expanduser().resolve()
             if not target.parent.is_dir():
                 raise StockConflict("Backup parent directory must exist")
