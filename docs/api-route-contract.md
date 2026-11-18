@@ -39,9 +39,11 @@ versioned contract, not an automated blanket rebaseline.
 
 - The checker parses Python AST; **it never imports `app.py`, opens the
   inventory database or touches customer stock**.
-- This first version scans literal `@app` and `@router` decorators with
-  full paths. Route splitting must keep literal paths until future checks
-  explicitly support prefix composition and runtime route enumeration.
+- This version scans literal `@app` and `@router` HTTP decorators,
+  including `HEAD`, `OPTIONS`, and `TRACE`, with full paths. It refuses
+  keyword-unpacked route options because an uninspectable `**kwargs` may
+  override the declared HTTP status. Route splitting must keep literal paths
+  until future checks explicitly support prefix composition and runtime route enumeration.
 - It does **not** prove unchanged request/response bodies, Pydantic
   validations, error responses, session authentication, CSRF enforcement,
   tenant access, idempotency, persistence or financial posting.
