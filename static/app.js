@@ -1,6 +1,7 @@
 /* Original SMD ERP prototype. No external trackers, paid libraries or remote APIs. */
 const $ = s => document.querySelector(s);
-const state = { view:'inventory-home', user:null, items:[], locations:[], parties:[], jobs:[], counts:[], orders:[], diamonds:[], accounts:[], vouchers:[], purchases:[], invoices:[], invFilter:{q:'',kind:'',metal:'',custody:'',location_id:'',party_id:'',sort_by:'newest',sort_dir:'desc',limit:50,offset:0,purity_grade_filter:'',metal_colour:'',metal_form:'',jewellery_style:'',stone_shape:'',stone_colour:'',stone_clarity:'',stone_origin:'',stone_cut:'',work_stage:'',jewellery_type:'',min_gross_g:'',max_gross_g:'',min_diamond_ct:'',max_diamond_ct:''},currentPageTags:[],bulkReady:null,custodyParty:'',custodyOffset:0,custodySelection:[],lifecycleTag:'' };
+function newInventoryFilters(){return {q:'',kind:'',metal:'',custody:'',location_id:'',party_id:'',sort_by:'newest',sort_dir:'desc',limit:50,offset:0,purity_grade_filter:'',metal_colour:'',metal_form:'',jewellery_style:'',stone_shape:'',stone_colour:'',stone_clarity:'',stone_origin:'',stone_cut:'',work_stage:'',jewellery_type:'',min_gross_g:'',max_gross_g:'',min_diamond_ct:'',max_diamond_ct:''};}
+const state = { view:'inventory-home', user:null, items:[], locations:[], parties:[], jobs:[], counts:[], orders:[], diamonds:[], accounts:[], vouchers:[], purchases:[], invoices:[], invFilter:newInventoryFilters(),currentPageTags:[],bulkReady:null,custodyParty:'',custodyOffset:0,custodySelection:[],lifecycleTag:'' };
 // Only two primary navigation destinations; specialist workflows live within them.
 const INVENTORY_PAGES=new Set(['inventory','diamonds','issue','custody','tarij','reconciliation','lifecycle','audit','hardware','locations','jobs','production','reports']);
 const ACCOUNTING_PAGES=new Set(['purchases','orders','invoices','returns','ledger','settlements','parties']);
@@ -36,6 +37,8 @@ async function refresh(){
   } catch(e){alertToast(e.message,true);}
 }
 function go(view){
+ // The home stock desk never carries over restrictions hidden in the detailed register.
+ if(view==='inventory-home')state.invFilter=newInventoryFilters();
  if(state.view==='hardware'&&view!=='hardware'&&typeof hardwareStopDevices==='function')hardwareStopDevices();
  state.view=view;
  $('.sidebar').classList.remove('open');$('#mobile-menu').setAttribute('aria-expanded','false');
@@ -830,7 +833,7 @@ async function doBulk(mode,type){
 async function actionClick(action){
  if(action.startsWith('goto:')){if($('#modal').open)$('#modal').close();go(action.slice(5));return;}
  if(action==='inventory-reset'){
-  state.invFilter={q:'',kind:'',metal:'',custody:'',location_id:'',party_id:'',sort_by:'newest',sort_dir:'desc',limit:50,offset:0,purity_grade_filter:'',metal_colour:'',metal_form:'',jewellery_style:'',stone_shape:'',stone_colour:'',stone_clarity:'',stone_origin:'',stone_cut:'',work_stage:'',jewellery_type:'',min_gross_g:'',max_gross_g:'',min_diamond_ct:'',max_diamond_ct:''};
+  state.invFilter=newInventoryFilters();
   // Detailed filters are always visible; resetting values simply re-renders the list.
   await render();return;
  }
