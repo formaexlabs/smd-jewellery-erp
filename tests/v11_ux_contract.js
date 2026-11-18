@@ -106,8 +106,10 @@ async function run(){
  let headingFocuses=0;
  element('#content h1').focus=()=>{headingFocuses++};
  await vm.runInContext("go('dashboard')",ctx);
+ assert.match(element('#content').innerHTML,/<h1(?:\\s|>)/,'Home view has no focusable heading');
  assert.equal(headingFocuses,1,'Home navigation did not focus its heading');
  await vm.runInContext("go('inventory')",ctx);
+ assert.match(element('#content').innerHTML,/<h1(?:\\s|>)/,'Stock view has no focusable heading');
  assert.equal(headingFocuses,2,'Inventory navigation did not focus its heading');
  await vm.runInContext("render()",ctx);
  assert.equal(headingFocuses,2,'In-place inventory render stole keyboard focus');
