@@ -35,7 +35,13 @@ function go(view){
  const link=$(`#nav button[data-view="${view}"]`);
  link?.classList.add('active');link?.setAttribute('aria-current','page');
  window.scrollTo({top:0,behavior:'auto'});
- render();
+ // The dashboard workflow button is removed by navigation; focus the new heading.
+ // Only real navigation moves focus. In-place inventory renders keep their input.
+ render().then(rendered=>{
+  if(!rendered||state.view!==view)return;
+  const heading=$('#content h1');
+  if(heading){heading.setAttribute('tabindex','-1');heading.focus({preventScroll:true});}
+ });
 }
 function navLabel(){return {dashboard:'Home',inventory:'Stock register & item details',issue:'Issue pieces to parties',jobs:'Artisan job bags',custody:'Jangad / custody management',parties:'People & businesses',locations:'Vaults & locations',tarij:'Count physical stock',reports:'Imports & reports',audit:'Movement history',orders:'Customer orders',purchases:'Receive purchases',invoices:'Sales records',diamonds:'Diamond register',ledger:'Accounts & journals',hardware:'Scan, weigh & print',production:'Production stages',reconciliation:'Resolve discrepancies',settlements:'Payments & receipts',lifecycle:'Piece history',returns:'Customer returns'}[state.view];}
 function header(kicker,title,subtitle,buttons=''){return `<div class="page-head"><div><div class="eyebrow">${esc(kicker)}</div><h1>${esc(title)}</h1><p>${esc(subtitle)}</p></div><div class="head-btns">${buttons}</div></div>`;}
@@ -59,13 +65,14 @@ async function render(){
  const cursor=rememberFocus?{start:searchInput.selectionStart,end:searchInput.selectionEnd}:null;
  try {
   const html=await views[state.view]();
-  if(ticket!==renderSerial)return; // Older asynchronous results must not replace a newer screen.
+  if(ticket!==renderSerial)return false; // Older asynchronous results must not replace a newer screen.
   $('#content').innerHTML=html;
   if(cursor&&$('#inventory-search')){
    const updated=$('#inventory-search');updated.focus({preventScroll:true});
    updated.setSelectionRange(cursor.start,cursor.end);
   }
- }catch(e){if(ticket===renderSerial)$('#content').innerHTML=empty('Unable to load',e.message);}
+  return true;
+ }catch(e){if(ticket===renderSerial)$('#content').innerHTML=empty('Unable to load',e.message);return false;}
 }
 // Every workspace remains accessible; descriptions lead with the task outcome.
 function workflowDirectory(){
