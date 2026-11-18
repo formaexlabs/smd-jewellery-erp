@@ -33,12 +33,16 @@ async function refresh(){
       api('/api/items'),api('/api/parties'),api('/api/locations'),api('/api/job-bags'),api('/api/stock-counts'),
       api('/api/orders'),api('/api/diamonds'),api('/api/ledger/accounts'),api('/api/ledger/vouchers'),
       api('/api/purchases'),api('/api/sales-invoices')]);
+    invalidateStockSummary();
     render();
   } catch(e){alertToast(e.message,true);}
 }
 function go(view){
  // The home stock desk never carries over restrictions hidden in the detailed register.
- if(view==='inventory-home')state.invFilter=newInventoryFilters();
+ if(view==='inventory-home'){
+  state.invFilter=newInventoryFilters();
+  invalidateStockSummary();
+ }
  if(state.view==='hardware'&&view!=='hardware'&&typeof hardwareStopDevices==='function')hardwareStopDevices();
  state.view=view;
  $('.sidebar').classList.remove('open');$('#mobile-menu').setAttribute('aria-expanded','false');
@@ -147,15 +151,54 @@ function accountingHome(){
  </section>`;
 }
 
-// Operator-first inventory landing: show actual stock before secondary tools.
-async function dashboard(){
- const [snapshotState, register] = await Promise.all([api('/api/dashboard').then(value=>({value})).catch(error=>({error})),inventory({embedded:true})]);
- const snapshot=snapshotState.value;
- const metrics=snapshot?[
-  ['Total tags',snapshot.total_items],['In shop',snapshot.items_in_vault],
-  ['With parties',snapshot.jangad_out],['Reserved',snapshot.reserved_items]
- ]:[];
- return `<section class="operator-home" aria-label="Inventory Management">
+let stockSummaryGeneration=0;
+let stockSummaryState=null;
+let stockSummaryRequest=null;
+function invalidateStockSummary(){
+ stockSummaryGeneration++;
+ stockSummaryState=null;
+ stockSummaryRequest=null;
+}
+// Render summary only when independently available. The register never waits for it.
+function stockSummaryMarkup(){
+ const snapshot=stockSummaryState?.value;
+ if(!snapshot){
+  const message=stockSummaryState?.error?'Stock totals are temporarily unavailable. The searchable stock register below is still available.':'Loading stock totals. The stock register remains available.';
+  return `<p class="desk-summary-unavailable" role="status">${message}</p>`;
+ }
+ const metrics=[['Total tags',snapshot.total_items],['At SMD (OWN_STOCK)',snapshot.items_in_vault],['With parties',snapshot.jangad_out],['Reserved',snapshot.reserved_items]];
+ return `<div class="desk-figures" aria-label="Recorded stock position">
+  ${metrics.map(([label,value])=>`<div class="desk-figure"><span>${esc(label)}</span><strong class="stat-n">${esc(value)}</strong></div>`).join('')}
+  <div class="desk-figure desk-metal"><span>Fine gold in records</span><strong class="stat-n">${fmt(snapshot.fine_metal_g?.GOLD)} <small>g</small></strong></div>
+ </div>
+ ${snapshot.recent?.length?`<section class="desk-recent" aria-label="Recent stock movements"><h2>Recent movements</h2>
+   <div class="desk-recent-rows">${snapshot.recent.slice(0,5).map(m=>`<div><strong class="code">${esc(m.tag)}</strong><span>${esc(String(m.action||'').replaceAll('_',' '))} · ${esc(m.voucher_no)}</span><time>${esc(String(m.created_at||'').slice(0,10))}</time></div>`).join('')}</div>
+  </section>`:''}`;
+}
+function loadStockSummary(){
+ if(stockSummaryState||stockSummaryRequest)return;
+ const generation=stockSummaryGeneration;
+ stockSummaryRequest=api('/api/dashboard')
+  .then(value=>({value}),error=>({error}))
+  .then(result=>{
+   if(generation!==stockSummaryGeneration)return;
+   stockSummaryState=result;
+   if(state.view==='inventory-home'||state.view==='dashboard'){
+    const area=$('#desk-stock-summary');
+    if(area)area.innerHTML=stockSummaryMarkup();
+   }
+  }).finally(()=>{if(generation===stockSummaryGeneration)stockSummaryRequest=null;});
+}
+// Operator-first inventory landing: real stock rows precede secondary tools.
+async function dashboard({forRender=false}={}){
+ loadStockSummary();
+ let registerResult;
+ try{registerResult=await inventory({embedded:true,forRender:true});}
+ catch(error){registerResult={html:`<section class="desk-empty" role="alert"><strong>Stock register is temporarily unavailable</strong>
+  <span>No records were changed. Retry the register query.</span>
+  ${button('Retry stock register','goto:inventory-home','outline tiny')}
+  ${button('Open full register','goto:inventory','outline tiny')}</section>`,pageTags:[]};}
+ const html=`<section class="operator-home" aria-label="Inventory Management">
    <header class="desk-header">
     <div><div class="eyebrow">INVENTORY MANAGEMENT</div>
       <h1>Stock desk</h1><p>Search and act on individual jewellery tags. Returnable Jangad movements preserve ownership and recorded stock value.</p></div>
@@ -167,16 +210,12 @@ async function dashboard(){
       ${button('Physical count','goto:tarij','outline')}
     </div>
    </header>
-   ${snapshot?`<div class="desk-figures" aria-label="Recorded stock position">
-    ${metrics.map(([label,value])=>`<div class="desk-figure"><span>${esc(label)}</span><strong class="stat-n">${esc(value)}</strong></div>`).join('')}
-    <div class="desk-figure desk-metal"><span>Fine gold in records</span><strong class="stat-n">${fmt(snapshot.fine_metal_g?.GOLD)} <small>g</small></strong></div>
-   </div>`:`<p class="desk-summary-unavailable" role="status">Stock totals are temporarily unavailable. The searchable stock register below is still available.</p>`}
-   <div class="desk-register">${register}</div>
-   ${snapshot?.recent?.length?`<section class="desk-recent" aria-label="Recent stock movements"><h2>Recent movements</h2>
-      <div class="desk-recent-rows">${snapshot.recent.slice(0,5).map(m=>`<div><strong class="code">${esc(m.tag)}</strong><span>${esc(m.action.replaceAll('_',' '))} · ${esc(m.voucher_no)}</span><time>${esc(m.created_at.slice(0,10))}</time></div>`).join('')}</div></section>`:''}
+   <div id="desk-stock-summary">${stockSummaryMarkup()}</div>
+   <div class="desk-register">${registerResult.html}</div>
    <div class="desk-tool-directory">${workflowDirectory('inventory')}</div>
    <div class="info-note" role="note">Trial build: use fictional stock until device, financial and recovery acceptance has passed.</div>
   </section>`;
+ return forRender?{html,pageTags:registerResult.pageTags}:html;
 }
 async function inventory({embedded=false,forRender=false}={}){
  const f=state.invFilter;
