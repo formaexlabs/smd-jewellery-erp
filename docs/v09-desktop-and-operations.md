@@ -26,7 +26,7 @@ The source ZIP contains `build_windows_desktop.ps1`. Run this **on Windows**; Py
 
 Native window limitations: the UI uses a local embedded WebView; it is a desktop program, not a rewrite with native Windows widgets. Barcode scanners configured as keyboards should work in the input field. Windows WebView2 has device API and popup variations, so serial scales, cameras and printer previews **must be tested with actual equipment**. In-app print dialogs use the Windows printer driver.
 
-For non-Windows development, the older `start_unix.sh` starts a loopback browser UI. It is retained for testing, but the production desktop packaging is currently Windows-first.
+Historical note: earlier builds included `start_unix.sh` for a loopback browser UI. That competing launcher has since been retired. For development-only API tests, use the current repository README with a disposable `SMD_DB_PATH` and an explicit loopback `uvicorn` command. Windows desktop packaging remains separate.
 
 ## B. Multi-stage manufacturing
 

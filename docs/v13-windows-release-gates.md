@@ -38,9 +38,7 @@ Set-ExecutionPolicy -Scope Process Bypass
 does not write to the real stock database. `release_smd_windows.ps1`
 **runs regression tests again, builds the one-folder Windows executable,
 and verifies the PE header, bundled branding, local process and
-`/api/health` endpoint**. It **does not publish to GitHub by default**.
-An intentional `-PublishGitHub` flag exists for legacy publication
-workflows; it is not needed for this already-created repository.
+`/api/health` endpoint**. It does **not** stage, commit, push or create GitHub repositories; source publication is a separate reviewed operation.
 
 Expected built program:
 

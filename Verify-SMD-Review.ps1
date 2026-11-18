@@ -1,13 +1,18 @@
 # Run the SMD regression suite without touching real inventory data.
 # Uses an isolated temporary Python virtualenv and a temporary SQLite/photo path.
 # No GitHub Actions minutes and no Windows executable build required.
-# Release builds use -RequireNode to ensure the full frontend contract runs.
+# Release builds use -RequireNode to require complete UI checks.
 param([switch]$RequireNode)
 $ErrorActionPreference = 'Stop'
 # PowerShell 7+: do not turn native process exit codes into terminating errors
 # during Python candidate probing. All required commands check $LASTEXITCODE.
 $PSNativeCommandUseErrorActionPreference = $false
 Set-Location $PSScriptRoot
+
+# Run native process/probe tests on the packaging workstation (PowerShell 5.1).
+# They use only disposable temp files and never access customer stock data.
+Write-Host 'Checking real Windows Python probes and false-success launchers...' -ForegroundColor Cyan
+& (Join-Path $PSScriptRoot 'tests\windows_python_probe.ps1')
 
 # Locate a usable interpreter. The Windows 'py' launcher can exist even
 # when there is no Python runtime installed. Do not select it just by its name.
@@ -82,6 +87,14 @@ try {
     Write-Host 'Running SMD Python compilation checks...' -ForegroundColor Cyan
     & $python -m compileall -q app.py inventory_audit.py recovery.py license_contract.py tests
     if ($LASTEXITCODE -ne 0) { throw 'Python compilation checks failed.' }
+
+    Write-Host 'Checking repository entrypoints, static assets and retired publication paths...' -ForegroundColor Cyan
+    & $python (Join-Path $PSScriptRoot 'tools\check_repository_hygiene.py')
+    if ($LASTEXITCODE -ne 0) { throw 'Repository integrity audit failed; no Windows release may proceed.' }
+
+    Write-Host 'Verifying the locked HTTP route contract before packaging...' -ForegroundColor Cyan
+    & $python (Join-Path $PSScriptRoot 'tools\audit_api_routes.py')
+    if ($LASTEXITCODE -ne 0) { throw 'HTTP method/path/status contract drift detected; review the API change before packaging.' }
 
     Write-Host 'Running all SMD regression tests with disposable test data...' -ForegroundColor Cyan
     & $python -m pytest -q --tb=short

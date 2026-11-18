@@ -37,7 +37,8 @@ def test_installer_build_is_explicit_and_validates_windows_package():
     assert '[switch]$BuildInstaller' in release
     assert 'if ($BuildInstaller)' in release
     assert 'build_windows_installer.ps1' in release
-    assert '[switch]$PublishGitHub' in release
+    assert 'git push' not in release and 'gh repo' not in release
+    assert '[switch]$PublishGitHub' not in release
 
 
 def test_local_login_explicitly_is_not_cloud_email_whitelisting():
@@ -49,5 +50,7 @@ def test_local_login_explicitly_is_not_cloud_email_whitelisting():
     assert 'Local vault password' in html
     assert "This is NOT an installer or subscription password." in desktop
     assert "setup_initial_password(base)" in desktop
-    assert "os.environ.pop('SMD_DATABASE_URL',None)" in desktop
+    storage = (ROOT/'smd_core/storage.py').read_text(encoding='utf-8')
+    assert "os.environ.pop('SMD_DATABASE_URL', None)" in storage
+    assert "from smd_core.storage import data_directory, configure_local_data" in desktop
     assert "sock.bind(('127.0.0.1',0))" in desktop

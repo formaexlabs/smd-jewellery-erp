@@ -110,8 +110,8 @@ verification. Existing automated tests are necessary but not sufficient.
 
 ## Current verified evidence (not a release certificate)
 
-- Previous full Windows and isolated suites reported 121–122 passing
-  regression tests with a third-party deprecation warning. These tests do
+- The repository cleanup baseline recorded 137 passing Python regression
+  tests in an isolated environment. A fresh merged-branch Windows run remains required. These tests do
   not prove hardware or cloud tenancy.
 - The local desktop opened successfully on the owner's Windows computer.
 - Dedicated Supabase licence tables and an owner-only dashboard exist, but
