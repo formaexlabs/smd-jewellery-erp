@@ -69,8 +69,9 @@ def replay_custody(
     the still-open tag. Unchanged recorded cost is part of the projection.
     """
     state = dict(original)
-    if len(state) != len(set(state)):
-        raise CustodyError("Duplicate tagged identities in opening book")
+    normalized_tags = [tag.strip().casefold() for tag in state]
+    if len(normalized_tags) != len(set(normalized_tags)):
+        raise CustodyError("Duplicate case-insensitive tagged identities in opening book")
     for tag, item in state.items():
         if tag != item.tag or not item.owner_id or not item.holder_id:
             raise CustodyError("Opening stock identity, owner and holder must match")
