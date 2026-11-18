@@ -16,14 +16,24 @@ V2 is deliberately isolated from the original ERP. No current SQLite records, AP
 ## Folder guide
 
 - [PRODUCT.md](PRODUCT.md): operator roles, domain map, workflows, requirements, release gates
+- [COMPETITIVE_PARITY.md](COMPETITIVE_PARITY.md): comparison of market segments and independently verifiable capabilities
 - [DESIGN.md](DESIGN.md): design tokens, layout, density, motion, interaction and plain-language copy
 - [ARCHITECTURE.md](ARCHITECTURE.md): modular architecture, data ownership, AI, security and tests
 - [MIGRATION.md](MIGRATION.md): staged replacement and no-loss migration strategy
 - `core/`: pure deterministic domain contract experiments (do not use in live processing)
-- `tests/`: isolated contract tests
+- `tests/`: isolated contract tests, including nineteen parcel/accounting/material cases
+- `core/trade_contracts.py`: **pure experiments** for diamond parcel splits/merges, independent-unit journal drafts and accountable material stages. No database integration or posting.
 
 ## Existing source of truth
 
 Current repository `main` (at foundation start: `f259c151c7cd17b8a5619b3a8ab2f8306f4d07af`), with existing 80-route contract and Python regression suite. Open UX PR #21 is **not merged** and must not be mistaken for the final v2 interface. Draft research PR #22 documents gold/diamond benchmark features; neither PR is a release certificate.
 
 No uploads from third-party design-skill archives are redistributed in this branch. Only general design principles were applied.
+
+## Locally verify experiments
+
+```powershell
+python -m unittest -v v2.tests.test_domain v2.tests.test_trade_contracts
+```
+
+The 19 new trade-contract tests passed in an isolated local Python evaluation; the complete v2 suite must also pass on Windows and in PR review before any integration. The current application is not replaced by this source tree.
