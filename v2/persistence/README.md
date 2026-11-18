@@ -21,6 +21,14 @@ From repository root (using a normal non-admin Python terminal):
 python -m unittest -v v2.tests.test_jangad_store
 ```
 
+Run the standalone end-to-end demonstration too:
+
+```powershell
+python -m v2.persistence.demo
+```
+
+It creates a disposable SQLite database in the system temporary directory, issues 50 fictional tags, receives 45 and prints the five outstanding tags, unchanged owned cost basis and an audited 95-event movement history. It automatically removes the temporary database after completion and never opens the installed ERP data path.
+
 The 23 new tests run against isolated temporary files, cover a 2,000-piece stock book, concurrency, stale review, 50/45/5, duplicates, tenant limits, simulated mid-transaction failure, tampering detection, reopening and new-only backup. No external libraries, network or paid CI are needed. These tests passed in the development container and the exact GitHub blobs match; **native Windows verification still needs to run after review**.
 
 ## Security and production blockers
