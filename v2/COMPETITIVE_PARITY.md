@@ -1,0 +1,72 @@
+# SMD v2 — serious jewellery ERP feature parity and differentiation
+
+**Updated:** 18 November 2026. **Current status:** specification and pure-domain test experiments; **NOT a customer-ready ERP**.
+
+## Evidence-based competitive positioning
+
+We will not promise to be “better than every ERP” without side-by-side operator acceptance. The product can aim to become a credible alternative for **gold, diamond and jewellery wholesalers/manufacturers** by being more usable, more traceable and more accurate in its chosen segment.
+
+Comparative public feature descriptions:
+- [GatiSofttech SJE Plus](https://sjeplus.in/) — manufacture, orders, sales, stock and accounts for diamond jewellery.
+- [Kreon Jewellery ERP](https://kreonsolutions.com/products/kreon-jewellery-erp/) — memo/Jangad, karigar issues, refining, gold accounts, unfixed rate, HUID, stone/certificate records.
+- [Karigar ERP](https://karigarerp.in/) — factory loss/recovery, production lots, worker/quality accountability, dual money/metal accounts.
+- [Kentech Jewellery ERP](https://www.kentech.co.in/jewellery-erp.php) — gold unfixed purchases, karigar job work, daily rates and diamond/stone inventory.
+- [AVDIAM](https://avdiam.in/diamond-erp/) — single diamonds, parcels, sieve/4Cs/certificates, memo and split/merge.
+- [eheera](https://eheera.in/) — diamond trading/manufacturing; advertises licensed market/lab connectors, rough yields and global trading tools.
+
+These are **vendor claims** not independently tested completeness, software design or user satisfaction. Do not copy proprietary interfaces, purchase data or trademark elements.
+
+## Competitive capability gates
+
+A feature is counted as complete ONLY when there is a database/API implementation, source-linked domain evidence, deterministic tests, negative/rollback tests and real Windows operator acceptance. A screen alone is 0% feature delivery.
+
+| Domain | Minimum credible wholesale/manufacturing capabilities | Deep-differentiator | Release evidence |
+| --- | --- | --- | --- |
+| Identity and inventory | Immutable unique tag, reusable design SKU, image/photos, metal purity, actual gold component/fine weight, diamond weight, HUID, owner, physical holder, location, source cost and movement history | Single record from material intake to finished tagged piece; role-adapted search with source inspector | 2,000+ synthetic tagged pieces, duplicate/import/recovery checks, calibrated physical count validation |
+| Diamond trade | Single stones and parcels, natural/LGD/unknown, 4Cs, labs/certs, lots, memo, lab-out/in, sieve, grade mix, multi-currency source cost | Piece/carat/cost-conserving split/merge and allocation into finished article; certificate status stays unverified until issuer check | Independent transformation golden fixtures, no double allocation, no unlicensed data ingestion |
+| Jangad/approvals | Returnable voucher, party, holder, purpose, due date, basket issue and partial return, overdue and printed memo | One-click exact 50/45/5 tracking with automatic **review cases**, no unauthorized sale or value change | 50 issue /45 return/5 out, reissue blocked, cost/owner unchanged, repeat request idempotent |
+| Manufacturing | Job bag, karigar/department, BOМ, customizable stage sequence, gold/stone issue/receive, scrap/dust/recovery, rework, labour | Exact gram and carat stage conservation, material variances tied to evidence and approvals | Multi-stage input=output+recovery+approved loss, interruption and concurrent issue tests |
+| Gold trade/rate fixing | Purchase touch, daily rate master, unfixed/fixed purchase, original rate source/time, sauda, settlement, refinery, old-gold exchanges as segment demands | Separate money and metal effect previews and reversible source-linked fixation | Accountant-approved historical calculations, rate-change and reversal examples |
+| Sales/procurement | Draft, order, reserve, dispatch, invoice, return, making/stone pricing, party outstanding | Authorize effect-before-post; order/memo status can never silently become sale | Golden vouchers; exact stock + posting changes; no partial sale/return dupes |
+| Accounting | Double-entry INR, fine metal grams and diamond ct by independent units; party ledgers, bank/cash, receivables, payable, fiscal periods, source trace | Every ledger figure clickable back to physical source voucher and operator approval | Separate debit/credit by unit, period lock, trial balance/reverse ledger reconciled |
+| Compliance and reports | HUID/assay records, supplier certificate data, internal invoices, alerts, stock valuation, cash/metal aging, period snapshots | Explicit **unverified** label until BIS/lab validation; reports show cutoff and source population | CA/legal review for any GST statutory scope; no false certification |
+| Hardware/offline | Barcode/QR, scale protocols, tag printers, camera, import/export, authenticated local storage, backup & restore | Works predictably offline and survives interrupted power or installer upgrade | Actual devices plus isolated profile migration/recovery checksum acceptance |
+| Licensing & permissions | Owner 6/12 month/permanent grants, secure customer activation, operator roles, tenant separation, revocation and offline grace | Useful simple onboarding **without unsafe email-only impersonation** | Cross-tenant adversarial tests, revocation clock checks, device handling, no secrets in EXE |
+| Contextual AI | Typed natural-language stock search, authorized source explanations, image/certificate extraction **drafts**, manufacturing discrepancy explanations | AI explains deterministic evidence while app works completely without AI | Explicit permission, consent, rate limits, model abstention, no AI-triggered writes or hallucinated lab grades |
+| Deployment/support | Signed Windows Setup, versioned schema, safe rollback, log capture, traceable issues, update and crash recovery | Reproducible verified installer lifecycle with support-grade diagnostics | 900px/200%/keyboard, physical user trials, backups and signed distribution |
+
+## UX specification — modern but operational
+
+**Two left workspaces only:** Inventory Management, Accounting. Context-specific task tabs within each. First screen of Inventory contains the REAL STOCK TABLE, not KPI cards, quote-of-the-day or sales marketing. The record inspector shows tag, actual photo/empty state, gross/metal/fine/stone weight separately, legal owner versus holder, source cost and audit trail. Accounting starts with a REAL VOUCHER REGISTER and source/effect inspector.
+
+Top command interface: operator can search a tag, party, certificate or action; shortcuts do not make accidental postings. Selected rows support explicit batch operations with review summaries. Forms adapt by type (finished gold jewellery vs diamond stone vs melee parcel vs metal lot vs WIP bag) rather than 60 indistinct fields.
+
+At 900px use horizontal table scrolling **inside** register, with sticky identity and no global page overflow. Support 200% Windows scaling and mouse/keyboard. Visually: approved restrained navy/brass SMD identity, white/ivory surfaces, visible edge hierarchy, numeric tabular alignment and configurable Compact/Comfortable row density. Never hide posted/stock-affecting effects as an advanced developer setting.
+
+AI is embedded into recognized tasks: photo/certificate draft, duplicate design suggestion, contextual search, Jangad reminder draft, variance explanation, accountant source inspection and troubleshooting; **no chatbot as the third main workspace**.
+
+## Ordered engineering slices: no feature accumulation on disorganized code
+
+**A. Data trust / source contract first:** deterministic types and event references, typed API, local encrypted persistence design, snapshot/copy migration and hashes. Preserve old backend source behavior until signed off.
+
+**B. Real inventory UI:** move interactive v3 design study into isolated React + TypeScript components, attach read-only current API adapter and implement file/photo/import/sticky selection. Do not copy the standalone HTML's 50 KB monolithic JS into production.
+
+**C. Live Jangad:** implement validated idempotent draft → review → authorized issue → partial receipt → immutable movement, with 50/45 acceptance and audit.
+
+**D. Diamond stock:** certificates with issuer status, parcel split/merge, ownership/cost conservation, memo and lab transit. Pure \`trade_contracts.py\` experiment exists; **database retirement and atomicity are still unimplemented**.
+
+**E. Manufacturing:** stage issue/receipt/stone recoveries, BOM, loss policy and workflow approval; no unapproved variance adjustment.
+
+**F. Accounting and commercial:** source-linked internal purchase/sales documents, exact multiunit posting, unfixed rate/sauda logic reviewed by practising jewellery accountant, cutoff reports, reversals and permission control.
+
+**G. Identity/hardware/field:** website owner whitelist with secure desktop proof, signed Windows install, physical printers/scales/scanners, verified backup and restore, tenant attack testing and real operator trials.
+
+## Demonstration vs production truth
+
+The independently tested downloadable **SMD v3 Workbench** is a browser-only visual/interaction study with fictional local state and no real backend or AI. Do not use for stock, billing or accounting, and do not distribute as the installed SMD application. The design pack may be used for component specifications, but no screenshot establishes production readiness.
+
+The pure \`v2/core/trade_contracts.py\` currently tests parcel transformation, unit and stage conservation. It is a **library experiment**, not a database operation, a ledger posting API, a licence service or a complete trade module. Human sign-off and transactional persistence remain necessary.
+
+## Product-fit acceptance
+
+Observe at least a wholesale stock operator, a manufacturing/karigar clerk, a diamond trader and a practising jewellery accountant with consent and synthetic or licensed example records. Tasks: find tag/photo in seconds; inspect gross/fine/ct; issue 50/receive 45; settle outstanding without sale; split a diamond parcel without duplication; reconcile material and cost; inspect voucher effect and reverse as approved; use actual barcode/printer/scale; restore on new machine. Record completion, errors, confusion, incorrect quantities and evidence links. Require **zero unexplained financial or ownership differences** before release. A better-looking interface is not proof of competitor-level reliability.
