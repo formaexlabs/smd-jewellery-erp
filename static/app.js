@@ -77,9 +77,6 @@ async function render(){
  const views={'inventory-home':dashboard,'accounting-home':accountingHome,dashboard:dashboard,inventory:inventory,issue:issueWorkspace,jobs:jobs,custody:custody,parties:parties,locations:locations,tarij:tarij,reports:reports,audit:audit,orders:orders,purchases:purchases,invoices:invoices,diamonds:diamonds,ledger:ledger,hardware:hardwareStation,production:productionView,reconciliation:reconciliationView,settlements:settlementsView,lifecycle:lifecycleView,returns:salesReturnsView};
  const searchInput=$('#inventory-search');
  const rememberFocus=document.activeElement===searchInput && searchInput;
- const resetButton=$('#content button[data-action="inventory-reset"]');
- const rememberResetFocus=Boolean(resetButton&&document.activeElement===resetButton);
- const focusAtStart=document.activeElement;
  const cursor=rememberFocus?{start:searchInput.selectionStart,end:searchInput.selectionEnd}:null;
  try {
   const viewResult=await views[state.view]({forRender:true});
@@ -88,14 +85,24 @@ async function render(){
   const home=workspaceForView(state.view);
   const subview=state.view!==home && state.view!=='dashboard';
   const returnLink=subview?'<nav class="workspace-path" aria-label="Current workspace"><span>'+(home==='inventory-home'?'INVENTORY MANAGEMENT':'ACCOUNTING')+'</span>'+button('← All '+(home==='inventory-home'?'inventory':'accounting')+' tools','goto:'+home,'outline tiny')+'</nav>':'';
-  $('#content').innerHTML=returnLink+html;
-  // A rejected/outdated request must never modify which stock labels will print.
-  state.currentPageTags=typeof viewResult==='string'?[]:(viewResult.pageTags||[]);
-  if(cursor&&$('#inventory-search')){
+  // The operator may have moved to another button while the request was pending.
+  // Inspect focus BEFORE replacing content, then restore its matching control.
+  const contentRoot=$('#content');
+  const focusedBeforeReplace=document.activeElement;
+  const focusedInContent=Boolean(focusedBeforeReplace&&contentRoot.contains?.(focusedBeforeReplace));
+  const focusAction=focusedInContent&&/^[a-z0-9:-]+$/.test(focusedBeforeReplace.dataset?.action||'')?focusedBeforeReplace.dataset.action:null;
+  const focusFilter=focusedInContent&&/^[a-z_]+$/.test(focusedBeforeReplace.dataset?.invFilter||'')?focusedBeforeReplace.dataset.invFilter:null;
+  contentRoot.innerHTML=returnLink+html;
+  // A rejected/outdated request must never modify the printed catalogue page.
+  // Other views (notably the scanner) retain the last accepted catalogue.
+  if(typeof viewResult!=='string')state.currentPageTags=viewResult.pageTags||[];
+  if(cursor&&focusedBeforeReplace===searchInput&&$('#inventory-search')){
    const updated=$('#inventory-search');updated.focus({preventScroll:true});
    updated.setSelectionRange(cursor.start,cursor.end);
-  }else if(rememberResetFocus&&(document.activeElement===focusAtStart||document.activeElement===document.body)){
-   $('#content button[data-action="inventory-reset"]')?.focus({preventScroll:true});
+  }else if(focusAction){
+   $('#content button[data-action="'+focusAction+'"]')?.focus({preventScroll:true});
+  }else if(focusFilter){
+   $('#content [data-inv-filter="'+focusFilter+'"]')?.focus({preventScroll:true});
   }
   return true;
  }catch(e){if(ticket===renderSerial)$('#content').innerHTML=empty('Unable to load',e.message);return false;}
