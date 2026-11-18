@@ -47,3 +47,34 @@ Use ONE icon family per build, with coherent stroke width and consistent 16/18/2
 ## Review gate
 
 Review at 1440x900, 1280x720, 900x700, 375x812 and Windows 200% scaling. Measure horizontal table clipping, overlapping controls, contrast, keyboard completion, escape/cancel paths, and meaningful task completion. Fail the screen if a stock clerk cannot see real tagged rows in the opening viewport. Vendor reference screens cannot replace field feedback from real jewellers.
+
+## Reference-driven split-grid spec — SMD v4 (18 November 2026)
+
+The owner provided a screenshot of an aviation stock-register application showing a **dense tabular catalogue alongside a right-hand selected-stock inspector**. Reinterpret its operator layout principles for jewellery; do not copy proprietary AeroTrack assets, styles, logo or code. The new **independent HTML-only SMD v4 browser concept** implements this original SMD interpretation with fictional records; it is not installed or connected to the ERP.
+
+### Core visual and information model
+
+- Two main workspaces remain Inventory Management and Accounting; each opens to a REAL work register, not giant dashboard cards. The top operation strip links Stock, Jangad, Diamond, Manufacturing and Count; Accounting has Vouchers, Ledgers, Rates, Settlements and Reports.
+- Maintain a **194px navy rail** with a restrained SMD mark; off-white application background, white tables, charcoal/navy typography and sparse warm brass as selected-state accent. No artificial company KPI totals.
+- Main stock grid: selection, photo/unique tag and design, item type, material/purity, separately labelled **gross g / fine gold g / diamond ct**, party/holder/location and custody. Exactly identify data type, unit and missing values. Horizontal scrolling stays inside the grid.
+- Selected record is a **335px inspector** at wide widths, with **Overview | Movements | Documents**. Overview has separate **Article information** and **Inventory line item** sections (not copied “Part information”). Movements show dated source-referenced handovers; Documents show source voucher, verification state and missing evidence. Field permissions and actual records are backend responsibilities, not validated by appearance.
+- At <=1060px the inspector stacks below the grid; at narrow widths the table scrolls horizontally inside its own panel, not globally. At 200% Windows scaling both tab strip and forms remain usable.
+- Record photo chooser attaches only a local preview in the independent demonstration. Real storage must later support private images, upload validation, EXIF stripping and backups with verified checksums.
+- The demo omits broad “AI explain” buttons. When/if AI is enabled, contextual actions only appear at a relevant uncertain document or evidenced exception, as specified in `AI.md`. No third AI workspace.
+- Buttons use specific trade verbs; no jargon-only or decorative badges. Provide keyboard focus, selection, hover, density toggle, empty/error/offline states and real pending feedback when connected to actual APIs.
+
+### Acceptance contract for the new frontend
+
+The SMD v4 standalone concept passed Chromium-based browser tests for 1440, 1280, 900 and 390px viewport widths: no global overflow/page errors; stock search/selection, Overview/Movements/Documents switch, local photo preview, 50/45→46/4 simulated Jangad and Accounting navigation. This is **only browser concept QA**—not a Windows WebView2, auth, production backup or financial-integrity pass.
+
+Implement a future production UI as separate well-named components (stock register, inspector, custody events, diamond profiles, ledger lines, forms, command menu) using typed APIs and explicit loading/partial failure states. **Do not copy the standalone concept's monolithic inlined JavaScript into production.** Begin with a read-only stock API adapter against an isolated test profile and independently reconciled data; only later add authorized state-changing commands.
+
+### 4-block visual quality gate adapted from the installed design skills
+
+1. **Direction & tokens:** explicit SMD colour, typography, density, component scales; no unrelated font or icon style.
+2. **Anti-slop:** no fabricated performance metrics, neon gradients, giant blank cards, all-caps filler headings or decorative AI panels.
+3. **Interaction & states:** input, keyboard, focus, hover, disabled, loading, errors, empty, retry, offline and reduced motion.
+4. **Layout & optical QA:** 1440/1280/900/390px browsers, plus native Windows 900px work area and 200% DPI; no clipping, readable contrast and labelled units.
+
+Passing these visual gates alone does not certify business features or ledger correctness.
+
