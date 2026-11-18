@@ -77,6 +77,13 @@ async function run(){
  assert.match(accounting,/No journal vouchers posted yet/);
  assert.match(accounting,/Receive purchase/);
  assert.match(accounting,/Payments &amp; receipts/);
+ vm.runInContext("state.vouchers=[{voucher_no:'JV-0001',description:'Supplier <untrusted>',posted_at:'2026-11-18T12:00:00Z',lines:[{code:'A100',side:'DR',amount:'100.00',unit:'INR'}]}]",ctx);
+ const withVoucher=vm.runInContext('accountingHome()',ctx);
+ assert.match(withVoucher,/JV-0001/);
+ assert.match(withVoucher,/Supplier &lt;untrusted&gt;/);
+ assert(!withVoucher.includes('Supplier <untrusted>'),'Accounting narration must be HTML escaped');
+ assert.match(withVoucher,/A100 DR 100.00 INR/);
+ vm.runInContext('state.vouchers=[]',ctx);
  assert.match(accounting,/Accounting tools by operation/);
  assert.match(accounting,/Accounts &amp; journals/);
  assert.match(accounting,/Sales &amp; procurement/);
