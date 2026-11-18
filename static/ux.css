@@ -368,6 +368,16 @@ tbody tr:hover { background:#f5f9fa; }
  .accounting-figures .desk-figure:nth-child(n+3) { border-top:1px solid #e5ebef; }
 }
 
+/* Each item shows its selected photographs before a save can post the tag. */
+.photo-picker > label { margin:0; cursor:pointer; }
+.photo-picker #photo-preview { background:#fff; border:1px solid #d8e2e7; border-radius:8px; padding:12px; min-height:43px; font-size:12px; color:#506b7b; line-height:1.5; }
+.photo-picker #photo-preview.photo-preview-error { color:#a23826; background:#fff6f2; border-color:#dc9e8a; font-weight:700; }
+.photo-preview p { margin:0 0 10px; color:#3e6274; font-size:12px; }
+.photo-preview-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(95px,1fr)); gap:8px; }
+.photo-preview-frame { min-width:0; border:1px solid #dbe2e7; border-radius:7px; overflow:hidden; background:#f7f9fa; }
+.photo-preview-frame img { display:block; width:100%; height:96px; object-fit:cover; background:#f3f6f7; }
+.photo-preview-frame span { display:block; padding:6px; overflow-wrap:anywhere; font-size:11px; color:#415a68; }
+
 /* Windows local login: clear hierarchy without a fake subscription form. */
 .login-page { background:#112431; min-height:100vh; padding:32px; }
 .login-layout { display:grid; grid-template-columns:1fr .86fr; overflow:hidden; border:1px solid #334857; border-radius:14px; width:min(990px,100%); box-shadow:0 22px 70px #07182156; background:#fff; }
