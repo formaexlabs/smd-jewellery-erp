@@ -101,6 +101,16 @@ async function run(){
  assert.equal(views.filter(x=>x==='issue').length,1);
  assert(html.includes('/static/ux.css'));
  assert(html.includes('aria-labelledby="modal-title"'));
+ // Navigation removes the clicked directory button; keyboard focus must
+ // follow the destination heading, but ordinary rerenders must not steal it.
+ let headingFocuses=0;
+ element('#content h1').focus=()=>{headingFocuses++};
+ await vm.runInContext("go('dashboard')",ctx);
+ assert.equal(headingFocuses,1,'Home navigation did not focus its heading');
+ await vm.runInContext("go('inventory')",ctx);
+ assert.equal(headingFocuses,2,'Inventory navigation did not focus its heading');
+ await vm.runInContext("render()",ctx);
+ assert.equal(headingFocuses,2,'In-place inventory render stole keyboard focus');
  // The second (newer) inventory response must win even when the first request
  // returns late. This reproduces rapid sorting/searching on a slow work PC.
  let firstResolve,call=0;
