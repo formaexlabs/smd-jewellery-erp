@@ -74,6 +74,17 @@ async function run(){
  assert.match(dashboard,/Production stages/);
  assert.match(dashboard,/Scanners, scales &amp; labels/);
  assert.equal((dashboard.match(/class="workflow-row"/g)||[]).length,13);
+ const ordinaryFetch=ctx.fetch;
+ ctx.fetch=async url=>url==='/api/dashboard'
+   ?{ok:false,status:503,json:async()=>({detail:'Summary temporarily unavailable'})}
+   :ordinaryFetch(url);
+ const partial=await vm.runInContext('dashboard()',ctx);
+ assert.match(partial,/Stock totals are temporarily unavailable/);
+ assert.match(partial,/<h2>Stock register<\/h2>/);
+ assert.match(partial,/RING-0001/);
+ assert(!partial.includes('class="desk-figures"'),'Do not show empty or misleading figures when snapshot failed');
+ ctx.fetch=ordinaryFetch;
+
  const accounting=vm.runInContext('accountingHome()',ctx);
  assert.match(accounting,/<h1>Accounting desk<\/h1>/);
  assert.match(accounting,/Recent journal vouchers/);
@@ -187,7 +198,13 @@ async function run(){
  // follow the destination heading, but ordinary rerenders must not steal it.
  let headingFocuses=0;
  element('#content h1').focus=()=>{headingFocuses++};
+ vm.runInContext("state.invFilter.q='previous';state.invFilter.location_id='vault-main';state.invFilter.purity_grade_filter='22K916';state.invFilter.min_gross_g='5';",ctx);
  await vm.runInContext("go('inventory-home')",ctx);
+ assert.equal(vm.runInContext('state.invFilter.q',ctx),'');
+ assert.equal(vm.runInContext('state.invFilter.location_id',ctx),'');
+ assert.equal(vm.runInContext('state.invFilter.purity_grade_filter',ctx),'');
+ assert.equal(vm.runInContext('state.invFilter.min_gross_g',ctx),'');
+
  assert.match(element('#content').innerHTML,/<h1(?:\s|>)/,'Inventory workspace has no focusable heading');
  assert.equal(headingFocuses,1,'Inventory workspace navigation did not focus its heading');
  await vm.runInContext("go('accounting-home')",ctx);
