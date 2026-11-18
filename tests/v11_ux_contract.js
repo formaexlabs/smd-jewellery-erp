@@ -51,10 +51,13 @@ async function run(){
  const dashboard=await vm.runInContext('dashboard()',ctx);
  assert.match(dashboard,/<h1>Stock desk<\/h1>/);
  assert.equal((dashboard.match(/class="quick-task /g)||[]).length,0,'Task tiles must not push stock below the fold');
- assert.match(dashboard,/class="desk-figures"/);
- assert.match(dashboard,/Total tags/);
- assert.match(dashboard,/In shop/);
- assert.match(dashboard,/With parties/);
+ assert.match(dashboard,/id="desk-stock-summary"/);
+ assert.match(dashboard,/Loading stock totals|Total tags/);
+ await Promise.resolve();
+ const summary=vm.runInContext('stockSummaryMarkup()',ctx);
+ assert.match(summary,/Total tags/);
+ assert.match(summary,/At SMD \(OWN_STOCK\)/);
+ assert.match(summary,/With parties/);
  assert.match(dashboard,/Issue Jangad/);
  const stockHeader=dashboard.match(/<header class="desk-header">([\s\S]*?)<\/header>/)?.[1]||'';
  assert.match(stockHeader,/<button[^>]*data-action="custody-issue"[^>]*>Issue Jangad<\/button>/);
@@ -75,15 +78,29 @@ async function run(){
  assert.match(dashboard,/Scanners, scales &amp; labels/);
  assert.equal((dashboard.match(/class="workflow-row"/g)||[]).length,13);
  const ordinaryFetch=ctx.fetch;
+ // Summary failure is not a register failure; both independently retain working controls.
+ vm.runInContext('invalidateStockSummary()',ctx);
  ctx.fetch=async url=>url==='/api/dashboard'
    ?{ok:false,status:503,json:async()=>({detail:'Summary temporarily unavailable'})}
    :ordinaryFetch(url);
  const partial=await vm.runInContext('dashboard()',ctx);
- assert.match(partial,/Stock totals are temporarily unavailable/);
+ await Promise.resolve();
+ assert.match(vm.runInContext('stockSummaryMarkup()',ctx),/Stock totals are temporarily unavailable/);
  assert.match(partial,/<h2>Stock register<\/h2>/);
  assert.match(partial,/RING-0001/);
- assert(!partial.includes('class="desk-figures"'),'Do not show empty or misleading figures when snapshot failed');
+ assert.match(partial,/id="desk-stock-summary"/);
+ // The optional register may fail independently: desk actions and specialist tools stay.
+ vm.runInContext('invalidateStockSummary()',ctx);
+ ctx.fetch=async url=>url.startsWith('/api/inventory/search?')
+   ?{ok:false,status:503,json:async()=>({detail:'Temporary register failure'})}
+   :ordinaryFetch(url);
+ const deskWithoutRegister=await vm.runInContext('dashboard()',ctx);
+ assert.match(deskWithoutRegister,/Stock register is temporarily unavailable/);
+ assert.match(deskWithoutRegister,/Retry stock register/);
+ assert.match(deskWithoutRegister,/Issue Jangad/);
+ assert.match(deskWithoutRegister,/Inventory tools by operation/);
  ctx.fetch=ordinaryFetch;
+ vm.runInContext('invalidateStockSummary()',ctx);
 
  const accounting=vm.runInContext('accountingHome()',ctx);
  assert.match(accounting,/<h1>Accounting desk<\/h1>/);
