@@ -105,7 +105,7 @@ async function run(){
  assert(html.includes('workspace-switcher') && html.includes('id="global-find"'));
  assert(html.includes('id="nav-inventory-heading">Inventory Management') && html.includes('id="nav-accounting-heading">Accounting'));
  assert(!html.includes('<summary>Jewellery Inventory'));
- const directoryTargets=[...dashboard.matchAll(/data-action="goto:([a-z]+)"/g),...accounting.matchAll(/data-action="goto:([a-z]+)"/g)].map(x=>x[1]);
+ const directoryTargets=[...vm.runInContext("workflowDirectory('inventory')",ctx).matchAll(/data-action="goto:([a-z]+)"/g),...vm.runInContext("workflowDirectory('accounting')",ctx).matchAll(/data-action="goto:([a-z]+)"/g)].map(x=>x[1]);
  const specialists=vm.runInContext('[...INVENTORY_PAGES,...ACCOUNTING_PAGES]',ctx);
  assert.equal(specialists.length,20);
  assert.equal(new Set(specialists).size,20);
