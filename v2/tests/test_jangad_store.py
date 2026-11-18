@@ -250,9 +250,17 @@ class JangadSqlitePilotTests(unittest.TestCase):
             def execute(self, statement, params=()):
                 cursor = self.conn.execute(statement, params)
                 if statement == "SELECT COUNT(*) FROM tenants" and not inserted:
-                    inserted.append(True)
-                    other = JangadPilotStore(database_path)
-                    other.seed_fictional_tenant("T-B", "OWNER-B", [PilotArticle("RNG-0001", "OTHER", 9999)])
+                    # Commit the new tenant AFTER count's cursor is fully consumed
+                    # and before SQLite backup begins; avoid holding a read lock.
+                    class AfterCountCursor:
+                        def fetchone(inner):
+                            answer = cursor.fetchone()
+                            cursor.close()
+                            inserted.append(True)
+                            other = JangadPilotStore(database_path)
+                            other.seed_fictional_tenant("T-B", "OWNER-B", [PilotArticle("RNG-0001", "OTHER", 9999)])
+                            return answer
+                    return AfterCountCursor()
                 return cursor
             def __getattr__(self, name):
                 return getattr(self.conn, name)
