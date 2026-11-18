@@ -91,6 +91,9 @@ async function render(){
   const focusedBeforeReplace=document.activeElement;
   const focusedInContent=Boolean(focusedBeforeReplace&&contentRoot.contains?.(focusedBeforeReplace));
   const focusAction=focusedInContent&&/^[a-z0-9:-]+$/.test(focusedBeforeReplace.dataset?.action||'')?focusedBeforeReplace.dataset.action:null;
+  // Page offsets change on every click; use the stable control role to keep keyboard focus.
+  const focusPage=focusedInContent&&['next','previous'].includes(focusedBeforeReplace.dataset?.pageControl)
+   ?focusedBeforeReplace.dataset.pageControl:null;
   const focusFilter=focusedInContent&&/^[a-z_]+$/.test(focusedBeforeReplace.dataset?.invFilter||'')?focusedBeforeReplace.dataset.invFilter:null;
   contentRoot.innerHTML=returnLink+html;
   // A rejected/outdated request must never modify the printed catalogue page.
@@ -99,6 +102,9 @@ async function render(){
   if(cursor&&focusedBeforeReplace===searchInput&&$('#inventory-search')){
    const updated=$('#inventory-search');updated.focus({preventScroll:true});
    updated.setSelectionRange(cursor.start,cursor.end);
+  }else if(focusPage){
+   // Only focus the same pagination direction if the new page still enables it.
+   $('#content button[data-page-control="'+focusPage+'"]:not(:disabled)')?.focus({preventScroll:true});
   }else if(focusAction){
    $('#content button[data-action="'+focusAction+'"]')?.focus({preventScroll:true});
   }else if(focusFilter){
@@ -286,8 +292,8 @@ async function inventory({embedded=false,forRender=false}={}){
  `</div></section>`)+
  `<div class="filter-footer">${button('Clear filters','inventory-reset','outline tiny')}<span>${result.total} matches</span></div></div>`+
  `<div class="table-card"><div class="table-toolbar"><div><strong>${result.total}</strong> matching individual records · showing ${result.total?result.offset+1:0}–${Math.min(result.offset+result.items.length,result.total)}</div><div class="row">`+
- button('← Previous','invpage:'+Math.max(0,result.offset-f.limit),'outline tiny',result.offset===0?'disabled':'')+
- button('Next →','invpage:'+(result.offset+f.limit),'outline tiny',result.offset+f.limit>=result.total?'disabled':'')+
+ button('← Previous','invpage:'+Math.max(0,result.offset-f.limit),'outline tiny','data-page-control="previous"'+(result.offset===0?' disabled':''))+
+ button('Next →','invpage:'+(result.offset+f.limit),'outline tiny','data-page-control="next"'+(result.offset+f.limit>=result.total?' disabled':''))+
  `</div></div><div class="table-wrap"><table><thead><tr>${['Item & photo','Metal','Weights','Diamonds / size','With / at','Status',''].map(x=>`<th>${x}</th>`).join('')}</tr></thead><tbody>${body||`<tr><td colspan="7">${empty('No matching pieces','Clear filters, or register a new piece.')}</td></tr>`}</tbody></table></div></div>`;
  return forRender?{html,pageTags}:html;
 }
