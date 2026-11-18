@@ -71,3 +71,9 @@ reviews:
         Protect schema migration history, disaster recovery evidence and
         licensed source agreements; never claim the ERP is multi-tenant,
         customer-authenticated or production-certified before real acceptance.
+    - path: "smd_core/**"
+      instructions: |
+        The shared core must remain import-safe without FastAPI, desktop UI,
+        pywebview, database creation or network side effects. Preserve exact
+        existing cross-platform data directories and local-only environment
+        configuration. Check preservation of pre-existing stock and photos.

@@ -50,5 +50,7 @@ def test_local_login_explicitly_is_not_cloud_email_whitelisting():
     assert 'Local vault password' in html
     assert "This is NOT an installer or subscription password." in desktop
     assert "setup_initial_password(base)" in desktop
-    assert "os.environ.pop('SMD_DATABASE_URL',None)" in desktop
+    storage = (ROOT/'smd_core/storage.py').read_text(encoding='utf-8')
+    assert "os.environ.pop('SMD_DATABASE_URL', None)" in storage
+    assert "from smd_core.storage import data_directory, configure_local_data" in desktop
     assert "sock.bind(('127.0.0.1',0))" in desktop

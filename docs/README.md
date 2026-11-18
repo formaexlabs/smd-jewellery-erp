@@ -7,6 +7,7 @@ This index distinguishes **current operator/release guidance** from **historical
 | Guide | What it covers |
 | --- | --- |
 | [Repository maintenance](repository-maintenance.md) | Active source inventory, removed obsolete files, code ownership, and safe phased refactor plan |
+| [Domain ownership and module boundaries](module-boundaries.md) | Inventory, Jangad, Manufacturing, Accounting, Licensing and core storage invariants for safe extraction |
 | [Windows installation and local login](windows-installation-and-local-login.md) | One-time Setup vs running the app, data location, and the separate legacy local owner password |
 | [Windows release verification](v13-windows-release-gates.md) | Disposable test checks, packaging, WebView2 health, branding, and on-device acceptance |
 | [Offline backup, recovery and audit](v14-stabilization-and-disaster-recovery.md) | Private SQLite/photos backup, restore-to-new-folder and stock audit rules |

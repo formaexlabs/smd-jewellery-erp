@@ -61,4 +61,6 @@ def test_brand_packaging_is_windows_exe_and_does_not_use_web_hosting():
     assert '& (Join-Path $PSScriptRoot \'install_smd_brand_windows.ps1\')' not in pack
     assert "webview.create_window('SMD Jewellery ERP'" in launcher
     assert "sock.bind(('127.0.0.1',0))" in launcher
-    assert "os.environ.pop('SMD_DATABASE_URL',None)" in launcher
+    storage = (ROOT/'smd_core/storage.py').read_text(encoding='utf-8')
+    assert "os.environ.pop('SMD_DATABASE_URL', None)" in storage
+    assert "from smd_core.storage import data_directory, configure_local_data" in launcher
