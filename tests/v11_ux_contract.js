@@ -91,7 +91,7 @@ async function run(){
  assert.match(accounting,/No journal vouchers posted yet/);
  assert.match(accounting,/Receive purchase/);
  const accountingHeader=accounting.match(/<header class="desk-header">([\s\S]*?)<\/header>/)?.[1]||'';
- assert.match(accountingHeader,/<button[^>]*data-action="goto:settlements"[^>]*>Payments &amp; receipts<\/button>/);
+ assert.match(accountingHeader,/<button[^>]*data-action="goto:settlements"[^>]*>Payments & receipts<\/button>/);
  assert.match(accounting,/Loaded vouchers \(max 300\)/);
  assert.match(accounting,/Loaded purchases \(max 300\)/);
  assert.match(accounting,/Loaded dispatches \(max 300\)/);
