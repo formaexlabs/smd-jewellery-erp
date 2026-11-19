@@ -47,3 +47,17 @@ The desktop still never connects directly to hosted PostgreSQL. Its isolated clo
 The local audit outbox is written transactionally with the actual local audit event. A background loop (while the app remains open) uploads notices with retries and inserts cloud events into a separate inbox, advancing the cursor only after its local transaction commits. Supabase cannot authoritatively resolve inventory without implementing a separate, validated command processing service. **No multi-user financial/stock synchronization is claimed in this stage.**
 
 The existing `erp` and `erp_control` private cloud schemas are preserved. Never migrate their historical financial rows into the new desktop schema without a reconciliation procedure and explicit authorization. Remote user auth revocation, tenant deletion, profile updates, device access controls and true cross-device stock reconciliation are mandatory release gates.
+
+## Experimental cloud stock projection
+
+The unpackaged desktop can opt into a **development-only** command pilot with
+`SMD_ENABLE_CLOUD_STOCK_PILOT=1`. It uses HTTPS Supabase RPCs, not remote
+PostgreSQL connections. Validated receipts/relocations return canonical
+events, which are pulled into local `smd_cloud_stock_projection` and
+`smd_cloud_stock_inbox` tables. No pilot record is used by active local
+Inventory/Accounting operations. Cloud QC_HOLD items are informational only.
+
+The installed EXE deliberately disables this flag. A future production
+rollout must replace standalone local writes with cloud-validated domain
+commands, ensure exact per-tenant operation replay and secure offline drafts,
+and test database restoration and multi-device reconciliation.

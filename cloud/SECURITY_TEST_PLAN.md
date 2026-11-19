@@ -83,3 +83,36 @@ local projection. No last-write-wins or silent offline conflict resolution.
 - Check latest Supabase API exposure controls before testing REST access to
   new RLS-protected tables. Test explicit allowlisted access and deny
   unintended authenticated/anonymous table and RPC operations.
+
+## Cloud stock command pilot integration matrix (MUST RUN BEFORE DEPLOYMENT)
+
+Run only on an isolated staging Supabase project with the sync foundation and
+the pilot stock SQL applied, using separate anonymous, viewer, stock operator,
+admin and other-business authenticated accounts.
+
+- Anonymous cannot read any stock data, invoke the RPC or mutate any table.
+- Business A cannot read business B items/journal or call a command for B.
+- A viewer cannot invoke receive or relocation even if their device is active.
+- A registered stock operator can receive into QC_HOLD but cannot create
+  sellable inventory, invoices or financial movements.
+- Unregistered, revoked and reassigned devices cannot perform commands.
+- Deactivating cloud membership immediately blocks new command submissions.
+- Two concurrent receipts with the same tag cannot both commit.
+- Retrying the exact `operation_id` and payload returns the same item and
+  committed sequence; reusing it with changed payload/actor/device fails.
+- Two simultaneous moves of the same item with one expected `row_version`
+  result in one commit and one conflict. Unrelated businesses have independent
+  committed cursors.
+- Reject invalid metal, assay, gross/deduction, extra JSON keys, invalid UUIDs,
+  non-string precise decimals and item versions not matching cloud state.
+- Verify `numeric(18,3)` measurements and fine metal rounding are identical
+  across server, RPC JSON string snapshots and local BigInt projector.
+- A dropped response, offline retry, malformed cloud event, duplicate event,
+  missing sequence, cursor race, changed tag/metal or stale local projection
+  cannot lead to silent stock overlap or advancement.
+- The projected pilot stock is never included in local `inventory_items`
+  stock totals, billing, Jangad, karigar custody or manufacturing.
+- Validate security-definer execution permissions, RPC access control,
+  latest Supabase Data API exposure settings and RLS with real role JWTs.
+- Confirm separate migrations do not change any existing private `erp`
+  or `erp_control` data.

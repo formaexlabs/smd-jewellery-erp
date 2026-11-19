@@ -73,3 +73,13 @@ Current status: foundation phase. A login and working internal inventory registe
 - [ ] Verify relayer identity attribution is distinct from the unverified original local stock operator ID
 - [ ] Verify 2026 Supabase Data API opt-in exposure settings for sync tables, RPCs, explicit GRANTs and RLS after deployment to an isolated development project
 - [ ] Review current SMD Supabase Auth leaked-password protection warning before inviting production operators
+
+## Stage 7 cloud stock pilot release blockers
+
+- [ ] Deploy pilot SQL to a disposable test Supabase project (not the connected production project) and execute real RLS and RPC tests with 2+ independent jewellers
+- [ ] Apply local migration 007 to a disposable PostgreSQL database after 001–006 and execute cloud-stock-pilot.test.mjs plus SQL integration tests
+- [ ] Verify simultaneous receipt/move operations, idempotent replay, sequence ordering and stale-version rejection with real concurrent clients
+- [ ] Verify cloud NUMERIC values round-trip as exact strings and BigInt fine-metal conservation matches PostgreSQL
+- [ ] Test suspended/offline app, missing cloud event, duplicate event, corrupted projection and transactional cursor rollback
+- [ ] Confirm pilot records are QC_HOLD and never counted as real local stock, money, gold obligations, karigar WIP, Jangad or GST
+- [ ] Add actual canonical cloud commands for every material/accounting domain and reconcile them to genuine local operational data before multi-device production enablement

@@ -124,6 +124,19 @@ app.get('/v1/sync/inbox',{preHandler:authenticate},async req=>{
     ORDER BY remote_sequence DESC LIMIT $2`,[req.principal.organisation_id,q.limit])).rows;
   return {items};
 });
+// Pilot records are NOT active local stock and cannot be sold/issued here.
+app.get('/v1/sync/pilot-stock',{preHandler:authenticate},async req=>{
+  const q=z.strictObject({limit:z.coerce.number().int().min(1).max(50).default(20)}).parse(req.query);
+  const items=(await db.query(
+    `SELECT item_id,tag_code,description,category,metal,
+      purity_permille::text,gross_weight_g::text,deduction_weight_g::text,
+      net_metal_weight_g::text,fine_metal_weight_g::text,
+      location,status,row_version,cloud_sequence
+      FROM smd_cloud_stock_projection WHERE organisation_id=$1
+      ORDER BY cloud_sequence DESC,item_id DESC LIMIT $2`,
+    [req.principal.organisation_id,q.limit])).rows;
+  return {items,pilotOnly:true,localStockAffected:false};
+});
 app.post('/v1/auth/logout',{preHandler:authenticate},async(req)=>{
   const token=req.headers.authorization.slice(7);
   await db.query('DELETE FROM sessions WHERE token_hash=$1',[createHash('sha256').update(token).digest('hex')]);

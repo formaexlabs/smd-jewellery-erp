@@ -5,7 +5,7 @@ import './cloud-sync.css';
 // The first sync stage mirrors audit references ONLY. It does not
 // replay cloud transactions or claim that financial data is in sync.
 export default function CloudSync({token,principal,api}){
- const [status,setStatus]=useState(null),[events,setEvents]=useState([]);
+ const [status,setStatus]=useState(null),[events,setEvents]=useState([]),[pilotItems,setPilotItems]=useState([]);
  const [email,setEmail]=useState(principal?.email||''),[password,setPassword]=useState('');
  const [working,setWorking]=useState(false),[error,setError]=useState('');
  const mounted=useRef(true),request=useRef(0);
@@ -20,7 +20,11 @@ export default function CloudSync({token,principal,api}){
    if(next.connected){
     const result=await api('/v1/sync/inbox?limit=20');
     if(mounted.current&&id===request.current)setEvents(result.items||[]);
-   }else setEvents([]);
+    if(next.pilotProjectionEnabled){
+     const preview=await api('/v1/sync/pilot-stock?limit=20');
+     if(mounted.current&&id===request.current)setPilotItems(preview.items||[]);
+    }else if(mounted.current&&id===request.current)setPilotItems([]);
+   }else{setEvents([]);setPilotItems([]);}
   }catch(e){if(mounted.current&&id===request.current)setError(e.message);}
  }
  useEffect(()=>{
@@ -115,6 +119,23 @@ export default function CloudSync({token,principal,api}){
      </div>)}</div>:<div className="cloud-placeholder"><Cloud size={24}/><strong>No cloud audit notices loaded</strong><span>Once a paired operator publishes a local audit notice, it can appear here without altering physical stock.</span></div>}
     </div>
    </div>
+   {status?.pilotProjectionEnabled&&<div className="panel cloud-panel cloud-pilot-panel">
+    <div className="panel-top"><div>
+     <span className="eyebrow">DEVELOPMENT ONLY · NOT SELLABLE STOCK</span>
+     <h3>Cloud-authoritative QC pilot</h3>
+    </div><ShieldCheck size={20}/></div>
+    <p className="cloud-pilot-description">Cloud-confirmed jewellery receipts and relocations are copied into a separate local preview register. They cannot be issued, invoiced, sold, or counted as existing local inventory. Projected sequence: {status.pilotCursor??0}.</p>
+    {pilotItems.length?<div className="cloud-pilot-list">
+     {pilotItems.map(item=><div className="cloud-pilot-row" key={item.item_id}>
+      <div><strong>{item.tag_code} · {item.description}</strong>
+       <small>{item.metal} {item.purity_permille}‰ · Net {item.net_metal_weight_g} g · {item.location}</small></div>
+      <div className="cloud-pilot-version">QC hold · v{item.row_version}</div>
+     </div>)}
+    </div>:<div className="cloud-placeholder"><Cloud size={24}/>
+      <strong>No cloud pilot stock is projected</strong>
+      <span>Only cloud-validated receipts will appear here. This does not mean the business inventory is empty.</span>
+     </div>}
+   </div>}
    <div className="integrity-strip"><ShieldCheck size={18}/><strong>Isolated per jeweller.</strong><span>Supabase Auth identity, explicit organisation membership, Row Level Security and device checks control cloud access. No service-role key is present in the desktop software.</span></div>
   </>}
  </section>;

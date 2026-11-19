@@ -120,7 +120,9 @@ async function syncEngine(){
   const current=service;
   if(!current)throw new Error('Local service closed during cloud setup');
   const coordinator=createSyncCoordinator({
-   db:current.db,cloud:createCloudClient(config)
+   db:current.db,cloud:createCloudClient(config),
+   // Production EXEs never enable the financial/stock pilot implicitly.
+   enablePilotStock:dev&&process.env.SMD_ENABLE_CLOUD_STOCK_PILOT==='1'
   });
   if(current!==service)throw new Error('Local service changed during cloud setup');
   return coordinator;
@@ -217,6 +219,28 @@ ipcMain.handle('smd:sync:disconnect',async(e,localToken)=>{
  if(!s.connected)throw new Error('Cloud connection belongs to another local operator');
  syncCoordinator.disconnect();
  return {ok:true};
+});
+ipcMain.handle('smd:stock-pilot:command',async(e,input)=>{
+ checkSender(e);
+ if(!dev||process.env.SMD_ENABLE_CLOUD_STOCK_PILOT!=='1')
+  throw new Error('Cloud stock command pilot is restricted to development builds');
+ const authEpoch=desktopAuthEpoch;
+ const local=await localPrincipal(input?.localToken);
+ if(authEpoch!==desktopAuthEpoch)throw new Error('Local operator switched');
+ if(!input||typeof input.operationId!=='string'||
+    typeof input.command!=='object'||!input.command||Array.isArray(input.command)||
+    !['RECEIVE','RELOCATE'].includes(input.command.kind)||
+    JSON.stringify(input.command).length>4096)
+  throw new Error('Invalid cloud stock pilot command');
+ const engine=await syncEngine();
+ if(authEpoch!==desktopAuthEpoch)throw new Error('Local operator switched');
+ const state=await engine.status(local);
+ if(!state.connected||!state.pilotProjectionEnabled)
+  throw new Error('Cloud stock pilot needs an actively paired operator');
+ const result=await engine.pilotCommand(local,input.operationId,input.command);
+ if(authEpoch!==desktopAuthEpoch)
+  throw new Error('Cloud command may be committed; reconcile by operation ID');
+ return result;
 });
 ipcMain.handle('smd:request',async(e,data)=>{
  checkSender(e);

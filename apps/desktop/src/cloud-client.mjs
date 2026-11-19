@@ -134,6 +134,39 @@ export function createCloudClient(config,{fetchImpl=fetch,timeoutMs=12000}={}){
     throw new Error('Invalid cloud acknowledgement');
    return {sequence:Number(ack.sequence),replayed:!!ack.replayed};
   },
+  // Version-checked, canonical pilot commands. Never posts local inventory
+  // rows. The cloud RPC checks the signed-in operator, device and tenant.
+  async stockCommand(organisationId,deviceId,operationId,command){
+   if(!UUID.test(organisationId)||!UUID.test(deviceId)||!UUID.test(operationId)||
+      !command||typeof command!=='object'||Array.isArray(command))
+    throw new Error('Invalid cloud stock pilot command');
+   const token=await ensure();
+   const result=await http('/rest/v1/rpc/smd_pilot_stock_command',{
+    method:'POST',token,body:{
+     p_organisation_id:organisationId,p_device_id:deviceId,
+     p_operation_id:operationId,p_command:command
+    }});
+   if(!result||result.organisationId!==organisationId||
+      result.operationId!==operationId||
+      !UUID.test(result.eventId||'')||
+      !Number.isSafeInteger(Number(result.sequence))||Number(result.sequence)<1||
+      !result.pilotOnly)
+    throw new Error('Invalid authoritative stock command receipt');
+   return result;
+  },
+  async stockChanges(organisationId,after,limit=100){
+   if(!UUID.test(organisationId)||!Number.isSafeInteger(after)||after<0)
+    throw new Error('Invalid stock journal cursor');
+   const token=await ensure();
+   const q=new URLSearchParams({
+    select:'organisation_id,sequence,event_id,operation_id,item_id,kind,row_version,item_snapshot,actor_user_id,device_id,created_at',
+    organisation_id:'eq.'+organisationId,sequence:'gt.'+String(after),
+    order:'sequence.asc',limit:String(Math.min(100,Math.max(1,limit)))
+   });
+   const rows=await http('/rest/v1/smd_pilot_stock_events?'+q,{token});
+   if(!Array.isArray(rows))throw new Error('Invalid authoritative stock journal response');
+   return rows;
+  },
   async changes(organisationId,after,limit=100){
    if(!UUID.test(organisationId)||!Number.isSafeInteger(after)||after<0)
     throw new Error('Invalid cloud journal cursor');

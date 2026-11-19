@@ -70,3 +70,13 @@ The connected SMD project's existing Supabase Auth security advisor flagged
 leaked-password protection as disabled during the read-only review; enable and
 verify it before inviting real operators. Existing private legacy ERP data
 remains separate and has not been migrated or synchronized.
+
+## Phase 7 — Canonical stock command pilot
+
+The previous `smd_sync_events` table contains **unverified audit notices**. New `smd_pilot_stock_*` objects in `cloud/smd_stock_command_pilot.sql` are separate, cloud-authoritative **test** records for a narrow stock workflow: receipt and relocation. The private `smd_internal.apply_stock` security-definer function validates the **current** `auth.uid()`, active tenant membership, active device ownership, exact gram/assay strings, optimistic stock row version, unique tag and idempotency key. The public callable wrapper is **SECURITY INVOKER**. No client table write grants are made; per-jeweller stock and event reads require active membership under RLS.
+
+The cloud transaction locks the organisation's command head, applies one operation, commits an immutable event with a complete item snapshot and preserves the original result in an operation receipt. A replay of the same `operation_id` and exact payload returns the original result; different payload/actor/device is rejected. Snapshot masses and purities are JSON **strings**, verified in JavaScript using `BigInt`, so no floating-point conversion can silently alter jewellery weights.
+
+The Windows client imports the confirmed, strictly consecutive journal into tables created by `apps/api/db/007_cloud_stock_projection.sql`. The import fetches the HTTPS page *before* starting a local transaction, then verifies the current cursor under row lock, reconstructs the projection and records the immutable event inbox before advancing the cursor. An unexpected gap, changed item material properties, invalid mass, stale version or duplicate event rolls back the entire import. No code path merges this cache into `inventory_items`.
+
+**Current deployment behavior:** `enablePilotStock` defaults off and is enabled only in unpackaged desktop development with `SMD_ENABLE_CLOUD_STOCK_PILOT=1`. No production cloud SQL was applied. This is not general two-way synchronized ERP stock: no production approval, transactions with actual business inventory, manufacturing, karigar, Jangad, bullion or accounting are supported. The fully synchronized application requires canonical cloud handlers and audited local projections for each business domain, reconciliation and explicit offline pending/conflict flows before release.

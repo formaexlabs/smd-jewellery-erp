@@ -1,4 +1,5 @@
 import {randomUUID} from 'node:crypto';
+import {pullCloudStock} from './cloud-stock-projection.mjs';
 
 // Durable audit-notice synchronization for the Windows application.
 // Deliberately DOES NOT replay remote financial/stock changes into local tables.
@@ -22,7 +23,7 @@ export function validateRemoteEvent(row,organisationId,expectedSequence){
    throw new Error('Cloud audit journal is incomplete or out of order; cursor was not advanced');
  return {...row,sequence};
 }
-export function createSyncCoordinator({db,cloud,intervalMs=15000,notify=()=>{}}){
+export function createSyncCoordinator({db,cloud,intervalMs=15000,enablePilotStock=false,notify=()=>{}}){
  let active=null,busy=false,timer=null,epoch=0,lastError=null,lastSuccess=null,pairing=false;
  const isActive=(current)=>active!==null&&epoch===current;
  const updateStatus=()=>notify({connected:!!active,busy,lastError,lastSuccess});
@@ -204,8 +205,15 @@ export function createSyncCoordinator({db,cloud,intervalMs=15000,notify=()=>{}})
       WHERE organisation_id=$1 AND local_user_id=$2 AND cloud_user_id=$3`,
       [organisationId,localUserId,cloudUserId]);
    }
+   // Deliberately separate from the live local inventory ledger.
+   // Only the explicit development pilot pulls canonical cloud item snapshots.
+   const pilot=enablePilotStock
+     ?await pullCloudStock({db,cloud,organisationId})
+     :null;
+   if(!isActive(current))return {interrupted:true};
    lastError=null;lastSuccess=new Date().toISOString();
-   return {ok:true,received:page.length,auditOnly:true};
+   return {ok:true,received:page.length,auditOnly:true,
+     stockPilot:pilot,pilotProjectionEnabled:enablePilotStock};
   }catch(err){
    if(isActive(current)){
     lastError=String(err?.message||'Cloud sync failed').slice(0,400);
@@ -215,6 +223,31 @@ export function createSyncCoordinator({db,cloud,intervalMs=15000,notify=()=>{}})
    }
    throw err;
   }finally{if(isActive(current)){busy=false;updateStatus();}}
+ };
+ const pilotCommand=async(local,operationId,command)=>{
+  identityAllowed(local);
+  if(!enablePilotStock)throw new Error('Cloud stock command pilot is not enabled');
+  if(!active||active.organisationId!==local.organisation_id||
+     active.localUserId!==local.user_id)
+    throw new Error('Cloud stock pilot requires an active paired operator');
+  const current=epoch;
+  const access=(await db.query(
+    'SELECT m.active,m.role,u.active AS user_active,u.email FROM memberships m JOIN users u ON u.id=m.user_id WHERE m.organisation_id=$1 AND m.user_id=$2',
+    [local.organisation_id,local.user_id])).rows[0];
+  if(!isActive(current)||!access?.active||!access.user_active||
+      !['ADMIN','STOCK_OPERATOR'].includes(access.role)||
+      trimmed(access.email)!==trimmed(active.cloudEmail))
+    throw new Error('Current local operator cannot post cloud stock commands');
+  const membership=await cloud.membership(active.organisationId,active.cloudUserId);
+  if(!isActive(current)||!membership?.active||
+     !['ADMIN','STOCK_OPERATOR'].includes(membership.role))
+    throw new Error('Cloud membership no longer permits stock commands');
+  // Cloud RPC does the authoritative version, role and tenant checks again
+  // inside its single SQL transaction.
+  const result=await cloud.stockCommand(active.organisationId,
+    active.deviceId,operationId,command);
+  if(!isActive(current))throw new Error('Cloud command committed; operator switched. Reconcile by operation ID.');
+  return result;
  };
  const status=async local=>{
   identityAllowed(local);
@@ -229,6 +262,13 @@ export function createSyncCoordinator({db,cloud,intervalMs=15000,notify=()=>{}})
     [local.organisation_id,local.user_id])).rows[0]??null;
   const connected=!!active&&active.organisationId===local.organisation_id&&
     active.localUserId===local.user_id;
+  let pilotCursor=null;
+  if(enablePilotStock){
+   const progress=await db.query(
+     'SELECT last_sequence FROM smd_cloud_stock_cursor WHERE organisation_id=$1',
+     [local.organisation_id]);
+   pilotCursor=progress.rows[0]?.last_sequence??0;
+  }
   return {connected,busy:connected&&busy,
     pending:counts?.pending??0,blocked:counts?.blocked??0,
     acknowledged:counts?.acknowledged??0,
@@ -237,7 +277,10 @@ export function createSyncCoordinator({db,cloud,intervalMs=15000,notify=()=>{}})
     lastSuccess:binding?.last_success_at??lastSuccess,
     lastError:connected?lastError:binding?.last_error??null,
     auditOnly:true,stockMirroring:false,
-    message:'Audit notices only; inventory, ledgers and manufacturing data are NOT yet synchronized'};
+    pilotProjectionEnabled:enablePilotStock,pilotCursor,
+    message:enablePilotStock
+     ?'Separate QC-held cloud command pilot only; not sellable local stock'
+     :'Audit notices only; inventory, ledgers and manufacturing data are NOT yet synchronized'};
  };
- return {link,disconnect:stop,status,syncOnce};
+ return {link,disconnect:stop,status,syncOnce,pilotCommand};
 }
