@@ -40,15 +40,24 @@ export function createSyncCoordinator({db,cloud,intervalMs=15000,notify=()=>{}})
  const link=async(local,{email,password})=>{
   identityAllowed(local);
   if(pairing)throw new Error('A cloud pairing is already in progress');
-  pairing=true;
-  try{
   if(active)stop();
+  pairing=true;
+  // A local logout disconnects the coordinator and advances epoch.
+  // This attempt may only finish while its reservation is still current.
+  const pairingEpoch=epoch;
+  const assertPairing=()=>{
+   if(!pairing||epoch!==pairingEpoch)
+    throw new Error('Cloud pairing was cancelled by local logout');
+  };
+  try{
   const user=await cloud.signIn(email,password);
+  assertPairing();
   if(trimmed(user.email)!==trimmed(local.email)){
    cloud.disconnect();
    throw new Error('Local operator email and verified Supabase account must match');
   }
   const membership=await cloud.membership(local.organisation_id,user.id);
+  assertPairing();
   if(!membership?.active||membership.organisation_id!==local.organisation_id||
      membership.user_id!==user.id){
    cloud.disconnect();
@@ -57,11 +66,13 @@ export function createSyncCoordinator({db,cloud,intervalMs=15000,notify=()=>{}})
   const previous=(await db.query(`SELECT device_id,cloud_user_id
     FROM smd_sync_bindings WHERE organisation_id=$1 AND local_user_id=$2`,
     [local.organisation_id,local.user_id])).rows[0];
+  assertPairing();
   if(previous&&previous.cloud_user_id!==user.id){
    cloud.disconnect();throw new Error('Cloud identity changed; administrator must review device pairing');
   }
   const deviceId=previous?.device_id??randomUUID();
   await cloud.registerDevice(local.organisation_id,deviceId);
+  assertPairing();
   await db.query(`INSERT INTO smd_sync_bindings(
     organisation_id,local_user_id,cloud_user_id,cloud_email,device_id)
     VALUES($1,$2,$3,$4,$5)
@@ -70,6 +81,7 @@ export function createSyncCoordinator({db,cloud,intervalMs=15000,notify=()=>{}})
     WHERE smd_sync_bindings.cloud_user_id=excluded.cloud_user_id
       AND smd_sync_bindings.device_id=excluded.device_id`,
     [local.organisation_id,local.user_id,user.id,trimmed(user.email),deviceId]);
+  assertPairing();
   active={organisationId:local.organisation_id,localUserId:local.user_id,
     cloudUserId:user.id,cloudEmail:user.email,deviceId,
     role:local.role==='VIEWER'?'VIEWER':membership.role};
@@ -82,7 +94,7 @@ export function createSyncCoordinator({db,cloud,intervalMs=15000,notify=()=>{}})
   return {connected:true,email:user.email,role:membership.role,
     auditOnly:true,message:'Audit notices sync; physical stock is not cloud-reconciled'};
   }catch(error){
-   // Failed pairing must not leave a signed-in cloud token behind.
+   // A failed or invalidated attempt must never leave credentials behind.
    if(!active)cloud.disconnect();
    throw error;
   }finally{pairing=false;}

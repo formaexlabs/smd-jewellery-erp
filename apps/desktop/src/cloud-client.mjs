@@ -34,7 +34,6 @@ export function createCloudClient(config,{fetchImpl=fetch,timeoutMs=12000}={}){
     ...(body===undefined?{}:{body:JSON.stringify(body)}),
     signal:AbortSignal.timeout(timeoutMs)});
   }catch{throw new Error('Cloud unavailable; local changes remain queued');}
-  const data=await decodeJson(response);
   if(!response.ok){
    // Do not echo remote response bodies containing credentials or internals.
    const err=new Error(response.status===401?'Cloud session expired':
@@ -46,7 +45,7 @@ export function createCloudClient(config,{fetchImpl=fetch,timeoutMs=12000}={}){
    err.status=response.status;
    throw err;
   }
-  return data;
+  return decodeJson(response);
  };
  const setSession=(value,generation=sessionGeneration)=>{
   // A disconnected or superseded sign-in must never revive a stale token.

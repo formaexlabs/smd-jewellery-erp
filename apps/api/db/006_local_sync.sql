@@ -74,7 +74,7 @@ DECLARE v_row jsonb := to_jsonb(NEW);
         v_time text;
 BEGIN
   v_actor := COALESCE(v_row->>'actor_id',v_row->>'posted_by')::uuid;
-  v_kind := COALESCE(v_row->>'event_type',v_row->>'type','PRODUCED');
+  v_kind := COALESCE(v_row->>'event_type',v_row->>'type',v_row->>'action','PRODUCED');
   v_time := COALESCE(v_row->>'occurred_at',v_row->>'posted_at');
   INSERT INTO smd_sync_outbox(
     organisation_id,source_table,source_row_id,local_actor_id,payload)

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createCloudClient,validateCloudConfig} from '../src/cloud-client.mjs';
-import {validateRemoteEvent} from '../src/sync-coordinator.mjs';
+import {validateRemoteEvent,createSyncCoordinator} from '../src/sync-coordinator.mjs';
 
 const org='11111111-1111-4111-8111-111111111111';
 const other='99999999-9999-4999-8999-999999999999';
@@ -134,4 +134,39 @@ test('refresh tokens may not silently swap the authenticated cloud user',async()
  await client.signIn('operator@example.test','secret');
  await assert.rejects(()=>client.changes(org,0),/different user/i);
  assert.equal(client.connected,false);
+});
+
+test('a non-JSON HTTP 409 retains conflict status for the durable outbox',async()=>{
+ const mock=async()=>new Response('duplicate operation', {status:409,
+   headers:{'content-type':'text/plain'}});
+ const cloud=createCloudClient(config,{fetchImpl:mock});
+ await assert.rejects(()=>cloud.signIn('operator@example.test','password'),
+   err=>{assert.equal(err.status,409);return true;});
+});
+
+test('logout during cloud pairing cancels credentials and prevents sync startup',async()=>{
+ let release;
+ const suspended=new Promise(resolve=>{release=resolve;});
+ let disconnects=0;
+ let registered=0;
+ const cloud={
+  signIn:async()=>{await suspended;return {id:user,email:'operator@example.test'};},
+  membership:async()=>{registered++;return {organisation_id:org,user_id:user,active:true,role:'ADMIN'};},
+  registerDevice:async()=>{registered++;},
+  disconnect:()=>{disconnects++;},
+  changes:async()=>[],append:async()=>({sequence:1})
+ };
+ const db={query:async()=>({rows:[]})};
+ const coordinator=createSyncCoordinator({db,cloud,intervalMs:120000});
+ const attempt=coordinator.link({
+  organisation_id:org,user_id:user,email:'operator@example.test',role:'ADMIN'
+ },{email:'operator@example.test',password:'test'});
+ coordinator.disconnect();
+ release();
+ await assert.rejects(attempt,/cancelled/i);
+ assert.equal(registered,0);
+ assert.equal((await coordinator.status({
+  organisation_id:org,user_id:user,email:'operator@example.test'
+ })).connected,false);
+ assert.ok(disconnects>=1);
 });

@@ -10,8 +10,9 @@ const here=path.dirname(fileURLToPath(import.meta.url));
 const dev=!app.isPackaged&&process.env.SMD_DESKTOP_DEV==='1';
 const apiModule=()=>dev?path.resolve(here,'../../api/src/server.mjs'):
   path.join(app.getAppPath(),'api/src/server.mjs');
-let window=null,service=null,message='',closing=false,syncCoordinator=null;
+let window=null,service=null,message='',closing=false,syncCoordinator=null,syncInitPromise=null;
 let setupInProgress=false,connectedDatabaseUrl=null;
+let desktopAuthEpoch=0;
 const settingsPath=()=>path.join(app.getPath('userData'),'local-database.v1.json');
 function checkSender(e){
  if(!window||e.sender!==window.webContents||e.senderFrame!==window.webContents.mainFrame)
@@ -111,12 +112,25 @@ async function localPrincipal(localToken){
 async function syncEngine(){
  if(!service)throw new Error('Local database unavailable');
  if(syncCoordinator)return syncCoordinator;
- const config=await cloudSettings();
- if(!config)throw new Error('SMD Supabase sync is not configured');
- syncCoordinator=createSyncCoordinator({
-  db:service.db,cloud:createCloudClient(config)
- });
- return syncCoordinator;
+ if(syncInitPromise)return syncInitPromise;
+ // Publish a single in-flight initialization promise before awaiting settings.
+ const promise=(async()=>{
+  const config=await cloudSettings();
+  if(!config)throw new Error('SMD Supabase sync is not configured');
+  const current=service;
+  if(!current)throw new Error('Local service closed during cloud setup');
+  const coordinator=createSyncCoordinator({
+   db:current.db,cloud:createCloudClient(config)
+  });
+  if(current!==service)throw new Error('Local service changed during cloud setup');
+  return coordinator;
+ })();
+ syncInitPromise=promise;
+ try{
+  const result=await promise;
+  if(!syncCoordinator)syncCoordinator=result;
+  return syncCoordinator;
+ }finally{if(syncInitPromise===promise)syncInitPromise=null;}
 }
 function installMenu(){
  Menu.setApplicationMenu(Menu.buildFromTemplate([
@@ -168,12 +182,24 @@ ipcMain.handle('smd:sync:status',async(e,localToken)=>{
 });
 ipcMain.handle('smd:sync:connect',async(e,input)=>{
  checkSender(e);
+ const expectedAuthEpoch=desktopAuthEpoch;
+ const assertLocalSession=()=>{
+  if(expectedAuthEpoch!==desktopAuthEpoch)
+   throw new Error('Local operator changed during cloud pairing');
+ };
  const local=await localPrincipal(input?.localToken);
+ assertLocalSession();
  if(typeof input?.email!=='string'||typeof input?.password!=='string'||
     input.email.length>254||input.password.length>1024)
    throw new Error('Invalid Supabase sign-in fields');
  const engine=await syncEngine();
- return engine.link(local,{email:input.email,password:input.password});
+ assertLocalSession();
+ const result=await engine.link(local,{email:input.email,password:input.password});
+ if(expectedAuthEpoch!==desktopAuthEpoch){
+  engine.disconnect();
+  throw new Error('Local operator changed during cloud pairing');
+ }
+ return result;
 });
 ipcMain.handle('smd:sync:run',async(e,localToken)=>{
  checkSender(e);
@@ -199,13 +225,15 @@ ipcMain.handle('smd:request',async(e,data)=>{
  if(p.authorization)headers.authorization='Bearer '+p.authorization;
  if(p.idempotencyKey)headers['idempotency-key']=p.idempotencyKey;
  if(p.body!==null)headers['content-type']='application/json';
+ // The cloud pairing must be invalidated BEFORE awaiting any local
+ // account switch, not after it has already completed.
+ if(p.path==='/v1/auth/logout'||p.path==='/v1/auth/login'){
+   desktopAuthEpoch++;
+   syncCoordinator?.disconnect();
+ }
  const result=await service.api.inject({
   method:p.method,url:p.path,headers,...(p.body!==null?{payload:p.body}:{})
  });
- // Disconnect cloud identity on any sign-out or new local login attempt,
- // even if the previous local session expired before logout.
- if(p.path==='/v1/auth/logout'||p.path==='/v1/auth/login')
-   syncCoordinator?.disconnect();
  let value;try{value=result.json()}catch{value={error:'Invalid local service response'}}
  return {statusCode:result.statusCode,data:value};
 });
@@ -230,6 +258,6 @@ app.on('before-quit',e=>{
  if(!service||closing)return;
  e.preventDefault();closing=true;
  const old=service;service=null;
- syncCoordinator?.disconnect();syncCoordinator=null;
+ syncCoordinator?.disconnect();syncCoordinator=null;syncInitPromise=null;
  Promise.allSettled([old.api.close(),old.db.end()]).then(()=>app.quit());
 });
