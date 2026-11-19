@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { StockRow } from '../types';
 import { formatPaise } from '../types';
 import { DEFAULT_FILTERS, DEFAULT_SORT_RULES, facets, filterStock, sortStockDetailed, validRange } from '../inventoryQuery';
-import type { StockFilters, SortRule } from '../inventoryQuery';
+import type { StockFilters, SortRule, StockSort } from '../inventoryQuery';
 import { StockPhotoPreview } from './StockPhotoPreview';
 import { StockSortBuilder } from './StockSortBuilder';
 
@@ -67,6 +67,24 @@ export function StockRegister({ stock, selectedTag, onSelect }: Props) {
     { label: 'On Jangad', filter: { custody: 'away' } },
     { label: 'No photos', filter: { photo: 'missing' } },
   ] as const;
+
+  const columnSort = (field: StockSort) => {
+    const first = sortRules[0];
+    setSortRules(first?.field === field && sortRules.length === 1
+      ? [{ field, direction: first.direction === 'asc' ? 'desc' : 'asc' }]
+      : [{ field, direction: 'asc' }]);
+    setPage(0);
+  };
+  const sortHeader = (field: StockSort, title: string) => {
+    const first = sortRules[0];
+    const active = first?.field === field;
+    return <th scope="col" aria-sort={active ? (first.direction === 'asc' ? 'ascending' : 'descending') : 'none'}>
+      <button type="button" className="stock-head-sort" onClick={() => columnSort(field)}
+        title={'Sort by ' + title + '; switches to one sorting priority'}>
+        {title}<span className="sort-arrow" aria-hidden="true">{active ? first.direction === 'asc' ? '↑' : '↓' : '↕'}</span>
+      </button>
+    </th>;
+  };
 
   const selectFilter = (key: 'metal' | 'category' | 'purity' | 'jewellery_type' | 'stone_origin'
     | 'stone_shape' | 'stone_colour' | 'stone_clarity' | 'certificate_lab' | 'collection' | 'location',
@@ -145,10 +163,13 @@ export function StockRegister({ stock, selectedTag, onSelect }: Props) {
 
     <div className={'table-scroll ' + density}>
       <table className="stock-table"><thead><tr>
-        <th scope="col">Photo</th><th scope="col">Tag & article</th>
-        <th scope="col">Gold details</th><th scope="col">Diamond details</th>
-        <th scope="col">Owner / holder</th><th scope="col">Custody</th>
-        <th scope="col" className="num">Book cost</th>
+        {sortHeader('photo', 'Photo')}
+        {sortHeader('tag', 'Tag & article')}
+        {sortHeader('gold', 'Fine gold')}
+        {sortHeader('diamond', 'Diamond carats')}
+        {sortHeader('holder', 'Owner / holder')}
+        {sortHeader('custody', 'Custody')}
+        {sortHeader('cost', 'Book cost')}
       </tr></thead>
       <tbody>{visible.map(item => <tr key={item.tag} className={selectedTag === item.tag ? 'selected' : ''}>
         <td className="photo-cell"><button className="photo-button" type="button" onClick={() => onSelect(item.tag)}
