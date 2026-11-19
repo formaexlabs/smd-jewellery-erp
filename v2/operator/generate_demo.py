@@ -30,6 +30,42 @@ def build_fictional_snapshot() -> dict:
                           "0.5000" if i % 3 == 0 else None)
              for i, tag in enumerate(tags, 1)],
         )
+        # Optional catalogue facts are *explicit synthetic fixture rows*.
+        # Never infer missing grades, location, weights or photos from a real tag.
+        with store._connection() as db:
+            db.execute("BEGIN IMMEDIATE")
+            try:
+                fields = (
+                    "tenant_id", "tag", "jewellery_type", "category", "metal", "purity",
+                    "design_code", "collection", "gross_weight_g", "net_weight_g",
+                    "location", "hallmark", "stone_origin", "stone_shape",
+                    "stone_count", "stone_colour", "stone_clarity",
+                    "certificate_lab", "certificate_number",
+                )
+                placeholders = ",".join("?" for _ in fields)
+                columns = ",".join(fields)
+                categories = ("RING", "BANGLE", "CHAIN", "EARRINGS", "PENDANT", "NECKLACE")
+                for i, tag in enumerate(tags, 1):
+                    has_diamond = i % 3 == 0
+                    row = (
+                        "FICTION", tag, "DIAMOND_STUDDED" if has_diamond else "PLAIN_GOLD",
+                        categories[(i - 1) % len(categories)], "GOLD",
+                        "18K" if has_diamond else "22K", f"FICT-DESIGN-{(i - 1) // 4 + 1:03d}",
+                        "FICTIONAL-COLLECTION-A" if i <= 30 else "FICTIONAL-COLLECTION-B",
+                        None, None, None, None,
+                        ("NATURAL" if i % 2 == 0 else "LAB_GROWN") if has_diamond else None,
+                        "ROUND" if has_diamond else None,
+                        5 if has_diamond else None,
+                        "G" if has_diamond else None,
+                        "VS1" if has_diamond else None, None, None,
+                    )
+                    db.execute(
+                        f"INSERT INTO catalogue_profiles({columns}) VALUES ({placeholders})", row
+                    )
+                db.commit()
+            except Exception:
+                db.rollback()
+                raise
         store.create_draft("FICTION", "DEMO", "JNG-0001", "PARTY-A", tags[:12], "DRAFT-1")
         issue_review = store.review_issue("FICTION", "DEMO", "JNG-0001")
         store.post_issue("FICTION", "DEMO", "JNG-0001",
