@@ -170,6 +170,31 @@ function compareValue(a: string | bigint | null, b: string | bigint | null, dire
   return direction === 'desc' ? -compared : compared;
 }
 
+// Only recognized *single* clarity grades get a grade order. Mixed, multi-stone
+// or free-text descriptors are not assigned a fabricated aggregate grade.
+const CLARITY_SEQUENCE = ['FL', 'IF', 'VVS1', 'VVS2', 'VS1', 'VS2', 'SI1', 'SI2', 'I1', 'I2', 'I3'] as const;
+function clarityPosition(value: string): number | null {
+  const canonical = value.trim().toUpperCase().replace(/[ -]/g, '');
+  const index = CLARITY_SEQUENCE.findIndex(grade => grade === canonical);
+  return index < 0 ? null : index;
+}
+function compareFieldValue(
+  a: string | bigint | null, b: string | bigint | null, rule: SortRule,
+): number {
+  if (rule.field === 'clarity' && typeof a === 'string' && typeof b === 'string') {
+    const left = clarityPosition(a);
+    const right = clarityPosition(b);
+    if (left !== null && right !== null) {
+      return (rule.direction === 'desc' ? -1 : 1) * Math.sign(left - right);
+    }
+    // Grade-classified summaries appear before unranked free text in either
+    // direction. This is a display grouping, NOT a verified quality judgement.
+    if (left !== null) return -1;
+    if (right !== null) return 1;
+  }
+  return compareValue(a, b, rule.direction);
+}
+
 /** Ordered priority sorting. Independent direction at each level; stable tag tie-break. */
 export function sortStockDetailed(items: StockRow[], rules: ReadonlyArray<SortRule>): StockRow[] {
   const seen = new Set<StockSort>();
@@ -182,7 +207,7 @@ export function sortStockDetailed(items: StockRow[], rules: ReadonlyArray<SortRu
   });
   return [...items].sort((a, b) => {
     for (const rule of selected) {
-      const compared = compareValue(sortValue(a, rule.field), sortValue(b, rule.field), rule.direction);
+      const compared = compareFieldValue(sortValue(a, rule.field), sortValue(b, rule.field), rule);
       if (compared !== 0) return compared;
     }
     return a.tag.localeCompare(b.tag, 'en-IN', { numeric: true, sensitivity: 'base' });
