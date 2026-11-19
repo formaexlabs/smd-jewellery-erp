@@ -22,6 +22,8 @@
     "test:desktop": "node --test apps/desktop/test/*.test.mjs",
     "bootstrap:admin": "npm run bootstrap:admin --workspace @smd/api",
     "test:operator": "node --test apps/operator/test/*.test.mjs",
-    "verify:source": "npm run test && npm run test:desktop && npm run test:operator && npm run build"
+    "verify:source": "npm run test && npm run test:desktop && npm run test:operator && npm run build",
+    "test:staging:guards": "node --test cloud/tests/staging-readonly.test.mjs",
+    "verify:staging:readonly": "node cloud/tests/staging-readonly.mjs"
   }
 }
