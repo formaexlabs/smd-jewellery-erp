@@ -72,7 +72,21 @@ test('diamond origin, shape, colour, clarity and stone counts are independent', 
     row('C', { profile: { stone_origin: 'NATURAL', stone_shape: 'OVAL', stone_colour: 'F', stone_clarity: 'VS2', stone_count: 10 } }),
   ];
   assert.deepEqual(tags(stock, [rule('origin'), rule('shape'), rule('stoneCount', 'desc')]), ['B', 'C', 'A']);
-  assert.deepEqual(tags(stock, [rule('colour'), rule('clarity'), rule('tag')]), ['C', 'B', 'A']);
+  assert.deepEqual(tags(stock, [rule('colour'), rule('clarity'), rule('tag')]), ['B', 'C', 'A']);
+});
+
+test('recognized single-stone clarity grades follow grade order, not lexical order', () => {
+  const stock = [
+    row('I', { profile: { stone_clarity: 'I1' } }),
+    row('IF', { profile: { stone_clarity: 'IF' } }),
+    row('VVS', { profile: { stone_clarity: 'VVS 2' } }),
+    row('VS', { profile: { stone_clarity: 'VS1' } }),
+    row('SI', { profile: { stone_clarity: 'SI1' } }),
+    row('MIX', { profile: { stone_clarity: 'MIXED' } }),
+    row('NONE', { profile: { stone_clarity: null } }),
+  ];
+  assert.deepEqual(tags(stock, [rule('clarity')]), ['IF', 'VVS', 'VS', 'SI', 'I', 'MIX', 'NONE']);
+  assert.deepEqual(tags(stock, [rule('clarity', 'desc')]), ['I', 'SI', 'VS', 'VVS', 'IF', 'MIX', 'NONE']);
 });
 
 test('operational sorting uses recorded photo and custody flags, not invented evidence', () => {
