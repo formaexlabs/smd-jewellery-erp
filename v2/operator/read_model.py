@@ -216,6 +216,11 @@ class InventoryReadModel:
             voucher_count = db.execute("SELECT COUNT(*) FROM vouchers WHERE tenant_id=?", (tenant,)).fetchone()[0]
             if voucher_count > 5000:
                 raise StockConflict("Export would truncate vouchers")
+            voucher_line_count = db.execute(
+                "SELECT COUNT(*) FROM voucher_tags WHERE tenant_id=?", (tenant,),
+            ).fetchone()[0]
+            if voucher_line_count > 10000:
+                raise StockConflict("Export would include too many voucher lines")
             stock = db.execute(
                 """SELECT s.*, vt.voucher_id AS outstanding_voucher
                    FROM stock s LEFT JOIN voucher_tags vt
