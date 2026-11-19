@@ -62,7 +62,7 @@ export function JangadReview({ stock, lines }: Props) {
             <div><small>Original cost remains owned</small><strong className="rupees">{formatPaise(cost.toString())}</strong></div>
           </div>
           <div className="note clear"><strong>Custody-only effect.</strong> Legal ownership and recorded book cost remain unchanged. No sale, receivable or cash posting is created by returnable Jangad.</div>
-          <div className="review-bar"><h3>Voucher lines</h3><span>{selected.lines.length} individual tags · {status}</span></div>
+          <div className="review-bar"><h3>Voucher lines</h3><span>{selected.lines.filter(line => line.tag !== null).length} individual tags · {status}</span></div>
           <div className="table-scroll"><table><thead><tr>
             <th scope="col">Tag</th><th scope="col">Legal owner</th><th scope="col">Holder now</th>
             <th scope="col">Issue</th><th scope="col">Return</th>
