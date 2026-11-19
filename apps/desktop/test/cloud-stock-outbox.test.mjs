@@ -101,15 +101,48 @@ test('cloud conflicts become visible BLOCKED requests, not silent last-write-win
  assert.equal(fixture.queries.at(-1).params[5],'BLOCKED');
 });
 
-test('offline network errors leave the same command PENDING for exponential retry',async()=>{
- const fixture=flushFixture({error:Error('Cloud unavailable')});
- const r=await flushPilotStock({
-  db:fixture.db,cloud:fixture.cloud,session:fixture.session});
- assert.equal(r.retried,1);
- assert.equal(r.acked,0);
- assert.equal(fixture.queries.at(-1).params[5],'PENDING');
- assert.equal(fixture.queries.at(-1).params[7],2);
+test('network loss AFTER possible commit holds the durable operation instead of retrying',async()=>{
+ for(const error of [Error('Cloud unavailable'),Object.assign(Error('Timeout'),{status:408}),
+    Object.assign(Error('Rate limited'),{status:429}),
+    Object.assign(Error('Gateway failed'),{status:503})]){
+  const fixture=flushFixture({error});
+  const r=await flushPilotStock({
+   db:fixture.db,cloud:fixture.cloud,session:fixture.session});
+  assert.equal(r.suspended,true);
+  assert.equal(r.reason,'UNCONFIRMED_CLOUD_OUTCOME');
+  assert.equal(r.retried,0);
+  assert.equal(r.blocked,0);
+  assert.equal(r.operationId,op);
+  assert.equal(fixture.cloudCalls.length,1);
+  const updates=fixture.queries.filter(x=>x.sql.startsWith('UPDATE smd_cloud_stock_command_outbox'));
+  assert.equal(updates.length,1,'Only write-ahead uncertainty marker may be stored');
+  assert.ok(updates[0].sql.includes('SET last_error=$6'));
+  assert.ok(String(updates[0].params[5]).startsWith('SMD_OUTCOME_UNCONFIRMED:'));
+ }
 });
+test('failed local ACK after a valid cloud commit never causes an automatic resend',async()=>{
+ const fixture=flushFixture();
+ fixture.db.query=async(sql,params)=>{
+  fixture.queries.push({sql,params});
+  if(sql.includes('SELECT operation_id,command,attempts'))
+   return {rows:[{operation_id:op,command:receipt,attempts:0,ready:true}]};
+  if(sql.includes('SELECT m.active AS member_active'))
+   return {rows:[{member_active:true,role:'STOCK_OPERATOR',
+    user_active:true,email:local.email,cloud_email:local.email}]};
+  if(sql.includes("SET state='ACKED'"))
+   throw Error('Local disk unavailable after cloud commit');
+  return {rowCount:1,rows:[]};
+ };
+ const r=await flushPilotStock({db:fixture.db,cloud:fixture.cloud,
+  session:fixture.session});
+ assert.equal(r.suspended,true);
+ assert.equal(r.reason,'UNCONFIRMED_CLOUD_OUTCOME');
+ assert.equal(r.retried,0);
+ assert.equal(fixture.cloudCalls.length,1);
+ assert.ok(fixture.queries.some(x=>x.sql.includes('SET last_error=$6')));
+ assert.ok(!fixture.queries.some(x=>x.sql.includes("SET state='BLOCKED'")));
+});
+
 
 test('logout during in-flight cloud acknowledgement never writes local ACK',async()=>{
  let releaseCloud,signalCloudStarted;
