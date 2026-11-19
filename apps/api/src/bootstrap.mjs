@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import pg from 'pg';
 import argon2 from 'argon2';
+import {assertEmptyForFirstAdministrator} from './bootstrap-lock.mjs';
 const { Pool } = pg;
 const email = (process.env.SMD_ADMIN_EMAIL ?? '').trim().toLowerCase();
 const password = process.env.SMD_ADMIN_PASSWORD ?? '';
@@ -13,8 +14,9 @@ const pool = new Pool({connectionString:process.env.DATABASE_URL});
 const cx = await pool.connect();
 try {
   await cx.query('BEGIN');
-  const existing = await cx.query('SELECT count(*)::int AS n FROM users');
-  if (existing.rows[0].n !== 0) throw new Error('Bootstrap refused: database already has users. Use an audited admin workflow instead.');
+  // Serialize the zero-user check across independent Windows/setup processes.
+  // Otherwise two concurrent bootstraps could both create an ADMIN.
+  await assertEmptyForFirstAdministrator(cx);
   const hash = await argon2.hash(password, {type:argon2.argon2id});
   const org = await cx.query('INSERT INTO organisations(name) VALUES ($1) RETURNING id',[name]);
   const user = await cx.query('INSERT INTO users(email,password_hash) VALUES ($1,$2) RETURNING id',[email,hash]);
