@@ -12,6 +12,7 @@ export default function CloudSync({token,principal,api}){
   [blockedHasMore,setBlockedHasMore]=useState(false);
  const [email,setEmail]=useState(principal?.email||''),[password,setPassword]=useState('');
  const [working,setWorking]=useState(false),[error,setError]=useState('');
+ const [integrity,setIntegrity]=useState(null);
  const mounted=useRef(true),request=useRef(0),auditFlight=useRef(null),
   auditIdentity=useRef(0),auditConnected=useRef(false),
   blockedOffsetRef=useRef(blockedOffset),firstOffsetRender=useRef(true);
@@ -79,6 +80,7 @@ export default function CloudSync({token,principal,api}){
  // Authentication owns the single-flight audit request, not pagination.
  useEffect(()=>{
   mounted.current=true;auditConnected.current=false;auditIdentity.current++;
+  setIntegrity(null); // An earlier operator's results must not survive sign-out.
   void refresh();
   const timer=setInterval(()=>void refresh(),10000);
   return()=>{
@@ -106,6 +108,16 @@ export default function CloudSync({token,principal,api}){
   try{await window.smdDesktop.syncRun(token);await refresh();}
   catch(e){setError(e.message||'Cloud sync could not complete');}
   finally{setWorking(false);}
+ }
+ async function verifyIntegrity(){
+  if(working||!status?.pilotProjectionEnabled||principal?.role!=='ADMIN')return;
+  setWorking(true);setError('');setIntegrity(null);
+  try{
+   const report=await api('/v1/sync/pilot-integrity');
+   if(mounted.current)setIntegrity(report);
+  }catch(e){
+   if(mounted.current)setError(e.message||'Shadow cloud stock integrity check failed');
+  }finally{if(mounted.current)setWorking(false);}
  }
  async function disconnect(){
   if(working)return;
@@ -185,6 +197,19 @@ export default function CloudSync({token,principal,api}){
      <h3>Cloud-authoritative QC pilot</h3>
     </div><ShieldCheck size={20}/></div>
     <p className="cloud-pilot-description">Cloud-confirmed jewellery receipts and relocations are copied into a separate local preview register. They cannot be issued, invoiced, sold, or counted as existing local inventory. Projected sequence: {status.pilotCursor??0}.</p>
+    {principal?.role==='ADMIN'&&<div className="cloud-actions">
+      <button className="btn subtle" type="button" disabled={working}
+       onClick={verifyIntegrity}><ShieldCheck size={16}/>Verify pilot event consistency</button>
+      <small>Read-only local shadow register check — not an audit of actual business stock.</small>
+     </div>}
+    {integrity&&<div className="cloud-pilot-description" role="status">
+      {integrity.consistent
+       ?integrity.status==='EMPTY_SHADOW'
+        ?'Pilot shadow is empty; no business inventory was checked.'
+        :'Pilot-only cache and cloud event history agree through sequence '+integrity.cursor+
+         ', covering '+integrity.events+' events and '+integrity.items+' projected items.'
+       :'Pilot shadow integrity is not verified.'}
+    </div>}
     {status.pilotSuspension&&<div className="cloud-warning" role="alert">
       <AlertTriangle size={17}/><div>
        <strong>Stock request paused — acceptance is unconfirmed</strong>
