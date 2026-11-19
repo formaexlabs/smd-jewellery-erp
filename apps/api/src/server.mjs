@@ -50,7 +50,7 @@ async function authenticate(req) {
   const result=await db.query(`SELECT s.user_id,s.organisation_id,u.email,m.role FROM sessions s
     JOIN users u ON u.id=s.user_id
     JOIN memberships m ON m.user_id=s.user_id AND m.organisation_id=s.organisation_id
-    WHERE s.token_hash=$1 AND s.expires_at > now() AND u.active=true`,[hash]);
+    WHERE s.token_hash=$1 AND s.expires_at > now() AND u.active=true AND m.active=true`,[hash]);
   if (!result.rowCount) throw new HttpError(401,'Session expired or invalid');
   req.principal=result.rows[0];
 }
@@ -69,7 +69,7 @@ app.get('/v1/health',async()=>({status:'running'}));
 app.post('/v1/auth/login',{config:{rateLimit:{max:5,timeWindow:'1 minute'}}},async(req,reply)=>{
   const input=loginSchema.parse(req.body);
   const user=await db.query(`SELECT u.id,u.password_hash,m.organisation_id FROM users u
-    JOIN memberships m ON m.user_id=u.id WHERE u.email=$1 AND u.active=true ORDER BY m.organisation_id LIMIT 1`,[input.email]);
+    JOIN memberships m ON m.user_id=u.id WHERE u.email=$1 AND u.active=true AND m.active=true ORDER BY m.organisation_id LIMIT 1`,[input.email]);
   const valid=await argon2.verify(user.rows[0]?.password_hash ?? dummyHash,input.password).catch(()=>false);
   if (!user.rowCount || !valid) throw new HttpError(401,'Invalid credentials');
   const token=randomBytes(32).toString('hex');
@@ -83,6 +83,92 @@ app.post('/v1/auth/logout',{preHandler:authenticate},async(req)=>{
   const token=req.headers.authorization.slice(7);
   await db.query('DELETE FROM sessions WHERE token_hash=$1',[createHash('sha256').update(token).digest('hex')]);
   return {ok:true};
+});
+
+
+const newOperatorSchema=z.strictObject({
+  email:z.email().max(254).transform(v=>v.toLowerCase().trim()),
+  password:z.string().min(12).max(256),
+  role:z.enum(['ADMIN','STOCK_OPERATOR','VIEWER'])
+});
+const operatorChangeSchema=z.strictObject({
+  role:z.enum(['ADMIN','STOCK_OPERATOR','VIEWER']).optional(),
+  active:z.boolean().optional()
+}).refine(x=>x.role!==undefined||x.active!==undefined,'Choose at least one change');
+const ownPasswordSchema=z.strictObject({
+  currentPassword:z.string().min(1).max(1024),
+  newPassword:z.string().min(12).max(256)
+});
+function requireAdmin(req){
+  if(req.principal.role!=='ADMIN')throw new HttpError(403,'Administrator access required');
+}
+
+app.get('/v1/admin/operators',{preHandler:authenticate},async(req)=>{
+  requireAdmin(req);
+  const result=await db.query(`SELECT u.id,u.email,m.role,m.active,u.created_at
+    FROM memberships m JOIN users u ON u.id=m.user_id
+    WHERE m.organisation_id=$1 ORDER BY u.created_at ASC,u.id ASC`,[req.principal.organisation_id]);
+  return {operators:result.rows};
+});
+
+app.post('/v1/admin/operators',{preHandler:authenticate,config:{rateLimit:{max:10,timeWindow:'1 minute'}}},async(req,reply)=>{
+  requireAdmin(req);
+  const data=newOperatorSchema.parse(req.body);
+  const hash=await argon2.hash(data.password,{type:argon2.argon2id});
+  const result=await tx(async cx=>{
+    const user=await cx.query('INSERT INTO users(email,password_hash) VALUES ($1,$2) RETURNING id,email',[data.email,hash]);
+    const id=user.rows[0].id;
+    await cx.query('INSERT INTO memberships(organisation_id,user_id,role) VALUES ($1,$2,$3)',[req.principal.organisation_id,id,data.role]);
+    await cx.query(`INSERT INTO operator_events(organisation_id,target_user_id,actor_user_id,action,detail)
+      VALUES ($1,$2,$3,'CREATED',$4::jsonb)`,
+      [req.principal.organisation_id,id,req.principal.user_id,JSON.stringify({role:data.role})]);
+    return {operator:{id,email:user.rows[0].email,role:data.role,active:true}};
+  });
+  reply.code(201);return result;
+});
+
+app.patch('/v1/admin/operators/:id',{preHandler:authenticate},async(req)=>{
+  requireAdmin(req);
+  const target=z.uuid().parse(req.params.id);
+  const data=operatorChangeSchema.parse(req.body);
+  return tx(async cx=>{
+    // Serialise changes to administrator membership so two concurrent demotions cannot remove the last admin.
+    await cx.query('SELECT id FROM organisations WHERE id=$1 FOR UPDATE',[req.principal.organisation_id]);
+    const existing=await cx.query('SELECT role,active FROM memberships WHERE organisation_id=$1 AND user_id=$2 FOR UPDATE',[req.principal.organisation_id,target]);
+    if(!existing.rowCount)throw new HttpError(404,'Operator not found');
+    const prior=existing.rows[0], nextRole=data.role??prior.role, nextActive=data.active??prior.active;
+    if(prior.role===nextRole&&prior.active===nextActive)throw new HttpError(400,'No change to record');
+    if(prior.active&&prior.role==='ADMIN'&&(!nextActive||nextRole!=='ADMIN')){
+      const other=await cx.query(`SELECT count(*)::int AS n FROM memberships
+        WHERE organisation_id=$1 AND role='ADMIN' AND active=true`,[req.principal.organisation_id]);
+      if(other.rows[0].n<=1)throw new HttpError(409,'Cannot remove the final active administrator');
+    }
+    await cx.query('UPDATE memberships SET role=$3,active=$4 WHERE organisation_id=$1 AND user_id=$2',
+      [req.principal.organisation_id,target,nextRole,nextActive]);
+    if(!nextActive)await cx.query('DELETE FROM sessions WHERE organisation_id=$1 AND user_id=$2',[req.principal.organisation_id,target]);
+    await cx.query(`INSERT INTO operator_events(organisation_id,target_user_id,actor_user_id,action,detail)
+      VALUES ($1,$2,$3,'UPDATED',$4::jsonb)`,
+      [req.principal.organisation_id,target,req.principal.user_id,JSON.stringify({fromRole:prior.role,toRole:nextRole,fromActive:prior.active,toActive:nextActive})]);
+    return {operator:{id:target,role:nextRole,active:nextActive}};
+  });
+});
+app.post('/v1/auth/change-password',{preHandler:authenticate,config:{rateLimit:{max:5,timeWindow:'1 minute'}}},async(req)=>{
+  const data=ownPasswordSchema.parse(req.body);
+  if(data.newPassword===data.currentPassword)throw new HttpError(400,'Choose a different password');
+  const current=await db.query('SELECT password_hash FROM users WHERE id=$1',[req.principal.user_id]);
+  if(!current.rowCount||!await argon2.verify(current.rows[0].password_hash,data.currentPassword))throw new HttpError(401,'Current password is incorrect');
+  const hash=await argon2.hash(data.newPassword,{type:argon2.argon2id});
+  const tokenHash=createHash('sha256').update(req.headers.authorization.slice(7)).digest('hex');
+  return tx(async cx=>{
+    // Guard against concurrent password changes with the same old credential.
+    const locked=await cx.query('SELECT password_hash FROM users WHERE id=$1 FOR UPDATE',[req.principal.user_id]);
+    if(locked.rows[0].password_hash!==current.rows[0].password_hash)throw new HttpError(409,'Password changed; sign in again');
+    await cx.query('UPDATE users SET password_hash=$2 WHERE id=$1',[req.principal.user_id,hash]);
+    await cx.query('DELETE FROM sessions WHERE user_id=$1 AND token_hash<>$2',[req.principal.user_id,tokenHash]);
+    await cx.query(`INSERT INTO operator_events(organisation_id,target_user_id,actor_user_id,action,detail)
+      VALUES ($1,$2,$2,'PASSWORD_CHANGED','{}'::jsonb)`,[req.principal.organisation_id,req.principal.user_id]);
+    return {ok:true};
+  });
 });
 
 app.get('/v1/inventory/summary',{preHandler:authenticate},async(req)=>{

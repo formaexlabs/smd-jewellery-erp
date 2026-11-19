@@ -29,3 +29,10 @@ This is **an initial production-oriented foundation, not production-ready busine
 ## PostgreSQL integration tests (isolated database only)
 
 Create a **separate disposable database named exactly `smd_erp_test`** and apply `apps/api/db/001_foundation.sql` to that database. Set `SMD_TEST_DATABASE_URL` to a connection string whose database name is `smd_erp_test`, then run `npm test`. Tests deliberately retain records in that disposable database so append-only audit invariants remain intact. Destroy and recreate the entire test database between suites as desired. **Never point tests at a customer or production database.** If `SMD_TEST_DATABASE_URL` is absent the database suite reports a skip rather than implying success.
+
+## Operator access (first release)
+- The first administrator is created once through `npm run bootstrap:admin`.
+- An administrator can open **Team & access** to create a password-based operator and choose `ADMIN`, `STOCK_OPERATOR` or `VIEWER`. There is no public signup or automatic email delivery.
+- Each operator can use **My account** to change their own password. Other sessions are revoked when that password changes.
+- Administrators can deactivate/reactivate users. Deactivation also invalidates existing sessions; the final active administrator cannot be deactivated or demoted.
+- This early release allows one organisation per user email. Multi-organisation sign-in and any invitation workflow will require their own security design.

@@ -19,8 +19,22 @@ CREATE TABLE memberships (
   organisation_id uuid NOT NULL REFERENCES organisations(id),
   user_id uuid NOT NULL REFERENCES users(id),
   role text NOT NULL CHECK (role IN ('ADMIN','STOCK_OPERATOR','VIEWER')),
-  PRIMARY KEY (organisation_id,user_id)
+  active boolean NOT NULL DEFAULT true,
+  PRIMARY KEY (organisation_id,user_id),
+  UNIQUE (user_id) -- one unambiguous organisation per login in this initial release
+
 );
+CREATE TABLE operator_events (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  organisation_id uuid NOT NULL REFERENCES organisations(id),
+  target_user_id uuid NOT NULL REFERENCES users(id),
+  actor_user_id uuid NOT NULL REFERENCES users(id),
+  action text NOT NULL CHECK (action IN ('CREATED','UPDATED','PASSWORD_CHANGED')),
+  detail jsonb NOT NULL DEFAULT '{}'::jsonb,
+  occurred_at timestamptz NOT NULL DEFAULT now(),
+  FOREIGN KEY (organisation_id,actor_user_id) REFERENCES memberships(organisation_id,user_id)
+);
+CREATE INDEX operator_events_org_idx ON operator_events(organisation_id,occurred_at DESC);
 CREATE TABLE sessions (
   token_hash text PRIMARY KEY,
   user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -88,5 +102,8 @@ BEGIN
 END $$;
 CREATE TRIGGER inventory_events_immutable
 BEFORE UPDATE OR DELETE ON inventory_events
+FOR EACH ROW EXECUTE FUNCTION smd_block_posted_changes();
+CREATE TRIGGER operator_events_immutable
+BEFORE UPDATE OR DELETE ON operator_events
 FOR EACH ROW EXECUTE FUNCTION smd_block_posted_changes();
 COMMIT;

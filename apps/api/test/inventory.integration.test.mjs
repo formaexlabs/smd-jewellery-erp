@@ -73,6 +73,38 @@ if(!url){
         db.query('DELETE FROM inventory_events WHERE organisation_id=$1 AND item_id=$2',[admin.org,item.id]),
         /immutable/i
       );
+      // Role changes apply to existing sessions; deactivation must revoke access.
+      const staffEmail='viewer-'+distinct()+'@example.invalid';
+      const initialPassword='new-operator-first-pass-123';
+      const created=await request(admin,'POST','/v1/admin/operators',{email:staffEmail,password:initialPassword,role:'VIEWER'});
+      assert.equal(created.statusCode,201,created.body);
+      const staffId=created.json().operator.id;
+      const login=await app.inject({method:'POST',url:'/v1/auth/login',payload:{email:staffEmail,password:initialPassword}});
+      assert.equal(login.statusCode,200,login.body);
+      const staff={token:login.json().token};
+      const view=await request(staff,'GET','/v1/inventory/summary');
+      assert.equal(view.statusCode,200);
+      const denied=await request(staff,'POST','/v1/inventory/receive',{...payload,tagCode:'OTHER-'+distinct().slice(0,10)},distinct());
+      assert.equal(denied.statusCode,403);
+      const deniedAdmin=await request(staff,'GET','/v1/admin/operators');
+      assert.equal(deniedAdmin.statusCode,403);
+      const changeRole=await request(admin,'PATCH','/v1/admin/operators/'+staffId,{role:'STOCK_OPERATOR'});
+      assert.equal(changeRole.statusCode,200,changeRole.body);
+      const roleUpdated=await request(staff,'GET','/v1/auth/me');
+      assert.equal(roleUpdated.json().role,'STOCK_OPERATOR');
+      const deactivate=await request(admin,'PATCH','/v1/admin/operators/'+staffId,{active:false});
+      assert.equal(deactivate.statusCode,200,deactivate.body);
+      const noAccess=await request(staff,'GET','/v1/auth/me');
+      assert.equal(noAccess.statusCode,401);
+      const lastAdmin=await request(admin,'PATCH','/v1/admin/operators/'+admin.user,{role:'VIEWER'});
+      assert.equal(lastAdmin.statusCode,409);
+      const changePassword=await request(admin,'POST','/v1/auth/change-password',{
+        currentPassword:'random-only-test-secret-123',newPassword:'a-new-admin-password-for-testing-456'
+      });
+      assert.equal(changePassword.statusCode,200,changePassword.body);
+      const passwordEvent=await db.query("SELECT count(*)::int AS n FROM operator_events WHERE organisation_id=$1",[admin.org]);
+      assert.ok(passwordEvent.rows[0].n>=3);
+      await assert.rejects(db.query('DELETE FROM operator_events WHERE organisation_id=$1',[admin.org]),/immutable/i);
     }finally{
       await app.close();await db.end();
     }

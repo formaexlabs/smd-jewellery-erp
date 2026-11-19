@@ -31,3 +31,6 @@ Warm porcelain surfaces; deep midnight-navy / teal; very restrained champagne-me
 
 ## Delivery strategy
 Implement one coherent vertical slice with database invariants, access control, API, UI and tests, then expand. Current slice: jewellery receipt and internal location relocation only. This module must not pretend to sell, invoice, or perform Jangad yet.
+
+## Operator governance (implemented foundation)
+Password sign-in, admin-managed staff provisioning, role change, revocation with session invalidation, self password rotation, and append-only operator security events. Each user belongs to one organisation for now to keep login selection unambiguous. A dedicated controlled release is still required before real company use.
