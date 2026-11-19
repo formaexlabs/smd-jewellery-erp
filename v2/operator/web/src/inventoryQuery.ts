@@ -1,8 +1,46 @@
 import type { StockRow } from './types';
 
-export type StockSort = 'tag' | 'cost' | 'gold' | 'gross' | 'diamond' | 'stoneCount'
-  | 'category' | 'metal' | 'purity' | 'holder' | 'location' | 'collection'
-  | 'shape' | 'colour' | 'clarity';
+export type StockSort =
+  | 'tag' | 'design' | 'category' | 'type' | 'collection' | 'metal' | 'purity'
+  | 'gross' | 'net' | 'gold' | 'diamond' | 'stoneCount' | 'origin' | 'shape'
+  | 'colour' | 'clarity' | 'lab' | 'certificate' | 'certificatePresent'
+  | 'hallmark' | 'owner' | 'holder' | 'location' | 'custody' | 'onJangad'
+  | 'jangad' | 'photo' | 'cost';
+export type SortDirection = 'asc' | 'desc';
+export type SortRule = { field: StockSort; direction: SortDirection };
+export const SORT_FIELDS: ReadonlyArray<{ field: StockSort; label: string; section: string }> = [
+  { field: 'tag', label: 'Tag number', section: 'Identity' },
+  { field: 'design', label: 'Design / SKU', section: 'Identity' },
+  { field: 'category', label: 'Jewellery category', section: 'Identity' },
+  { field: 'type', label: 'Plain / diamond / gemstone type', section: 'Identity' },
+  { field: 'collection', label: 'Collection', section: 'Identity' },
+  { field: 'metal', label: 'Metal type', section: 'Gold & metal' },
+  { field: 'purity', label: 'Recorded purity (natural number order)', section: 'Gold & metal' },
+  { field: 'gross', label: 'Gross weight (g)', section: 'Gold & metal' },
+  { field: 'net', label: 'Net weight (g)', section: 'Gold & metal' },
+  { field: 'gold', label: 'Fine gold (g)', section: 'Gold & metal' },
+  { field: 'diamond', label: 'Total diamond carats', section: 'Diamonds' },
+  { field: 'stoneCount', label: 'Stone count', section: 'Diamonds' },
+  { field: 'origin', label: 'Natural / lab-grown', section: 'Diamonds' },
+  { field: 'shape', label: 'Recorded stone shape', section: 'Diamonds' },
+  { field: 'colour', label: 'Recorded colour summary', section: 'Diamonds' },
+  { field: 'clarity', label: 'Recorded clarity summary', section: 'Diamonds' },
+  { field: 'lab', label: 'Certificate lab (recorded)', section: 'Diamonds' },
+  { field: 'certificate', label: 'Certificate reference (recorded)', section: 'Diamonds' },
+  { field: 'certificatePresent', label: 'Certificate reference present', section: 'Diamonds' },
+  { field: 'hallmark', label: 'Hallmark reference (recorded)', section: 'Gold & metal' },
+  { field: 'owner', label: 'Legal owner', section: 'Operations' },
+  { field: 'holder', label: 'Current holder', section: 'Operations' },
+  { field: 'location', label: 'Physical location (recorded)', section: 'Operations' },
+  { field: 'custody', label: 'Custody status', section: 'Operations' },
+  { field: 'onJangad', label: 'Outstanding Jangad first / last', section: 'Operations' },
+  { field: 'jangad', label: 'Outstanding Jangad voucher', section: 'Operations' },
+  { field: 'photo', label: 'Photo status', section: 'Operations' },
+  { field: 'cost', label: 'Recorded book cost', section: 'Finance' },
+];
+export const DEFAULT_SORT_RULES: SortRule[] = [{ field: 'tag', direction: 'asc' }];
+export const MAX_SORT_LEVELS = 3;
+
 export type StockFilters = {
   query: string;
   custody: 'all' | 'own' | 'away';
@@ -83,37 +121,77 @@ export function filterStock(items: StockRow[], filter: StockFilters): StockRow[]
   });
 }
 function sortValue(item: StockRow, field: StockSort): string | bigint | null {
-  if (field === 'tag') return item.tag;
-  if (field === 'cost') return BigInt(item.recorded_cost_paise);
-  if (field === 'gold') return decimalUnits(item.fine_gold_g);
-  if (field === 'diamond') return decimalUnits(item.diamond_ct);
-  if (field === 'holder') return item.holder_id;
   const p = item.profile;
-  if (field === 'gross') return decimalUnits(p?.gross_weight_g);
-  if (field === 'stoneCount') return p?.stone_count == null ? null : BigInt(p.stone_count);
-  if (field === 'category') return p?.category ?? null;
-  if (field === 'metal') return p?.metal ?? null;
-  if (field === 'purity') return p?.purity ?? null;
-  if (field === 'location') return p?.location ?? null;
-  if (field === 'collection') return p?.collection ?? null;
-  if (field === 'shape') return p?.stone_shape ?? null;
-  if (field === 'colour') return p?.stone_colour ?? null;
-  return p?.stone_clarity ?? null;
+  switch (field) {
+    case 'tag': return item.tag;
+    case 'design': return p?.design_code ?? null;
+    case 'category': return p?.category ?? null;
+    case 'type': return p?.jewellery_type ?? null;
+    case 'collection': return p?.collection ?? null;
+    case 'metal': return p?.metal ?? null;
+    case 'purity': return p?.purity ?? null;
+    case 'gross': return decimalUnits(p?.gross_weight_g);
+    case 'net': return decimalUnits(p?.net_weight_g);
+    case 'gold': return decimalUnits(item.fine_gold_g);
+    case 'diamond': return decimalUnits(item.diamond_ct);
+    case 'stoneCount': return p?.stone_count == null ? null : BigInt(p.stone_count);
+    case 'origin': return p?.stone_origin ?? null;
+    case 'shape': return p?.stone_shape ?? null;
+    case 'colour': return p?.stone_colour ?? null;
+    case 'clarity': return p?.stone_clarity ?? null;
+    case 'lab': return p?.certificate_lab ?? null;
+    case 'certificate': return p?.certificate_number ?? null;
+    case 'certificatePresent': return p?.certificate_number ? 1n : 0n;
+    case 'hallmark': return p?.hallmark ?? null;
+    case 'owner': return item.owner_id;
+    case 'holder': return item.holder_id;
+    case 'location': return p?.location ?? null;
+    case 'custody': return item.custody;
+    case 'onJangad': return item.outstanding_voucher ? 1n : 0n;
+    case 'jangad': return item.outstanding_voucher;
+    case 'photo': return item.photo.status === 'AVAILABLE' ? 2n
+      : item.photo.status === 'RECORDED_PRIVATE' ? 1n : 0n;
+    case 'cost': return BigInt(item.recorded_cost_paise);
+    default: return null;
+  }
 }
-export function sortStock(items: StockRow[], field: StockSort, descending: boolean): StockRow[] {
-  return [...items].sort((a, b) => {
-    const av = sortValue(a, field);
-    const bv = sortValue(b, field);
-    // Missing facts are ALWAYS last, never equivalent to zero.
-    if (av === null && bv !== null) return 1;
-    if (bv === null && av !== null) return -1;
-    let diff = 0;
-    if (av !== null && bv !== null) {
-      if (typeof av === 'string' && typeof bv === 'string') diff = av.localeCompare(bv, 'en-IN');
-      else if (typeof av === 'bigint' && typeof bv === 'bigint') diff = av < bv ? -1 : av > bv ? 1 : 0;
-    }
-    return diff === 0 ? a.tag.localeCompare(b.tag, 'en-IN') : descending ? -diff : diff;
+
+function compareValue(a: string | bigint | null, b: string | bigint | null, direction: SortDirection): number {
+  // Unknown values always go LAST, including on descending sorts.
+  if (a == null || a === '') return b == null || b === '' ? 0 : 1;
+  if (b == null || b === '') return -1;
+  let compared = 0;
+  if (typeof a === 'bigint' && typeof b === 'bigint') {
+    compared = a < b ? -1 : a > b ? 1 : 0;
+  } else if (typeof a === 'string' && typeof b === 'string') {
+    // Numeric-aware collation orders SMD-2 before SMD-10 and 9K before 18K.
+    compared = a.localeCompare(b, 'en-IN', { numeric: true, sensitivity: 'base' });
+  }
+  return direction === 'desc' ? -compared : compared;
+}
+
+/** Ordered priority sorting. Independent direction at each level; stable tag tie-break. */
+export function sortStockDetailed(items: StockRow[], rules: ReadonlyArray<SortRule>): StockRow[] {
+  const seen = new Set<StockSort>();
+  const allowed = new Set<StockSort>(SORT_FIELDS.map(option => option.field));
+  const selected = rules.filter(rule => {
+    if (!allowed.has(rule.field) || (rule.direction !== 'asc' && rule.direction !== 'desc')
+      || seen.has(rule.field) || seen.size >= MAX_SORT_LEVELS) return false;
+    seen.add(rule.field);
+    return true;
   });
+  return [...items].sort((a, b) => {
+    for (const rule of selected) {
+      const compared = compareValue(sortValue(a, rule.field), sortValue(b, rule.field), rule.direction);
+      if (compared !== 0) return compared;
+    }
+    return a.tag.localeCompare(b.tag, 'en-IN', { numeric: true, sensitivity: 'base' });
+  });
+}
+
+/** Keep the older single-field call compatible while the UI moves to sort levels. */
+export function sortStock(items: StockRow[], field: StockSort, descending: boolean): StockRow[] {
+  return sortStockDetailed(items, [{ field, direction: descending ? 'desc' : 'asc' }]);
 }
 export function facets(items: StockRow[], key: 'metal' | 'category' | 'jewellery_type' | 'purity' | 'stone_origin'
   | 'stone_shape' | 'stone_colour' | 'stone_clarity' | 'certificate_lab' | 'collection' | 'location'): string[] {
