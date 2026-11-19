@@ -19,6 +19,29 @@ Do not place a giant logo, hero banner, filler KPI cards, artificial “AI magic
 - Comfortable table row 44–48px; compact 34–38px. Density set by the operator; no miniaturized entire UI.
 - Fast interactions should look instant (<150ms). Drawer transitions 180–220ms maximum, no spring bounce; respect `prefers-reduced-motion`.
 
+## SMD 2026 operator palette — reference-inspired, independently designed
+
+The Zaveri Bazaar competitive UX pass retains the useful **tag-ledger + working table + image inspector** pattern and does not copy any vendor stylesheet, screenshots, code, trademarks or icons.
+
+| Purpose | Token | Hex | Intended use |
+| --- | --- | --- | --- |
+| Brand anchor | `--navy` | `#122D3A` | Persistent left navigation; SMD wordmark |
+| Primary text | intrinsic | `#193440` | Actual stock facts and vouchers |
+| Primary action/accent | `--accent` | `#16685D` | Interactive selection, active views, sortable headings |
+| Deep action text | `--accent-dark` | `#0D554B` | Readable teal labels and tag links |
+| Brand metal accent | `--brass` | `#AF854D` | Small selections and premium emphasis, not every control |
+| Main canvas | intrinsic | `#F4F7F5` | Low-glare neutral background |
+| Surfaces | `--surface` | `#FFFFFF` | Tables and inspection forms |
+| Hairline | `--line` | `#D9E3E1` | Subtle hierarchy with no nested heavy boxes |
+| Selected chip | `--accent-soft` | `#E8F3EF` | Active predefined stock views |
+| Safety / evaluation | `--gold-soft` | `#FAF2E6` | Distinct fictional pilot banner |
+
+**Typography:** Windows-native Segoe UI, restrained 12px tabular cells and 24px work-screen titles; exact INR/grams/ct alignment. Do not use imported font assets without a licence.
+
+**Interaction:** show real stock within the opening viewport, including photo-before-tag, explicit weights and right-hand inspector. Compact factual status counts are acceptable; fabricated KPIs, empty dashboards and false “live” badges are not. The deep jewellery sort builder is a single discoverable summary line when idle, expanded in place on demand. Advanced controls are visible and labelled on a single click, with active ordering summarized even while collapsed.
+
+**Accessibility:** keyboard-visible focus, honest disabled states, metadata unit labels, text alongside status colours, full-width search and internal table scroll at narrow widths. Confirm 1440/1280/900/390px and Windows 200% DPI; do not equate local Vite build success with this visual gate.
+
 ## Exact working-screen hierarchy
 
 1. Persistent 176–190px left rail with ONLY Inventory Management and Accounting; no explanatory paragraph under each button.
