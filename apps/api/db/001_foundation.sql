@@ -1,5 +1,5 @@
 BEGIN;
-CREATE EXTENSION IF NOT EXISTS pgcrypto;
+-- PostgreSQL 16+ provides gen_random_uuid() without an extension.
 
 CREATE TABLE organisations (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),

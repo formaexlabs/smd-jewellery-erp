@@ -19,9 +19,13 @@ The approved transparent SMD navy-and-gold wordmark is the single reused applica
 3. Copy `.env.example` to `apps/api/.env` and populate `DATABASE_URL` and `SMD_ALLOWED_ORIGIN`.
 4. Set `SMD_ADMIN_EMAIL`, `SMD_ADMIN_PASSWORD` (minimum 12 characters), `SMD_ORG_NAME` in your local environment; run `npm run bootstrap:admin`. Then clear the password environment variable.
 5. In two terminals run `npm run dev:api` and `npm run dev:web`. Open http://localhost:5173.
-6. Run `npm test` and `npm run build`.
+6. Run `npm test` and `npm run build`. The PostgreSQL integration tests only run when explicitly configured as below.
 
 A normal user cannot self-register, bypass login or create data without the required role. No remote services are provisioned automatically by this repository.
 
 ## Safety and release
 This is **an initial production-oriented foundation, not production-ready business software**. See `docs/RELEASE_GATES.md`. It is intentionally not packaged into an EXE or deployed to customers. Do not migrate real books, open balances or inventory into this build.
+
+## PostgreSQL integration tests (isolated database only)
+
+Create a **separate disposable database named exactly `smd_erp_test`** and apply `apps/api/db/001_foundation.sql` to that database. Set `SMD_TEST_DATABASE_URL` to a connection string whose database name is `smd_erp_test`, then run `npm test`. Tests deliberately retain records in that disposable database so append-only audit invariants remain intact. Destroy and recreate the entire test database between suites as desired. **Never point tests at a customer or production database.** If `SMD_TEST_DATABASE_URL` is absent the database suite reports a skip rather than implying success.

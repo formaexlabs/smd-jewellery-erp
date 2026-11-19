@@ -1,0 +1,80 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+
+// This suite is opt-in and MUST run against a disposable dedicated database only.
+const url=process.env.SMD_TEST_DATABASE_URL;
+if(!url){
+  test('PostgreSQL integration (requires SMD_TEST_DATABASE_URL)',{skip:'Set a disposable smd_erp_test database URL to execute'},()=>{});
+}else{
+  let dbName;
+  try{dbName=new URL(url).pathname.slice(1);}catch{throw new Error('SMD_TEST_DATABASE_URL must be a PostgreSQL URL');}
+  if(dbName!=='smd_erp_test')throw new Error('Refusing integration tests: URL must point to database named exactly smd_erp_test');
+  process.env.DATABASE_URL=url;
+  process.env.SMD_ALLOWED_ORIGIN='http://localhost:5173';
+  process.env.SMD_TEST_MODE='1';
+  const [{app,db},{default:argon2}]=await Promise.all([import('../src/server.mjs'),import('argon2')]);
+  const distinct=()=>randomUUID();
+  const account=async(orgName,role)=>{
+    const address='stock-'+distinct()+'@example.invalid';
+    const pass='random-only-test-secret-123';
+    const org=(await db.query('INSERT INTO organisations(name) VALUES ($1) RETURNING id',[orgName])).rows[0].id;
+    const user=(await db.query('INSERT INTO users(email,password_hash) VALUES ($1,$2) RETURNING id',[address,await argon2.hash(pass)])).rows[0].id;
+    await db.query('INSERT INTO memberships(organisation_id,user_id,role) VALUES ($1,$2,$3)',[org,user,role]);
+    const response=await app.inject({method:'POST',url:'/v1/auth/login',payload:{email:address,password:pass}});
+    assert.equal(response.statusCode,200,response.body);
+    return {org,user,token:response.json().token};
+  };
+  const request=(account,method,url,payload,key)=>{
+    const headers={authorization:'Bearer '+account.token,...(key?{'idempotency-key':key}:{})};
+    return app.inject({method,url,headers,payload});
+  };
+  test('end-to-end receipt, idempotency, row locks, tenant isolation, immutable history, and controlled void',async()=>{
+    try{
+      const admin=await account('SMD test org '+distinct(),'ADMIN');
+      const outsider=await account('Other test org '+distinct(),'ADMIN');
+      const payload={tagCode:'TEST-'+distinct().slice(0,12),description:'22K ring receipt for isolated integration test',category:'Rings',metal:'GOLD',purityPermille:'916.0',grossWeightG:'12.345',deductionWeightG:'1.200',location:'Vault A'};
+      const idem=distinct();
+      const first=await request(admin,'POST','/v1/inventory/receive',payload,idem);
+      assert.equal(first.statusCode,201,first.body);
+      const item=first.json().item;
+      const replay=await request(admin,'POST','/v1/inventory/receive',payload,idem);
+      assert.equal(replay.statusCode,201);
+      assert.equal(replay.json().item.id,item.id);
+      const alternate=await request(admin,'POST','/v1/inventory/receive',{...payload,description:'Different request'},idem);
+      assert.equal(alternate.statusCode,409);
+      const otherHistory=await request(outsider,'GET','/v1/inventory/'+item.id+'/history');
+      assert.equal(otherHistory.statusCode,200);
+      assert.equal(otherHistory.json().events.length,0);
+      const stock=await request(admin,'GET','/v1/inventory?status=AVAILABLE');
+      assert.equal(stock.statusCode,200);
+      const record=stock.json().items.find(i=>i.id===item.id);
+      assert.ok(record);
+      assert.equal(record.net_metal_weight_g,'11.145');
+      assert.equal(record.fine_metal_weight_g,'10.209');
+      const summary=await request(outsider,'GET','/v1/inventory/summary');
+      assert.equal(summary.json().totals.item_count,0);
+      const move={expectedVersion:item.row_version,location:'Tray 4',note:'Internal showroom allocation'};
+      const [one,two]=await Promise.all([
+        request(admin,'POST','/v1/inventory/'+item.id+'/relocate',move,distinct()),
+        request(admin,'POST','/v1/inventory/'+item.id+'/relocate',{...move,location:'Tray 5'},distinct())
+      ]);
+      assert.deepEqual([one.statusCode,two.statusCode].sort((x,y)=>x-y),[200,409]);
+      const won=one.statusCode===200?one:two;
+      const version=won.json().item.row_version;
+      const reversal=await request(admin,'POST','/v1/inventory/'+item.id+'/void',{expectedVersion:version,reason:'Duplicated physical stock receipt in test'},distinct());
+      assert.equal(reversal.statusCode,200,reversal.body);
+      const voidListing=await request(admin,'GET','/v1/inventory?status=VOIDED&q='+encodeURIComponent(payload.tagCode));
+      assert.ok(voidListing.json().items.some(i=>i.id===item.id));
+      const history=await request(admin,'GET','/v1/inventory/'+item.id+'/history');
+      assert.equal(history.statusCode,200);
+      assert.deepEqual(new Set(history.json().events.map(x=>x.type)),new Set(['RECEIVED','RELOCATED','VOIDED']));
+      await assert.rejects(
+        db.query('DELETE FROM inventory_events WHERE organisation_id=$1 AND item_id=$2',[admin.org,item.id]),
+        /immutable/i
+      );
+    }finally{
+      await app.close();await db.end();
+    }
+  });
+}

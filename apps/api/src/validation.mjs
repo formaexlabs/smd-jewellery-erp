@@ -39,3 +39,8 @@ export const loginSchema = z.strictObject({
   email: z.email().max(254).transform(v => v.trim().toLowerCase()),
   password: z.string().min(1).max(1024)
 });
+
+export const voidSchema = z.strictObject({
+  expectedVersion:z.number().int().positive(),
+  reason:z.string().trim().min(12).max(300)
+});

@@ -151,6 +151,9 @@ app.post('/v1/inventory/:id/relocate',{preHandler:authenticate},async(req)=>{
     return {item:updated.rows[0]};
   }));
 });
-const port=Number(process.env.SMD_API_PORT || '4300');
-if (!Number.isInteger(port)||port<1||port>65535) throw new Error('Invalid API port');
-try {await app.listen({port,host:'127.0.0.1'});} catch(e){app.log.error(e);process.exit(1);}
+export {app,db};
+if(process.env.SMD_TEST_MODE!=='1'){
+  const port=Number(process.env.SMD_API_PORT || '4300');
+  if (!Number.isInteger(port)||port<1||port>65535) throw new Error('Invalid API port');
+  try {await app.listen({port,host:'127.0.0.1'});} catch(e){app.log.error(e);process.exit(1);}
+}
