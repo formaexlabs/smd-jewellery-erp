@@ -146,3 +146,29 @@ When the same operator pairs with Supabase again, the Windows sync loop checks l
 A development-only Cloud Sync view displays pending, accepted and rejected requests, including conflict reasons. The associated preview inventory remains `QC_HOLD` and separate from `inventory_items`. The pilot is still disabled in packaged Windows builds and does not synchronize business accounts or actual inventory. Automatic retries happen only while the desktop app is running and its original operator is paired online; no background/cloud service when the EXE is closed is implemented yet.
 
 Run `npm run test:desktop` for pure JavaScript queue tests. The disposable database test `apps/api/test/cloud-stock-outbox.integration.test.mjs` requires migration 008 and `SMD_TEST_DATABASE_URL` pointing **exactly** to `smd_erp_test`; no real customer DB or live Supabase project may be used.
+
+## Stage 9 — Read-only recovery of cloud-committed stock requests (staged, not deployed)
+
+New cloud migration `cloud/smd_stock_operation_lookup.sql` is applied **after**
+the un-applied `cloud/smd_stock_command_pilot.sql`, **only in an isolated test
+Supabase project**. It creates a narrow authenticated RPC to inspect an
+operation already committed in the canonical cloud command log. The RPC
+verifies a live Supabase Auth session, active business membership, the
+original operation's actor and original device. It accepts a downgraded
+VIEWER only for reading their *own* original operation. No direct access
+to `smd_pilot_stock_operations` is granted.
+
+The Windows sync worker first searches for the original cloud operation ID.
+A matching canonical cloud receipt can safely mark the original local
+request `ACKED` without submitting any new stock command. A null result
+means **unknown**, never rejected; if an authorized writer then retries,
+the original unchanged operation ID is submitted, preserving idempotency.
+A revoked cloud session, ambiguous response, or unverified tenant remains
+`PENDING` and requires reconciliation. Even after a local downgrade,
+read-only reconciliation can confirm the original command, provided the
+original user's current cloud membership remains valid.
+
+This is **not** production multi-device stock sync. No customer Supabase
+tables have been modified, and local pending requests still do not change
+real jewellery stock or accounting. All new SQL/RLS, two-device concurrency,
+power-loss recovery and Windows tests remain release blockers.

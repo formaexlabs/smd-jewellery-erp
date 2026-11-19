@@ -131,3 +131,46 @@ test('the pilot client sends one scoped, idempotent command and ordered event re
  assert.equal(read.query.get('sequence'),'gt.0');
  assert.ok(!calls.some(c=>c.path==='/rest/v1/smd_pilot_stock_items'));
 });
+
+
+test('read-only operation lookup is scoped by authenticated cloud user and original device',async()=>{
+ const config={url:'https://pilotlookup.supabase.co',
+  publishableKey:'sb_publishable_'+('x'.repeat(35))};
+ const calls=[];
+ let status='committed';
+ const fetchImpl=async(url,options)=>{
+  const u=new URL(url);
+  const body=options.body?JSON.parse(options.body):null;
+  calls.push({path:u.pathname,body,headers:options.headers});
+  let value=null;
+  if(u.pathname==='/auth/v1/token')value={
+   access_token:'verified-user-token',refresh_token:'refresh',expires_in:3600,
+   user:{id:user,email:'operator@example.test'}};
+  if(u.pathname==='/auth/v1/user')value={id:user,email:'operator@example.test'};
+  if(u.pathname==='/rest/v1/rpc/smd_pilot_stock_operation_status'){
+   value=status==='unknown'?null:{
+    organisationId:status==='cross-org'?other:org,
+    operationId:op1,eventId:ev1,sequence:1,pilotOnly:true,
+    kind:'RECEIVED',item
+   };
+  }
+  return new Response(JSON.stringify(value),{status:200,
+   headers:{'content-type':'application/json'}});
+ };
+ const cloud=createCloudClient(config,{fetchImpl});
+ await cloud.signIn('operator@example.test','test');
+ const existing=await cloud.stockOperationStatus(org,device,op1);
+ assert.equal(existing.operationId,op1);
+ assert.equal(existing.sequence,1);
+ const rpc=calls.find(x=>x.path==='/rest/v1/rpc/smd_pilot_stock_operation_status');
+ assert.equal(rpc.body.p_organisation_id,org);
+ assert.equal(rpc.body.p_device_id,device);
+ assert.equal(rpc.body.p_operation_id,op1);
+ assert.equal(rpc.headers.Authorization,'Bearer verified-user-token');
+ status='unknown';
+ assert.equal(await cloud.stockOperationStatus(org,device,op1),null);
+ status='cross-org';
+ await assert.rejects(()=>cloud.stockOperationStatus(org,device,op1),
+  /Ambiguous cloud operation lookup receipt/i);
+ assert.equal(calls.some(x=>x.path==='/rest/v1/rpc/smd_pilot_stock_command'),false);
+});

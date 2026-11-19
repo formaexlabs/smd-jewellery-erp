@@ -101,3 +101,19 @@ Current status: foundation phase. A login and working internal inventory registe
 
 - [ ] Implement authoritative read-only reconciliation by original cloud `operation_id` after local/cloud role revocation and lost ACK; never solve ambiguous outcomes by creating a replacement receipt
 - [ ] Validate that slow/hung cloud audit requests do not delay local pending/conflict list or accumulate overlapping network requests
+
+## Stage 9 — Read-only cloud operation recovery release gates
+
+- [ ] Apply `cloud/smd_stock_operation_lookup.sql` AFTER the pilot stock
+      cloud migration to an isolated disposable Supabase project only
+- [ ] Run genuine Supabase Auth user/VIEWER/device/session revocation,
+      cross-tenant and cross-operator status lookup tests
+- [ ] Confirm RLS/GRANTs do not expose raw `smd_pilot_stock_operations`
+      to authenticated users, while the scoped RPC returns only original
+      operations
+- [ ] Verify lost-ACK recovery on two Windows clients using the original
+      immutable operation ID and exact cloud receipt without reposting stock
+- [ ] Verify unknown, unauthorized or malformed lookup results never
+      transition PENDING to BLOCKED or ACKED
+- [ ] Run the new desktop reconciliation tests and disposable PostgreSQL
+      integration; complete a real Windows/Electron build and restart test

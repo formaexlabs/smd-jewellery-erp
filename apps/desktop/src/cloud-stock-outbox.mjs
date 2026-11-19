@@ -188,3 +188,77 @@ export async function flushPilotStock({db,cloud,session,isActive=()=>true,limit=
  }
  return {acked,blocked,retried,pilotOnly:true};
 }
+
+
+// Resolve a possibly committed request WITHOUT posting a second command.
+// A cloud NULL means "unknown", not rejection. Active VIEWER operators may
+// reconcile their own original cloud operation, but cannot send new writes.
+export async function reconcilePilotStock({db,cloud,session,isActive=()=>true,limit=12}){
+ if(!session||!UUID.test(session.organisationId||'')||
+   !UUID.test(session.localUserId||'')||
+   !UUID.test(session.cloudUserId||'')||
+   !UUID.test(session.deviceId||''))
+   throw Error('Original cloud pairing is required for reconciliation');
+ const actor=[session.organisationId,session.localUserId,
+   session.cloudUserId,session.deviceId];
+ const permission=(await db.query(
+  'SELECT m.active AS member_active,u.active AS user_active,u.email,b.cloud_email '+
+  'FROM memberships m JOIN users u ON u.id=m.user_id '+
+  'JOIN smd_sync_bindings b ON b.organisation_id=m.organisation_id '+
+  'AND b.local_user_id=m.user_id '+
+  'WHERE m.organisation_id=$1 AND m.user_id=$2 '+
+  'AND b.cloud_user_id=$3 AND b.device_id=$4',actor)).rows[0];
+ if(!isActive())return {interrupted:true,pilotOnly:true};
+ if(!permission?.member_active||!permission?.user_active||
+    typeof permission.email!=='string'||
+    permission.email!==permission.cloud_email)
+   return {suspended:true,reason:'LOCAL_ACCESS_CHANGED',pilotOnly:true};
+ const pending=(await db.query(
+   'SELECT operation_id FROM smd_cloud_stock_command_outbox '+
+   'WHERE organisation_id=$1 AND local_user_id=$2 AND cloud_user_id=$3 '+
+   "AND device_id=$4 AND state='PENDING' "+
+   'ORDER BY created_at,operation_id LIMIT $5',
+   [...actor,Math.min(25,Math.max(1,limit))])).rows;
+ let acknowledged=0,unknown=0;
+ for(const entry of pending){
+  if(!isActive())return {interrupted:true,acknowledged,unknown,pilotOnly:true};
+  let original;
+  try{
+   original=await cloud.stockOperationStatus(
+     session.organisationId,session.deviceId,entry.operation_id);
+  }catch(error){
+   if(!isActive())return {interrupted:true,acknowledged,unknown,pilotOnly:true};
+   // Neither a failed read nor revoked access is evidence of rejection.
+   return {suspended:true,reason:'CLOUD_LOOKUP_UNAVAILABLE',
+     operationId:entry.operation_id,acknowledged,unknown,pilotOnly:true};
+  }
+  if(!isActive())return {interrupted:true,acknowledged,unknown,pilotOnly:true};
+  if(original===null){unknown++;continue;}
+  if(!original||original.organisationId!==session.organisationId||
+     original.operationId!==entry.operation_id||original.pilotOnly!==true||
+     !UUID.test(original.eventId||'')||
+     !Number.isSafeInteger(original.sequence)||original.sequence<1)
+   return {suspended:true,reason:'AMBIGUOUS_CLOUD_RECEIPT',
+     operationId:entry.operation_id,acknowledged,unknown,pilotOnly:true};
+  const args=[...actor,entry.operation_id,original.sequence,JSON.stringify(original)];
+  const updated=await db.query(
+    'UPDATE smd_cloud_stock_command_outbox SET '+
+    "state='ACKED',cloud_sequence=$6,cloud_response=$7::jsonb,"+
+    'acked_at=now(),attempts=attempts+1,last_error=NULL '+
+    'WHERE organisation_id=$1 AND local_user_id=$2 AND cloud_user_id=$3 '+
+    "AND device_id=$4 AND operation_id=$5 AND state='PENDING'",args);
+  if(updated.rowCount!==1){
+   // A concurrent cycle may have already committed the identical ACK.
+   const existing=(await db.query(
+     'SELECT state,cloud_sequence FROM smd_cloud_stock_command_outbox '+
+     'WHERE organisation_id=$1 AND local_user_id=$2 AND cloud_user_id=$3 '+
+     'AND device_id=$4 AND operation_id=$5',actor.concat(entry.operation_id)
+   )).rows[0];
+   if(existing?.state!=='ACKED'||
+      Number(existing.cloud_sequence)!==original.sequence)
+     throw Error('Cloud operation changed during local reconciliation');
+  }
+  acknowledged++;
+ }
+ return {acknowledged,unknown,pilotOnly:true};
+}

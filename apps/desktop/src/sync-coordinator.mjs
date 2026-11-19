@@ -1,6 +1,6 @@
 import {randomUUID} from 'node:crypto';
 import {pullCloudStock} from './cloud-stock-projection.mjs';
-import {enqueuePilotStock,flushPilotStock} from './cloud-stock-outbox.mjs';
+import {enqueuePilotStock,flushPilotStock,reconcilePilotStock} from './cloud-stock-outbox.mjs';
 
 // Durable audit-notice synchronization for the Windows application.
 // Deliberately DOES NOT replay remote financial/stock changes into local tables.
@@ -209,14 +209,27 @@ export function createSyncCoordinator({db,cloud,intervalMs=15000,enablePilotStoc
    }
    // An offline request is still a draft until Supabase's canonical command
    // transaction accepts it. Durable operation IDs make lost ACKs retry-safe.
-   let queuedPilot=null;
-   if(enablePilotStock&&canPublish){
-    queuedPilot=await flushPilotStock({db,cloud,
-     session:{organisationId,localUserId,cloudUserId,deviceId},
-     isActive:()=>isActive(current)});
-    if(!isActive(current)||queuedPilot.interrupted)return {interrupted:true};
-    lastPilotSuspension=queuedPilot.suspended?
-      {reason:queuedPilot.reason,operationId:queuedPilot.operationId}:null;
+   let queuedPilot=null,reconciledPilot=null;
+   if(enablePilotStock){
+    const sourceIdentity={organisationId,localUserId,cloudUserId,deviceId};
+    // Read-only recovery happens FIRST, including when a locally downgraded
+    // VIEWER must confirm their own earlier operation. It never posts stock.
+    reconciledPilot=await reconcilePilotStock({db,cloud,
+     session:sourceIdentity,isActive:()=>isActive(current)});
+    if(!isActive(current)||reconciledPilot.interrupted)return {interrupted:true};
+    if(reconciledPilot.suspended){
+     lastPilotSuspension={reason:reconciledPilot.reason,
+       operationId:reconciledPilot.operationId??null};
+    }else if(canPublish){
+     // Only missing cloud receipts may be retried with their ORIGINAL IDs.
+     queuedPilot=await flushPilotStock({db,cloud,
+      session:sourceIdentity,isActive:()=>isActive(current)});
+     if(!isActive(current)||queuedPilot.interrupted)return {interrupted:true};
+     lastPilotSuspension=queuedPilot.suspended?
+       {reason:queuedPilot.reason,operationId:queuedPilot.operationId}:null;
+    }else{
+     lastPilotSuspension=null;
+    }
    }
    // The pilot projection is kept entirely separate from live inventory.
    const pilot=enablePilotStock
@@ -225,7 +238,8 @@ export function createSyncCoordinator({db,cloud,intervalMs=15000,enablePilotStoc
    if(!isActive(current))return {interrupted:true};
    lastError=null;lastSuccess=new Date().toISOString();
    return {ok:true,received:page.length,auditOnly:true,
-     stockPilot:pilot,queuedPilot,pilotProjectionEnabled:enablePilotStock};
+     stockPilot:pilot,queuedPilot,reconciledPilot,
+     pilotProjectionEnabled:enablePilotStock};
   }catch(err){
    if(isActive(current)){
     lastError=String(err?.message||'Cloud sync failed').slice(0,400);

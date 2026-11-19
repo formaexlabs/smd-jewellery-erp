@@ -79,5 +79,8 @@ A disconnected or downgraded operator may have previously submitted a
 cloud operation whose acknowledgement was lost. The local request MUST stay
 `PENDING`, retain its operation ID and never be presented as a confirmed
 cloud rejection. The desktop displays an explicit suspended/uncertain
-warning. A future read-only Supabase operation-status RPC is required to
-reconcile the original commit before the customer can safely re-enter it.
+warning. A separate development-only, read-only Supabase operation-status RPC has
+now been staged. It must pass real tenant/session/RLS tests and be deployed
+only to a disposable isolated project before its result is trusted. It checks
+the original actor, business, device and operation ID; no cross-operator
+financial records may be disclosed. A missing result is unknown, not rejection.

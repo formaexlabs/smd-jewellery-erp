@@ -154,6 +154,29 @@ export function createCloudClient(config,{fetchImpl=fetch,timeoutMs=12000}={}){
     throw new Error('Invalid authoritative stock command receipt');
    return result;
   },
+  // Read-only lookup of the ORIGINAL committed operation ID. A missing
+  // receipt is unknown, not proof that a delayed request was rejected.
+  async stockOperationStatus(organisationId,deviceId,operationId){
+   if(!UUID.test(organisationId)||!UUID.test(deviceId)||!UUID.test(operationId))
+    throw new Error('Invalid cloud operation lookup identity');
+   const token=await ensure();
+   const receipt=await http('/rest/v1/rpc/smd_pilot_stock_operation_status',{
+    method:'POST',token,body:{
+     p_organisation_id:organisationId,
+     p_device_id:deviceId,
+     p_operation_id:operationId
+    }
+   });
+   if(receipt===null)return null;
+   if(!receipt||typeof receipt!=='object'||Array.isArray(receipt)||
+      receipt.organisationId!==organisationId||
+      receipt.operationId!==operationId||
+      !UUID.test(receipt.eventId||'')||
+      !Number.isSafeInteger(Number(receipt.sequence))||
+      Number(receipt.sequence)<1||receipt.pilotOnly!==true)
+    throw new Error('Ambiguous cloud operation lookup receipt');
+   return {...receipt,sequence:Number(receipt.sequence)};
+  },
   async stockChanges(organisationId,after,limit=100){
    if(!UUID.test(organisationId)||!Number.isSafeInteger(after)||after<0)
     throw new Error('Invalid stock journal cursor');

@@ -121,3 +121,27 @@ requests do not have a canonical availability/version guarantee. Their
 acceptance may be rejected after another device changes inventory. Such
 conflicts remain visible until an authorized operator reconciles them.
 No unsanctioned local stock mutation is performed during offline queuing.
+
+## Phase 9 — Original cloud-operation reconciliation (development-only)
+
+Apply `cloud/smd_stock_operation_lookup.sql` after the pilot stock cloud
+schema in a disposable project. The public RPC is `SECURITY DEFINER` with
+`search_path=''`; it checks `auth.uid()`, a live signed session, active
+membership, exact organisation UUID, original `actor_user_id` and original
+`device_id` before returning the original stored canonical result.
+Authenticated clients receive RPC EXECUTE only; no table SELECT grant for
+`smd_pilot_stock_operations` is added.
+
+`reconcilePilotStock` runs before any cloud command submission. It reads
+the user's pending original operation IDs and checks their cloud receipts
+without writing stock to the cloud. A confirmed canonical result
+transitions that exact local operation to `ACKED` and records its cloud
+sequence/response. A NULL cloud lookup is **not** evidence of rejection;
+the same immutable ID remains pending. Only a currently authorized writer
+may later submit the unchanged operation. A downgraded but still active
+viewer may reconcile their own committed operation read-only.
+
+The pilot is disabled in installed EXEs. A real Supabase test project,
+RLS verification, local PostgreSQL integration and multi-device crash
+testing are mandatory before activating these recovery semantics in a
+customer installation.

@@ -180,3 +180,29 @@ admin and other-business authenticated accounts.
 - Before enabling production stock, implement read-only cloud operation ID
   lookup with identity checking, then reconcile each possibly committed
   PENDING command without resubmitting a different operation.
+
+## Read-only operation lookup: separate RLS and recovery regression tests
+
+- Invoke `smd_pilot_stock_operation_status` using a signed-in writer and
+  the original business/device/operation ID. Confirm the committed receipt
+  matches the canonical event and retains exact string weights.
+- Downgrade the same operator to VIEWER while retaining active membership.
+  Confirm they can read their own earlier commit, but cannot issue a new
+  RECEIVE/RELOCATE command.
+- Confirm a different operator of the same business, and any user of
+  another business, cannot retrieve that stored operation receipt even if
+  they know the exact UUID and original device ID.
+- Confirm matching operator with a different device ID receives NULL, not
+  an unrelated business operation. NULL is never reported as REJECTED.
+- After sign-out/revoked `auth.sessions` session or removed business
+  membership, operation status must deny access even with an unexpired JWT.
+- Simulate lost cloud acknowledgement and local user downgrade. A valid
+  read-only lookup must mark the original PENDING operation ACKED without
+  calling the stock command RPC; no new command ID or duplicate receipt.
+- Simulate lookup timeout, a missing RPC, malformed or cross-business
+  response and a locally deactivated member: preserve original PENDING
+  operation and surface a reconciliation warning. Never overwrite it.
+- Simulate a concurrent idempotent ACK from another local sync cycle;
+  matching cloud sequence is accepted, a different one must fail closed.
+- Confirm no local real `inventory_items`, financial balances or bullion
+  movements are changed by recovery.

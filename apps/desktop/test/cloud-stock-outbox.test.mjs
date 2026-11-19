@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {validatePilotCommand,enqueuePilotStock,flushPilotStock} from '../src/cloud-stock-outbox.mjs';
+import {validatePilotCommand,enqueuePilotStock,flushPilotStock,reconcilePilotStock} from '../src/cloud-stock-outbox.mjs';
 
 const org='11111111-1111-4111-8111-111111111111';
 const user='22222222-2222-4222-8222-222222222222';
@@ -249,4 +249,96 @@ test('corrupted local queued payload is held, never reported as Supabase-rejecte
  assert.equal(result.operationId,op);
  assert.equal(fixture.cloudCalls.length,0);
  assert.ok(!fixture.queries.some(q=>q.sql.includes('UPDATE smd_cloud_stock_command_outbox')));
+});
+
+
+function lookupFixture({cloudReceipt=true,role='VIEWER',fail=null}={}){
+ const statements=[],calls=[];
+ const eventId='77777777-7777-4777-8777-777777777777';
+ const db={query:async(sql,params)=>{
+  statements.push({sql,params});
+  if(sql.includes('SELECT m.active AS member_active'))
+    return {rows:[{member_active:true,user_active:true,role,
+     email:local.email,cloud_email:local.email}]};
+  if(sql.includes('SELECT operation_id FROM smd_cloud_stock_command_outbox'))
+    return {rows:[{operation_id:op}]};
+  if(sql.startsWith('UPDATE smd_cloud_stock_command_outbox'))
+    return {rowCount:1,rows:[]};
+  throw Error('Unexpected database query '+sql);
+ }};
+ const cloud={
+  async stockOperationStatus(...args){
+   calls.push({kind:'lookup',args});
+   if(fail)throw fail;
+   return cloudReceipt?{organisationId:org,operationId:op,
+     eventId,sequence:9,pilotOnly:true}:null;
+  },
+  async stockCommand(){calls.push({kind:'write'});throw Error('Never send stock while reconciling');}
+ };
+ const session={organisationId:org,localUserId:user,
+  cloudUserId:cloudUser,deviceId:device};
+ return {db,cloud,session,calls,statements};
+}
+test('read-only lookup resolves a lost ACK for a viewer without resubmitting stock',async()=>{
+ const fixture=lookupFixture();
+ const result=await reconcilePilotStock({
+  db:fixture.db,cloud:fixture.cloud,session:fixture.session});
+ assert.equal(result.acknowledged,1);
+ assert.equal(result.unknown,0);
+ assert.equal(fixture.calls.length,1);
+ assert.equal(fixture.calls[0].kind,'lookup');
+ assert.equal(fixture.calls[0].args[2],op);
+ assert.ok(fixture.statements.some(x=>x.sql.includes("state='ACKED'")));
+ assert.ok(!fixture.statements.some(x=>x.sql.includes('inventory_items')));
+});
+test('no cloud record visible leaves original queued operation unresolved',async()=>{
+ const fixture=lookupFixture({cloudReceipt:false});
+ const result=await reconcilePilotStock({
+  db:fixture.db,cloud:fixture.cloud,session:fixture.session});
+ assert.equal(result.acknowledged,0);
+ assert.equal(result.unknown,1);
+ assert.ok(!fixture.statements.some(x=>x.sql.startsWith('UPDATE')));
+});
+test('cloud status lookup failure never becomes a confirmed rejection',async()=>{
+ const fixture=lookupFixture({
+  fail:Object.assign(Error('Session revoked'),{status:403})
+ });
+ const result=await reconcilePilotStock({
+  db:fixture.db,cloud:fixture.cloud,session:fixture.session});
+ assert.equal(result.suspended,true);
+ assert.equal(result.reason,'CLOUD_LOOKUP_UNAVAILABLE');
+ assert.equal(result.operationId,op);
+ assert.ok(!fixture.statements.some(x=>x.sql.startsWith('UPDATE')));
+ assert.equal(fixture.calls.some(x=>x.kind==='write'),false);
+});
+test('cross-business recovery receipts cannot mark local commands ACKED',async()=>{
+ const fixture=lookupFixture();
+ fixture.cloud.stockOperationStatus=async()=>({
+  organisationId:'99999999-9999-4999-8999-999999999999',
+  operationId:op,eventId:'77777777-7777-4777-8777-777777777777',
+  sequence:9,pilotOnly:true
+ });
+ const result=await reconcilePilotStock({
+  db:fixture.db,cloud:fixture.cloud,session:fixture.session});
+ assert.equal(result.suspended,true);
+ assert.equal(result.reason,'AMBIGUOUS_CLOUD_RECEIPT');
+ assert.ok(!fixture.statements.some(x=>x.sql.startsWith('UPDATE')));
+});
+test('concurrent identical ACK is idempotent during read-only recovery',async()=>{
+ const fixture=lookupFixture();
+ fixture.db.query=async(sql,params)=>{
+  fixture.statements.push({sql,params});
+  if(sql.includes('SELECT m.active AS member_active'))
+   return {rows:[{member_active:true,user_active:true,email:local.email,cloud_email:local.email}]};
+  if(sql.includes('SELECT operation_id FROM smd_cloud_stock_command_outbox'))
+   return {rows:[{operation_id:op}]};
+  if(sql.startsWith('UPDATE smd_cloud_stock_command_outbox'))
+   return {rowCount:0,rows:[]};
+  if(sql.startsWith('SELECT state,cloud_sequence FROM smd_cloud_stock_command_outbox'))
+   return {rows:[{state:'ACKED',cloud_sequence:'9'}]};
+  throw Error('Unexpected database query '+sql);
+ };
+ const result=await reconcilePilotStock({
+  db:fixture.db,cloud:fixture.cloud,session:fixture.session});
+ assert.equal(result.acknowledged,1);
 });

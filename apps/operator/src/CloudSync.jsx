@@ -166,7 +166,7 @@ export default function CloudSync({token,principal,api}){
     {status.pilotSuspension&&<div className="cloud-warning" role="alert">
       <AlertTriangle size={17}/><div>
        <strong>Stock request paused — acceptance is unconfirmed</strong>
-       <p>Operation {status.pilotSuspension.operationId}. Reason: {String(status.pilotSuspension.reason).replaceAll('_',' ')}. Do not recreate this receipt or movement. Reconcile the original operation ID with the authorised operator and cloud journal first.</p>
+       <p>Operation {status.pilotSuspension.operationId||'not identified'}. Reason: {String(status.pilotSuspension.reason).replaceAll('_',' ')}. Do not recreate this receipt or movement. Reconcile the original operation ID with the authorised operator and cloud journal first.</p>
       </div>
     </div>}
     <div className="cloud-pilot-queue-stats">
