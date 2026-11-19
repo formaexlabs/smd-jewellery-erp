@@ -28,13 +28,15 @@ function getPayload(input){
 }
 function usePacketSearch(api,search,family,status){
  const [items,setItems]=useState([]),[nextCursor,setNextCursor]=useState(null),[busy,setBusy]=useState(false),[error,setError]=useState('');
- const sequence=useRef(0);
+ const sequence=useRef(0),filterRef=useRef({search,family,status});
+ filterRef.current={search,family,status};
  async function load(cursor=null){
   const id=++sequence.current;
   setBusy(true);setError('');
-  const params=new URLSearchParams({limit:'50',status});
-  if(search.trim())params.set('q',search.trim());
-  if(family)params.set('family',family);
+  const {search:currentSearch,family:currentFamily,status:currentStatus}=filterRef.current;
+  const params=new URLSearchParams({limit:'50',status:currentStatus});
+  if(currentSearch.trim())params.set('q',currentSearch.trim());
+  if(currentFamily)params.set('family',currentFamily);
   if(cursor)params.set('cursor',cursor);
   try{
    const data=await api('/v1/stones/packets?'+params);

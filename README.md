@@ -15,7 +15,7 @@ The approved transparent SMD navy-and-gold wordmark is the single reused applica
 
 ## Run in a NEW, EMPTY development database
 1. `npm install` on Node.js 22.12+.
-2. Create a **new, empty** dedicated PostgreSQL development database. Export its `DATABASE_URL` in the shell before running `psql`. Apply **all four** SQL migrations below, in order, with `psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f <migration>` (replace `<migration>` with the path). Never target an existing production or legacy ERP database.
+2. Create a **new, empty** dedicated PostgreSQL development database. Export its `DATABASE_URL` in the shell before running `psql`. Apply **all five** SQL migrations below, in order, with `psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f <migration>` (replace `<migration>` with the path). Never target an existing production or legacy ERP database.
 3. Copy `.env.example` to `apps/api/.env` and set the same `DATABASE_URL` plus `SMD_ALLOWED_ORIGIN`.
 4. Set `SMD_ADMIN_EMAIL`, `SMD_ADMIN_PASSWORD` (minimum 12 characters), `SMD_ORG_NAME` in your local environment; run `npm run bootstrap:admin`. Then clear the password environment variable.
 5. In two terminals run `npm run dev:api` and `npm run dev:web`. Open http://localhost:5173.
@@ -28,7 +28,7 @@ This is **an initial production-oriented foundation, not production-ready busine
 
 ## PostgreSQL integration tests (isolated database only)
 
-Create a **separate disposable database named exactly `smd_erp_test`** and apply `apps/api/db/001_foundation.sql` and then `apps/api/db/002_stone_packets.sql` to that database. Set `SMD_TEST_DATABASE_URL` to a connection string whose database name is `smd_erp_test`, then run `npm test`. Tests deliberately retain records in that disposable database so append-only audit invariants remain intact. Destroy and recreate the entire test database between suites as desired. **Never point tests at a customer or production database.** If `SMD_TEST_DATABASE_URL` is absent the database suite reports a skip rather than implying success. The test database must have migrations `001` through `004` applied; use the database name `smd_erp_test` and a PostgreSQL URL, never a customer database.
+Create a **separate disposable database named exactly `smd_erp_test`** and apply all five SQL migrations (001 through 005, in order) to that database. Set `SMD_TEST_DATABASE_URL` to a connection string whose database name is `smd_erp_test`, then run `npm test`. Tests deliberately retain records in that disposable database so append-only audit invariants remain intact. Destroy and recreate the entire test database between suites as desired. **Never point tests at a customer or production database.** If `SMD_TEST_DATABASE_URL` is absent the database suite reports a skip rather than implying success. The test database must have migrations `001` through `005` applied; use the database name `smd_erp_test` and a PostgreSQL URL, never a customer database.
 
 ## Operator access (first release)
 - The first administrator is created once through `npm run bootstrap:admin`.
@@ -47,11 +47,12 @@ This module is **unvalued** and does not post purchases or invoice revenue. Subs
 
 The **Jewellery composition** action on each tag opens its measured gross, deduction, net and fine metal weights together with an audited list of sourced stone packets. Allocating stones is a real physical stock transfer: the loose packet quantity decreases and a permanent BOM allocation is added to the tagged piece in a single database transaction. The API validates piece versions, packet versions, exact carats and a maximum stone mass of the tag's recorded non-metal deductions; the same packet cannot be double-used through concurrent requests.
 
-In a fresh development database, apply all four migrations in order:
+In a fresh development database, apply all five migrations in order:
 1. `apps/api/db/001_foundation.sql`
 2. `apps/api/db/002_stone_packets.sql`
 3. `apps/api/db/003_jewellery_bom.sql`
 4. `apps/api/db/004_bullion_karigar.sql`
+5. `apps/api/db/005_manufacturing.sql`
 
 The second migration was revised within this **unreleased draft branch** to support fully allocated packets. If you previously ran an earlier draft schema on a disposable development database, recreate that database and apply all three latest migration files rather than editing live data.
 
@@ -74,3 +75,17 @@ The operator UI uses a Cupertino/iOS-inspired design system: soft translucent to
 - Source/stone deallocation, transformation and return processes require separate compensating transactions and approvals; deleting or editing recorded events is forbidden.
 - Physical reports are grouped by metal. Do not mix gold, silver and platinum fine weight into one financial balance.
 - A real Vite build, multi-user tests against PostgreSQL and hardware/UAT remain outstanding.
+
+## Phase 5 — measured manufacturing (draft)
+
+Apply `apps/api/db/005_manufacturing.sql` **after** migrations 001, 002, 003 and 004 on a new, empty PostgreSQL 16+ development database. The test suite requires all five migrations in the disposable database named `smd_erp_test`. Do not attempt this schema against an existing customer database or partially migrated legacy installation.
+
+**Actual implemented physical flow:** an operator records production against one existing karigar issue. The transaction locks the job and issue, ensures the unused source weight covers the conversion, and creates a newly tagged finished jewellery piece in `QC_HOLD`. Its measured net metal is the input weight allocated to finished product; optional recovered scrap is recorded in a separate `QUARANTINED` register and is **not reusable bullion**. A separately recorded process variance is permitted only when the acting user is an active administrator. The core equation per voucher is:
+
+`metal consumed from outstanding karigar issue = finished jewellery net metal + quarantined scrap + approved physical variance`
+
+Each production creates an append-only voucher and stock audit event; it does **not** consume the bullion lot's available stock a second time. Manufactured jewellery shows the originating bullion lot through its karigar issue in **Jewellery composition**, and direct manual bullion allocation is blocked for that manufactured tag.
+
+**QC and closure:** an administrator records a QC-release reason to move `QC_HOLD` jewellery to `AVAILABLE`. A custody job can close only after all issued metal is accounted for through unchanged-material returns or production conversion and every manufactured output has cleared QC. Receipts, output and scrap records are never overwritten to fake reconciliation.
+
+**Still not provided:** independent dual approval for process variance, karigar labour rates and accruals, melt/scrap assay and refinery settlement, ghat/wastage contract terms, multi-source alloy blending, stone mounting during manufacturing, monetary/fine-metal obligation accounting, GST invoices, Jangad, returns/deallocation of an existing completed voucher, offline Windows installer and hardware integration. Recording loss is not a rupee expense, deduction, tax posting or inventory valuation. Separate controlled transactions and professional sign-off are needed before any real financial use.

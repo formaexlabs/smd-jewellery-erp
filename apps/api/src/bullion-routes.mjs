@@ -126,6 +126,11 @@ export function registerBullionRoutes(app,{db,tx,once,authenticate,canWrite,requ
       if(!item)throw new HttpError(404,'Jewellery tag not found');
       if(item.status!=='AVAILABLE'||item.row_version!==data.expectedItemVersion)
         throw new HttpError(409,'Jewellery changed; refresh before tracing its metal');
+      // Produced pieces already consumed bullion when issued to the karigar.
+      // A second manual debit would spend the same original metal twice.
+      const made=await cx.query(`SELECT 1 FROM karigar_production_vouchers
+        WHERE organisation_id=$1 AND output_item_id=$2 LIMIT 1`,[org(req),id]);
+      if(made.rowCount)throw new HttpError(409,'Manufactured jewellery already has source metal provenance');
       const lot=(await cx.query(`SELECT id,metal,purity_permille,available_weight_g,row_version
         FROM bullion_lots WHERE organisation_id=$1 AND id=$2 FOR UPDATE`,
         [org(req),data.lotId])).rows[0];

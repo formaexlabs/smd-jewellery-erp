@@ -2,17 +2,18 @@ import React,{useEffect,useRef,useState} from 'react';
 import {Factory,Plus,RefreshCw,ArrowRight,ShieldCheck,X,Scale,PackageCheck} from 'lucide-react';
 import './materials.css';
 const empty={};
-export default function KarigarCustody({api,canWrite,onNotice}){
+export default function KarigarCustody({api,canWrite,isAdmin,onNotice}){
  const [karigars,setKarigars]=useState([]),[jobs,setJobs]=useState([]),[lots,setLots]=useState([]),[nextCursor,setNextCursor]=useState(null);
  const [selectedId,setSelectedId]=useState(null),[detail,setDetail]=useState(null),[modal,setModal]=useState(null),[draft,setDraft]=useState(empty),[returnIssue,setReturnIssue]=useState(null);
  const [error,setError]=useState(''),[loading,setLoading]=useState(true),[busy,setBusy]=useState(false);
  const [doneFilter,setDoneFilter]=useState('OPEN');
  const sequence=useRef(0),detailSequence=useRef(0),dialogSequence=useRef(0),key=useRef(null),alive=useRef(true);
+ const filterRef=useRef(doneFilter);filterRef.current=doneFilter;
  async function loadPage(next=null){
   const id=++sequence.current;setLoading(true);
   try{
    const q=new URLSearchParams({limit:'50'});
-   if(doneFilter)q.set('status',doneFilter);
+   if(filterRef.current)q.set('status',filterRef.current);
    if(next)q.set('cursor',next);
    const [j,k,l]=await Promise.all([
     api('/v1/karigar/jobs?'+q),
@@ -41,7 +42,12 @@ export default function KarigarCustody({api,canWrite,onNotice}){
  useEffect(()=>{setDetail(null);loadDetail(selectedId);return()=>{detailSequence.current++;};},[api,selectedId]);
  function open(kind,issue=null){
   dialogSequence.current++;key.current=null;setError('');setReturnIssue(issue);setModal(kind);
-  setDraft(kind==='karigar'?{karigarCode:'',name:''}:kind==='job'?{jobCode:'',karigarId:'',description:''}:kind==='issue'?{lotId:'',weightG:'',reason:''}:kind==='return'?{weightG:'',reason:'',sameAssayConfirmed:false}:{reason:''});
+  setDraft(kind==='karigar'?{karigarCode:'',name:''}:kind==='job'?{jobCode:'',karigarId:'',description:''}
+   :kind==='issue'?{lotId:'',weightG:'',reason:''}
+   :kind==='return'?{weightG:'',reason:'',sameAssayConfirmed:false}
+   :kind==='produce'?{tagCode:'',description:'',category:'Rings',grossWeightG:'',deductionWeightG:'0',location:'QC counter',
+      scrapWeightG:'0',scrapCode:'',scrapLocation:'',lossWeightG:'0',reason:''}
+   :{reason:''});
  }
  function close(){dialogSequence.current++;setModal(null);setReturnIssue(null);setError('');setDraft(empty);key.current=null;}
  function change(k,v){key.current=null;setDraft(p=>({...p,[k]:v}));}
@@ -68,6 +74,19 @@ export default function KarigarCustody({api,canWrite,onNotice}){
    path='/v1/karigar/jobs/'+selectedId+'/reconcile';
    body={expectedJobVersion:detail.job.row_version,reason:draft.reason};
   }
+  if(modal==='produce'){
+   const {scrapCode,scrapLocation,...rest}=draft;
+   path='/v1/manufacturing/issues/'+returnIssue.id+'/produce';
+   body={...rest,expectedJobVersion:detail.job.row_version};
+   if(Number(draft.scrapWeightG)>0){body.scrapCode=scrapCode;body.scrapLocation=scrapLocation;}
+   if(Number(draft.lossWeightG)>0&&!isAdmin){
+     setError('An administrator must approve nonzero production variance');setBusy(false);return;
+   }
+  }
+  if(modal==='qc'){
+   path='/v1/manufacturing/outputs/'+returnIssue.output_item_id+'/qc-release';
+   body={expectedItemVersion:returnIssue.row_version,reason:draft.reason};
+  }
   try{
    await api(path,{method:'POST',headers:{'Idempotency-Key':keyValue},body:JSON.stringify(body)});
    if(!alive.current)return;
@@ -79,9 +98,10 @@ export default function KarigarCustody({api,canWrite,onNotice}){
   finally{if(alive.current)setBusy(false);}
  }
  const totalOutstanding=(detail?.issues??[]).some(x=>Number(x.outstanding_g)>0);
- const allReturned=detail?.issues?.length>0&&!totalOutstanding;
+ const qcPending=(detail?.outputs??[]).some(x=>x.qc_status==='QC_HOLD');
+ const allAccounted=detail?.issues?.length>0&&!totalOutstanding&&!qcPending;
  return <section className="materials-page">
-  <div className="page-heading"><div><span className="eyebrow">KARIGAR MATERIAL CUSTODY</span><h1>Karigar work orders<span className="heading-point">.</span></h1><p>Issue measured metal, record unchanged-material returns and reconcile outstanding custody.</p></div>
+  <div className="page-heading"><div><span className="eyebrow">MANUFACTURING & MATERIAL CUSTODY</span><h1>Karigar production<span className="heading-point">.</span></h1><p>Move issued metal into finished jewellery, quarantined scrap, or recorded variance—with QC before stock release.</p></div>
    {canWrite&&<div className="karigar-actions"><button className="btn subtle" onClick={()=>open('karigar')}><Plus size={16}/> Add karigar</button><button className="btn primary" onClick={()=>open('job')}><Plus size={16}/> New custody job</button></div>}
   </div>
   <div className="karigar-panels">
@@ -98,24 +118,42 @@ export default function KarigarCustody({api,canWrite,onNotice}){
    <div className="panel karigar-panel">
     {detail?<div className="karigar-detail">
      <div className="karigar-detail-header"><div><span className="eyebrow">MATERIAL RECONCILIATION</span><h3>{detail.job.job_code}</h3><p>{detail.job.karigar_name} · {detail.job.description}</p></div><span className={'karigar-status '+(detail.job.status==='RECONCILED'?'done':'')}>{detail.job.status}</span></div>
-     <div className="karigar-totals">{detail.metals.length?detail.metals.map(g=><div key={g.metal}><span>{g.metal} outstanding</span><strong>{g.outstanding_g} g</strong><span>Issued {g.issued_g} · returned {g.returned_g} g</span></div>):<div><span>Material outstanding</span><strong>0.000 g</strong><span>No issues recorded</span></div>}</div>
+     <div className="karigar-totals">{detail.metals.length?detail.metals.map(g=><div key={g.metal}><span>{g.metal} outstanding</span><strong>{g.outstanding_g} g</strong><span>Issued {g.issued_g} · raw returned {g.returned_g} · produced {g.produced_g} g</span></div>):<div><span>Material outstanding</span><strong>0.000 g</strong><span>No issues recorded</span></div>}</div>
      <div className="bom-section-header"><div><span className="eyebrow">SOURCE LOT CUSTODY</span><h3>Issues & returns</h3></div></div>
      {detail.issues.map(issue=><div className="karigar-issue-row" key={issue.id}>
        <div><strong>{issue.lot_code} · {issue.metal} {issue.purity_permille}‰</strong>
-        <small>Issued {issue.weight_g} g · returned {issue.returned_g} g · outstanding {issue.outstanding_g} g</small>
+        <small>Issued {issue.weight_g} g · raw return {issue.returned_g} g · production {issue.produced_g} g · outstanding {issue.outstanding_g} g</small>
         <small>{issue.reason}</small></div>
        {canWrite&&detail.job.status==='OPEN'&&Number(issue.outstanding_g)>0&&
-        <button className="btn subtle" onClick={()=>open('return',issue)}>Record return <ArrowRight size={15}/></button>}
+         <div className="karigar-issue-actions">
+          <button className="btn subtle" onClick={()=>open('return',issue)}>Return raw metal</button>
+          <button className="btn primary" onClick={()=>open('produce',issue)}>Record production <ArrowRight size={15}/></button>
+         </div>}
       </div>)}
      {!detail.issues.length&&<div className="karigar-empty"><Scale size={24}/><strong>No material issued yet</strong><p>Choose a source lot and record the measured quantity handed to the karigar.</p></div>}
+     <div className="bom-section-header"><div><span className="eyebrow">FINISHED OUTPUT & QUALITY CONTROL</span><h3>Production vouchers</h3></div></div>
+     {(detail.outputs??[]).map(output=><div className="karigar-output" key={output.voucher_id}>
+       <div className="karigar-output-symbol"><PackageCheck size={19}/></div>
+       <div className="karigar-output-info">
+         <strong>{output.tag_code} · {output.description}</strong>
+         <small>{output.finished_net_weight_g} g finished net · {output.scrap_weight_g} g recovered scrap · {output.loss_weight_g} g approved variance</small>
+         <small>Source {output.lot_code} {output.purity_permille}‰ · {output.reason}</small>
+         {output.scrap_code&&<small>Scrap held separately: {output.scrap_code} · {output.scrap_location}</small>}
+       </div>
+       <div className="karigar-output-controls">
+        <span className={'karigar-status '+(output.qc_status==='AVAILABLE'?'done':'')}>{output.qc_status==='QC_HOLD'?'QC hold':output.qc_status==='AVAILABLE'?'QC released':output.qc_status}</span>
+        {isAdmin&&output.qc_status==='QC_HOLD'&&<button className="btn subtle" onClick={()=>open('qc',output)}>Release after QC</button>}
+       </div>
+     </div>)}
+     {!detail.outputs?.length&&<p className="karigar-note">No finished jewellery has been recorded for this job yet.</p>}
      {canWrite&&detail.job.status==='OPEN'&&<div className="karigar-detail-actions"><button className="btn primary" onClick={()=>open('issue')}><Plus size={16}/> Issue metal</button>
-       {allReturned&&<button className="btn subtle" onClick={()=>open('reconcile')}><PackageCheck size={17}/> Reconcile custody</button>}</div>}
-     <p className="karigar-note"><ShieldCheck size={16}/> Reconciliation certifies return of issued same-assay material. It does not create finished jewellery, charge wastage or post karigar labour to financial accounts.</p>
+       {allAccounted&&<button className="btn subtle" onClick={()=>open('reconcile')}><PackageCheck size={17}/> Reconcile job</button>}</div>}
+     <p className="karigar-note"><ShieldCheck size={16}/> Outstanding = issued − raw returns − production consumed. Reconciliation requires zero outstanding and every finished piece to pass QC. This does not post labour, GST, valuation or financial journals.</p>
     </div>:<div className="karigar-empty"><Factory size={27}/><strong>Choose a custody job</strong><p>View its metal issues, partial returns and outstanding source weight.</p></div>}
    </div>
   </div>
   {modal&&<div className="overlay" onMouseDown={e=>{if(e.target===e.currentTarget)close();}}><section className="dialog" role="dialog" aria-modal="true" aria-label="Karigar custody operation">
-   <div className="dialog-head"><div><span className="eyebrow">SMD MATERIAL CUSTODY</span><h2>{({karigar:'Register karigar',job:'Create custody job',issue:'Issue source metal',return:'Return unchanged metal',reconcile:'Reconcile job'})[modal]}</h2></div><button className="icon-btn" onClick={close} aria-label="Close"><X size={19}/></button></div>
+   <div className="dialog-head"><div><span className="eyebrow">SMD MATERIAL CUSTODY</span><h2>{({karigar:'Register karigar',job:'Create custody job',issue:'Issue source metal',return:'Return unchanged metal',produce:'Record measured production',qc:'QC release',reconcile:'Reconcile job'})[modal]}</h2></div><button className="icon-btn" onClick={close} aria-label="Close"><X size={19}/></button></div>
    {error&&<div className="error" role="alert">{error}</div>}
    <form className="dialog-form karigar-form" onSubmit={submit}>
     {modal==='karigar'&&<><label>Karigar code<input required maxLength={64} value={draft.karigarCode} onChange={e=>change('karigarCode',e.target.value)} placeholder="KAR-001"/></label>
@@ -130,8 +168,22 @@ export default function KarigarCustody({api,canWrite,onNotice}){
       <label>Unchanged metal returned (g)<input required inputMode="decimal" value={draft.weightG} onChange={e=>change('weightG',e.target.value)} placeholder="5.000"/></label>
       <label>Return verification note<textarea required minLength={8} maxLength={300} rows={3} value={draft.reason} onChange={e=>change('reason',e.target.value)} placeholder="Verified same-assay unprocessed metal returned"/></label>
       <label className="material-confirm"><input type="checkbox" required checked={draft.sameAssayConfirmed} onChange={e=>change('sameAssayConfirmed',e.target.checked)}/> I confirm this is unchanged metal of the same assay, not finished goods, scrap or melted/reprocessed material.</label></>}
-    {modal==='reconcile'&&<><div className="form-hint"><ShieldCheck size={16}/> All source metal must be physically returned before this custody job can close. Manufacturing completion is separate.</div>
-      <label>Reconciliation note<textarea required minLength={8} maxLength={300} rows={3} value={draft.reason} onChange={e=>change('reason',e.target.value)} placeholder="All original materials weighed and returned in full"/></label></>}
+    {modal==='produce'&&<><div className="item-context"><Scale size={21}/><div><strong>{returnIssue?.lot_code} · {returnIssue?.metal} {returnIssue?.purity_permille}‰</strong><span>{returnIssue?.outstanding_g} g outstanding · same-assay metal; partial production permitted</span></div></div>
+      <div className="field-grid"><label>New jewellery tag<input required maxLength={64} value={draft.tagCode} onChange={e=>change('tagCode',e.target.value)} placeholder="SMD-RNG-0001"/></label><label>Category<input required maxLength={64} value={draft.category} onChange={e=>change('category',e.target.value)} placeholder="Rings"/></label></div>
+      <label>Finished piece description<input required maxLength={200} value={draft.description} onChange={e=>change('description',e.target.value)} placeholder="22K finished ring after polishing"/></label>
+      <div className="field-grid"><label>Gross finished weight (g)<input required inputMode="decimal" value={draft.grossWeightG} onChange={e=>change('grossWeightG',e.target.value)} placeholder="10.000"/></label><label>Non-metal deduction (g)<input required inputMode="decimal" value={draft.deductionWeightG} onChange={e=>change('deductionWeightG',e.target.value)} placeholder="0.000"/></label></div>
+      <label>Finished-goods QC location<input required maxLength={120} value={draft.location} onChange={e=>change('location',e.target.value)}/></label>
+      <div className="field-grid"><label>Recovered scrap (g)<input required inputMode="decimal" value={draft.scrapWeightG} onChange={e=>change('scrapWeightG',e.target.value)} placeholder="0.000"/></label><label>Process variance / loss (g)<input required inputMode="decimal" value={draft.lossWeightG} onChange={e=>change('lossWeightG',e.target.value)} placeholder="0.000"/></label></div>
+      {Number(draft.scrapWeightG)>0&&<><label>Quarantined scrap code<input required maxLength={64} value={draft.scrapCode} onChange={e=>change('scrapCode',e.target.value)} placeholder="SCRAP-WIP-001"/></label>
+        <label>Quarantined scrap location<input required maxLength={120} value={draft.scrapLocation} onChange={e=>change('scrapLocation',e.target.value)} placeholder="Unassayed scrap tray"/></label></>}
+      {Number(draft.lossWeightG)>0&&<p className="karigar-variance-warning"><ShieldCheck size={16}/> Nonzero variance requires administrator approval and remains a physically recorded loss—not an automatically posted expense.</p>}
+      <label>Production verification note<textarea required minLength={12} maxLength={300} rows={3} value={draft.reason} onChange={e=>change('reason',e.target.value)} placeholder="Finished measurements, recovered scrap and approved process variance verified"/></label>
+      <div className="form-hint"><ShieldCheck size={16}/> Source-metal consumed = finished net metal + quarantined scrap + recorded variance. The new jewellery tag remains on QC hold until administrator release.</div></>}
+    {modal==='qc'&&<><div className="item-context"><PackageCheck size={21}/><div><strong>{returnIssue?.tag_code} · {returnIssue?.description}</strong><span>{returnIssue?.finished_net_weight_g} g finished net · QC hold</span></div></div>
+      <label>QC verification note<textarea required minLength={12} maxLength={300} rows={3} value={draft.reason} onChange={e=>change('reason',e.target.value)} placeholder="Physical weights, finish and identification independently verified"/></label>
+      <div className="form-hint"><ShieldCheck size={16}/> Releasing this tag makes it available inventory. Verify the physical item before confirming.</div></>}
+    {modal==='reconcile'&&<><div className="form-hint"><ShieldCheck size={16}/> All issued metal must be accounted for by raw returns or measured production; every produced piece must be QC released before closing the job.</div>
+      <label>Final reconciliation note<textarea required minLength={8} maxLength={300} rows={3} value={draft.reason} onChange={e=>change('reason',e.target.value)} placeholder="All material accounted and finished outputs QC released"/></label></>}
     <div className="dialog-buttons"><button className="btn subtle" type="button" onClick={close}>Cancel</button><button className="btn primary" disabled={busy}>{busy?'Recording…':'Confirm custody action'}<ArrowRight size={16}/></button></div>
    </form>
   </section></div>}

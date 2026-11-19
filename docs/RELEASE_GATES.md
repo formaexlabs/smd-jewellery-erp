@@ -30,3 +30,11 @@ Current status: foundation phase. A login and working internal inventory registe
 - [ ] Introduce controlled compensating returns for both stone and bullion BOM attachments; do not edit immutable audit history
 - [ ] Validate stock ownership, double-issue prevention and customer-operation permission changes under concurrent database transactions
 - [ ] User-test the iOS-inspired bullion/karigar screens on Windows and touch devices, including keyboard, reader, focus containment and responsive stock tables
+
+- [ ] Apply 005 manufacturing migration to isolated PostgreSQL after migrations 001-004 and execute manufacturing.integration.test.mjs without skips
+- [ ] Check duplicate and simultaneous production submissions under actual PostgreSQL locks, plus issue raw returns racing against production
+- [ ] Verify per-issue conservation: issued = unchanged raw returns + finished net + quarantined scrap + approved variance + outstanding WIP
+- [ ] Verify manufactured jewellery never incurs a second direct bullion debit; production outputs stay QC held until permitted admin release
+- [ ] Define truly independent process-loss approval, maximum tolerances, maker-checker, documented scrap assaying and reconciliation ownership
+- [ ] Integrate production labour, karigar rates, contractual ghat/wastage, melting, alloy mixing, stone BOM, net/fine metal obligations and INR journals
+- [ ] Run real Vite/React production build plus screen-reader/keyboard/touch UAT on the latest iOS-inspired materials and manufacturing interfaces

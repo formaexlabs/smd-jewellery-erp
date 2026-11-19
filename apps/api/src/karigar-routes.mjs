@@ -100,31 +100,54 @@ export function registerKarigarRoutes(app,{db,tx,once,authenticate,canWrite,requ
           ON k.organisation_id=j.organisation_id AND k.id=j.karigar_id
         WHERE j.organisation_id=$1 AND j.id=$2`,[org(req),id])).rows[0];
       if(!job)throw new HttpError(404,'Karigar job not found');
+      // All figures use the same repeatable-read snapshot, including production
+      // consumed from issues, so WIP is never double counted.
       const issues=(await cx.query(`SELECT i.id,i.weight_g,i.reason,i.occurred_at,
         b.id AS lot_id,b.lot_code,b.metal,b.purity_permille,
         COALESCE(r.returned_g,0)::text AS returned_g,
-        (i.weight_g-COALESCE(r.returned_g,0))::text AS outstanding_g,
-        round((i.weight_g-COALESCE(r.returned_g,0))*b.purity_permille/1000,3)::text AS outstanding_fine_g
+        COALESCE(p.produced_g,0)::text AS produced_g,
+        (i.weight_g-COALESCE(r.returned_g,0)-COALESCE(p.produced_g,0))::text AS outstanding_g,
+        round((i.weight_g-COALESCE(r.returned_g,0)-COALESCE(p.produced_g,0))*b.purity_permille/1000,3)::text
+          AS outstanding_fine_g
         FROM karigar_issues i JOIN bullion_lots b
           ON b.organisation_id=i.organisation_id AND b.id=i.lot_id
-        LEFT JOIN LATERAL
-          (SELECT sum(weight_g) AS returned_g FROM karigar_returns
-           WHERE organisation_id=i.organisation_id AND issue_id=i.id) r ON true
+        LEFT JOIN LATERAL (SELECT sum(weight_g) AS returned_g
+          FROM karigar_returns WHERE organisation_id=i.organisation_id AND issue_id=i.id) r ON true
+        LEFT JOIN LATERAL (SELECT sum(consumed_weight_g) AS produced_g
+          FROM karigar_production_vouchers
+          WHERE organisation_id=i.organisation_id AND issue_id=i.id) p ON true
         WHERE i.organisation_id=$1 AND i.job_id=$2
         ORDER BY i.occurred_at DESC,i.id DESC`,[org(req),id])).rows;
       const amounts=(await cx.query(`SELECT b.metal,
         COALESCE(sum(i.weight_g),0)::text AS issued_g,
         COALESCE(sum(COALESCE(r.returned_g,0)),0)::text AS returned_g,
-        COALESCE(sum(i.weight_g-COALESCE(r.returned_g,0)),0)::text AS outstanding_g
+        COALESCE(sum(COALESCE(p.produced_g,0)),0)::text AS produced_g,
+        COALESCE(sum(i.weight_g-COALESCE(r.returned_g,0)-COALESCE(p.produced_g,0)),0)::text AS outstanding_g
         FROM karigar_issues i JOIN bullion_lots b
           ON b.organisation_id=i.organisation_id AND b.id=i.lot_id
-        LEFT JOIN LATERAL
-          (SELECT sum(weight_g) AS returned_g FROM karigar_returns
-           WHERE organisation_id=i.organisation_id AND issue_id=i.id) r ON true
+        LEFT JOIN LATERAL (SELECT sum(weight_g) AS returned_g
+          FROM karigar_returns WHERE organisation_id=i.organisation_id AND issue_id=i.id) r ON true
+        LEFT JOIN LATERAL (SELECT sum(consumed_weight_g) AS produced_g
+          FROM karigar_production_vouchers
+          WHERE organisation_id=i.organisation_id AND issue_id=i.id) p ON true
         WHERE i.organisation_id=$1 AND i.job_id=$2
         GROUP BY b.metal ORDER BY b.metal`,[org(req),id])).rows;
+      const outputs=(await cx.query(`SELECT v.id AS voucher_id,v.issue_id,v.consumed_weight_g,
+        v.finished_net_weight_g,v.scrap_weight_g,v.loss_weight_g,
+        v.reason,v.posted_at,v.loss_approved_by,
+        x.id AS output_item_id,x.tag_code,x.description,x.gross_weight_g,
+        x.deduction_weight_g,x.net_metal_weight_g,x.status AS qc_status,x.row_version,
+        b.metal,b.purity_permille,b.lot_code,
+        s.scrap_code,s.location AS scrap_location
+        FROM karigar_production_vouchers v
+        JOIN inventory_items x ON x.organisation_id=v.organisation_id AND x.id=v.output_item_id
+        JOIN karigar_issues i ON i.organisation_id=v.organisation_id AND i.id=v.issue_id
+        JOIN bullion_lots b ON b.organisation_id=i.organisation_id AND b.id=i.lot_id
+        LEFT JOIN manufacturing_scrap s ON s.organisation_id=v.organisation_id AND s.id=v.scrap_id
+        WHERE v.organisation_id=$1 AND v.job_id=$2
+        ORDER BY v.posted_at DESC,v.id DESC`,[org(req),id])).rows;
       await cx.query('COMMIT');
-      return {job,issues,metals:amounts};
+      return {job,issues,metals:amounts,outputs};
     }catch(e){await cx.query('ROLLBACK');throw e;}
     finally{cx.release();}
   });
@@ -174,10 +197,14 @@ export function registerKarigarRoutes(app,{db,tx,once,authenticate,canWrite,requ
       const issue=(await cx.query(`SELECT id,lot_id,weight_g FROM karigar_issues
         WHERE organisation_id=$1 AND id=$2 FOR UPDATE`,[org(req),id])).rows[0];
       if(!issue)throw new HttpError(404,'Issue not found');
-      const returned=(await cx.query(`SELECT COALESCE(sum(weight_g),0)::text AS returned
-        FROM karigar_returns WHERE organisation_id=$1 AND issue_id=$2`,[org(req),id])).rows[0];
-      if(mill(returned.returned)+mill(data.weightG)>mill(issue.weight_g))
-        throw new HttpError(409,'Return exceeds still-outstanding issued metal');
+      const already=(await cx.query(`SELECT
+        (SELECT COALESCE(sum(weight_g),0) FROM karigar_returns
+          WHERE organisation_id=$1 AND issue_id=$2)::text AS returned,
+        (SELECT COALESCE(sum(consumed_weight_g),0) FROM karigar_production_vouchers
+          WHERE organisation_id=$1 AND issue_id=$2)::text AS produced`,
+        [org(req),id])).rows[0];
+      if(mill(already.returned)+mill(already.produced)+mill(data.weightG)>mill(issue.weight_g))
+        throw new HttpError(409,'Return exceeds unprocessed metal still outstanding with this issue');
       const lot=(await cx.query(`SELECT id,received_weight_g,available_weight_g FROM bullion_lots
         WHERE organisation_id=$1 AND id=$2 FOR UPDATE`,[org(req),issue.lot_id])).rows[0];
       if(!lot)throw new HttpError(404,'Original metal lot no longer exists');
@@ -198,8 +225,9 @@ export function registerKarigarRoutes(app,{db,tx,once,authenticate,canWrite,requ
       return {returnId,operationId,jobId:job.id};
     }));
   });
-  // RECONCILED means custody closed with no metal outstanding. It does not mean
-  // a finished-goods manufacturing voucher or wastage accounting was posted.
+  // RECONCILED means each issued gram has a recorded disposition (raw return
+  // or manufactured finished metal/scrap/approved loss), and output QC is clear.
+// No INR journal, labour cost or stock revaluation is posted here.
   app.post('/v1/karigar/jobs/:id/reconcile',{preHandler:authenticate},async req=>{
     canWrite(req);const id=asId(req.params.id),data=closeSchema.parse(req.body),key=requestKey(req);
     return tx(cx=>once(cx,req.principal,key,{type:'KARIGAR_RECONCILE',id,...data},async()=>{
@@ -209,13 +237,23 @@ export function registerKarigarRoutes(app,{db,tx,once,authenticate,canWrite,requ
       if(job.status!=='OPEN'||job.row_version!==data.expectedJobVersion)
         throw new HttpError(409,'Job changed or already reconciled');
       const result=await cx.query(`SELECT count(*)::int AS issue_count,
-        COALESCE(sum(i.weight_g-COALESCE(r.returned_g,0)),0)::text AS outstanding
-        FROM karigar_issues i LEFT JOIN LATERAL
-          (SELECT sum(weight_g) AS returned_g FROM karigar_returns
-           WHERE organisation_id=i.organisation_id AND issue_id=i.id) r ON true
+        COALESCE(sum(i.weight_g-COALESCE(r.returned_g,0)-COALESCE(p.produced_g,0)),0)::text
+          AS outstanding
+        FROM karigar_issues i
+        LEFT JOIN LATERAL (SELECT sum(weight_g) AS returned_g FROM karigar_returns
+          WHERE organisation_id=i.organisation_id AND issue_id=i.id) r ON true
+        LEFT JOIN LATERAL (SELECT sum(consumed_weight_g) AS produced_g
+          FROM karigar_production_vouchers
+          WHERE organisation_id=i.organisation_id AND issue_id=i.id) p ON true
         WHERE i.organisation_id=$1 AND i.job_id=$2`,[org(req),id]);
       if(result.rows[0].issue_count===0||mill(result.rows[0].outstanding)!==0n)
-        throw new HttpError(409,'Cannot reconcile: issue at least one lot and return all outstanding metal first');
+        throw new HttpError(409,'Cannot reconcile: raw metal is still outstanding with this karigar');
+      const qc=await cx.query(`SELECT count(*)::int AS pending
+        FROM karigar_production_vouchers v
+        JOIN inventory_items x ON x.organisation_id=v.organisation_id AND x.id=v.output_item_id
+        WHERE v.organisation_id=$1 AND v.job_id=$2 AND x.status='QC_HOLD'`,[org(req),id]);
+      if(qc.rows[0].pending>0)
+        throw new HttpError(409,'Cannot close job while produced jewellery awaits quality-control release');
       await cx.query(`UPDATE karigar_jobs SET status='RECONCILED',closed_at=now(),
         row_version=row_version+1 WHERE organisation_id=$1 AND id=$2`,[org(req),id]);
       await cx.query(`INSERT INTO karigar_job_events(organisation_id,job_id,event_type,reason,actor_id)

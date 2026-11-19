@@ -10,11 +10,16 @@ export default function BullionWorkbench({api,canWrite,onNotice}){
  const [modal,setModal]=useState(null),[form,setForm]=useState(init),[selected,setSelected]=useState(null);
  const [events,setEvents]=useState([]),[busy,setBusy]=useState(false),[loading,setLoading]=useState(true),[error,setError]=useState('');
  const request=useRef(0),historyRequest=useRef(0),key=useRef(null),alive=useRef(true);
+ const filterRef=useRef({filter,search});
+ filterRef.current={filter,search};
  async function load(next=null){
   const seq=++request.current;setLoading(true);
   try{
    const q=new URLSearchParams({limit:'50'});
-   if(filter)q.set('metal',filter);if(search.trim())q.set('q',search.trim());if(next)q.set('cursor',next);
+   const {filter:currentMetal,search:currentSearch}=filterRef.current;
+   if(currentMetal)q.set('metal',currentMetal);
+   if(currentSearch.trim())q.set('q',currentSearch.trim());
+   if(next)q.set('cursor',next);
    const [list,totals]=await Promise.all([api('/v1/bullion/lots?'+q),api('/v1/bullion/summary')]);
    if(!alive.current||seq!==request.current)return;
    setLots(prev=>next?[...prev,...list.items]:list.items);

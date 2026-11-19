@@ -11,6 +11,7 @@ import { registerStoneRoutes } from './stone-routes.mjs';
 import { registerBOMRoutes } from './bom-routes.mjs';
 import { registerBullionRoutes } from './bullion-routes.mjs';
 import { registerKarigarRoutes } from './karigar-routes.mjs';
+import { registerManufacturingRoutes } from './manufacturing-routes.mjs';
 
 if (!process.env.DATABASE_URL || !process.env.SMD_ALLOWED_ORIGIN) {
   throw new Error('DATABASE_URL and SMD_ALLOWED_ORIGIN are required');
@@ -246,7 +247,7 @@ app.get('/v1/inventory',{preHandler:authenticate},async(req)=>{
     q:z.string().trim().max(120).optional(),
     category:z.string().trim().max(64).optional(),
     metal:z.enum(['GOLD','SILVER','PLATINUM']).optional(),
-    status:z.enum(['AVAILABLE','VOIDED']).default('AVAILABLE'),
+    status:z.enum(['AVAILABLE','VOIDED','QC_HOLD']).default('AVAILABLE'),
     limit:z.coerce.number().int().min(1).max(100).default(50),
     cursor:z.string().max(220).optional()
   }).parse(req.query);
@@ -356,6 +357,7 @@ registerStoneRoutes(app,{db,tx,once,authenticate,canWrite,requestKey,HttpError})
 registerBOMRoutes(app,{db,tx,once,authenticate,canWrite,requestKey,HttpError});
 registerBullionRoutes(app,{db,tx,once,authenticate,canWrite,requestKey,HttpError});
 registerKarigarRoutes(app,{db,tx,once,authenticate,canWrite,requestKey,HttpError});
+registerManufacturingRoutes(app,{db,tx,once,authenticate,canWrite,requestKey,HttpError});
 export {app,db};
 if(process.env.SMD_TEST_MODE!=='1'){
   const port=Number(process.env.SMD_API_PORT || '4300');

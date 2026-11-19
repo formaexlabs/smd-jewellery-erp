@@ -43,16 +43,36 @@ export function registerBOMRoutes(app,{db,tx,once,authenticate,canWrite,requestK
         (COALESCE(sum(carats),0)*0.2)::text AS stone_mass_g
         FROM jewellery_stone_allocations
         WHERE organisation_id=$1 AND jewellery_item_id=$2`,[org(req),id])).rows[0];
-      const metalSources=(await cx.query(`SELECT a.id,a.weight_g,a.reason,a.occurred_at,
-        b.lot_code,b.metal,b.purity_permille,b.id AS lot_id,u.email AS operator
-        FROM bullion_jewellery_allocations a
-        JOIN bullion_lots b ON b.organisation_id=a.organisation_id AND b.id=a.lot_id
-        JOIN users u ON u.id=a.actor_id
-        WHERE a.organisation_id=$1 AND a.jewellery_item_id=$2
-        ORDER BY a.occurred_at ASC,a.id ASC`,[org(req),id])).rows;
-      const metalTotals=(await cx.query(`SELECT COALESCE(sum(weight_g),0)::text AS allocated_weight_g
-        FROM bullion_jewellery_allocations
-        WHERE organisation_id=$1 AND jewellery_item_id=$2`,[org(req),id])).rows[0];
+      // Manual provenance and direct karigar-produced provenance are mutually
+      // exclusive. A produced piece has already consumed issued bullion.
+      const metalSources=(await cx.query(`SELECT source.id,source.weight_g,source.reason,
+        source.occurred_at,source.lot_code,source.metal,source.purity_permille,
+        source.lot_id,source.operator,source.origin
+        FROM (
+          SELECT a.id,a.weight_g,a.reason,a.occurred_at,
+            b.lot_code,b.metal,b.purity_permille,b.id AS lot_id,
+            u.email AS operator,'DIRECT'::text AS origin
+          FROM bullion_jewellery_allocations a
+          JOIN bullion_lots b ON b.organisation_id=a.organisation_id AND b.id=a.lot_id
+          JOIN users u ON u.id=a.actor_id
+          WHERE a.organisation_id=$1 AND a.jewellery_item_id=$2
+          UNION ALL
+          SELECT v.id,v.finished_net_weight_g AS weight_g,v.reason,
+            v.posted_at AS occurred_at,b.lot_code,b.metal,b.purity_permille,
+            b.id AS lot_id,u.email AS operator,'MANUFACTURED'::text AS origin
+          FROM karigar_production_vouchers v
+          JOIN karigar_issues i ON i.organisation_id=v.organisation_id AND i.id=v.issue_id
+          JOIN bullion_lots b ON b.organisation_id=i.organisation_id AND b.id=i.lot_id
+          JOIN users u ON u.id=v.posted_by
+          WHERE v.organisation_id=$1 AND v.output_item_id=$2
+        ) source ORDER BY source.occurred_at ASC,source.id ASC`,
+        [org(req),id])).rows;
+      const metalTotals=(await cx.query(`SELECT
+        ((SELECT COALESCE(sum(weight_g),0) FROM bullion_jewellery_allocations
+          WHERE organisation_id=$1 AND jewellery_item_id=$2)
+         +(SELECT COALESCE(sum(finished_net_weight_g),0) FROM karigar_production_vouchers
+           WHERE organisation_id=$1 AND output_item_id=$2))::text AS allocated_weight_g`,
+        [org(req),id])).rows[0];
       await cx.query('COMMIT');
       return {item,allocations,aggregate,metalSources,metalTotals};
     }catch(e){await cx.query('ROLLBACK');throw e;}
