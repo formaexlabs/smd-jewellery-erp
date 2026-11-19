@@ -72,3 +72,12 @@ sole authority for pilot physical stock. If remote approval is lost, the
 operator sees PENDING or BLOCKED, and no local inventory is adjusted.
 This queue only exists while the `SMD_ENABLE_CLOUD_STOCK_PILOT=1`
 development build is used. Packaged EXEs still do not accept pilot writes.
+
+### Ambiguous stock-command outcomes (pilot hardening)
+
+A disconnected or downgraded operator may have previously submitted a
+cloud operation whose acknowledgement was lost. The local request MUST stay
+`PENDING`, retain its operation ID and never be presented as a confirmed
+cloud rejection. The desktop displays an explicit suspended/uncertain
+warning. A future read-only Supabase operation-status RPC is required to
+reconcile the original commit before the customer can safely re-enter it.

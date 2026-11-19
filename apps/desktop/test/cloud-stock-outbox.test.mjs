@@ -140,7 +140,11 @@ test('a mismatched cloud identity or operation ID is never acknowledged',async()
  const r=await flushPilotStock({db:fixture.db,cloud:fixture.cloud,
   session:fixture.session});
  assert.equal(r.acked,0);
- assert.equal(r.blocked,1);
+ assert.equal(r.blocked,0);
+ assert.equal(r.suspended,true);
+ assert.equal(r.reason,'AMBIGUOUS_CLOUD_RECEIPT');
+ assert.equal(r.operationId,op);
+ assert.ok(!fixture.queries.some(q=>q.sql.includes("SET state='BLOCKED'")));
 });
 
 test('a local role downgrade before pilot send prevents any cloud command',async()=>{
@@ -157,8 +161,11 @@ test('a local role downgrade before pilot send prevents any cloud command',async
  const result=await flushPilotStock({
   db:fixture.db,cloud:fixture.cloud,session:fixture.session});
  assert.equal(fixture.cloudCalls.length,0);
- assert.equal(result.blocked,1);
- assert.equal(fixture.queries.at(-1).params[5],'BLOCKED');
+ assert.equal(result.blocked,0);
+ assert.equal(result.suspended,true);
+ assert.equal(result.operationId,op);
+ assert.ok(!fixture.queries.some(q=>q.sql.includes("state='BLOCKED'")));
+ assert.ok(!fixture.queries.some(q=>q.sql.includes("state='ACKED'")));
 });
 
 test('recheck permissions for every queued operation in the same flush',async()=>{
@@ -182,5 +189,64 @@ test('recheck permissions for every queued operation in the same flush',async()=
  assert.equal(checks,2);
  assert.equal(fixture.cloudCalls.length,1);
  assert.equal(result.acked,1);
- assert.equal(result.blocked,1);
+ assert.equal(result.blocked,0);
+ assert.equal(result.suspended,true);
+ assert.equal(result.operationId,second);
+ assert.ok(!fixture.queries.some(q=>q.sql.includes("state='BLOCKED'")));
+});
+
+test('lost cloud acknowledgement followed by local downgrade leaves same request unresolved',async()=>{
+ const fixture=flushFixture();
+ let attempts=0;
+ fixture.db.query=async(sql,params)=>{
+  fixture.queries.push({sql,params});
+  if(sql.includes('SELECT operation_id,command,attempts'))
+   return {rows:[{operation_id:op,command:receipt,attempts:3}]};
+  if(sql.includes('SELECT m.active AS member_active'))
+   return {rows:[{member_active:true,role:'VIEWER',user_active:true,
+    email:local.email,cloud_email:local.email}]};
+  attempts++;return {rowCount:1,rows:[]};
+ };
+ const result=await flushPilotStock({
+   db:fixture.db,cloud:fixture.cloud,session:fixture.session});
+ assert.equal(result.suspended,true);
+ assert.equal(result.reason,'LOCAL_ACCESS_CHANGED');
+ assert.equal(result.operationId,op);
+ assert.equal(fixture.cloudCalls.length,0);
+ assert.equal(attempts,0,'Do not overwrite possibly committed operation');
+});
+
+test('cloud auth revocation leaves a possibly committed operation PENDING',async()=>{
+ const fixture=flushFixture({
+   error:Object.assign(Error('Session expired'),{status:403})
+ });
+ const result=await flushPilotStock({
+  db:fixture.db,cloud:fixture.cloud,session:fixture.session});
+ assert.equal(result.suspended,true);
+ assert.equal(result.reason,'CLOUD_ACCESS_UNAVAILABLE');
+ assert.equal(result.operationId,op);
+ assert.equal(result.blocked,0);
+ assert.equal(fixture.cloudCalls.length,1);
+ assert.ok(!fixture.queries.some(q=>q.sql.includes("SET state='BLOCKED'")));
+ assert.ok(!fixture.queries.some(q=>q.sql.includes("SET state='ACKED'")));
+});
+
+test('corrupted local queued payload is held, never reported as Supabase-rejected',async()=>{
+ const fixture=flushFixture();
+ fixture.db.query=async(sql,params)=>{
+  fixture.queries.push({sql,params});
+  if(sql.includes('SELECT operation_id,command,attempts'))
+   return {rows:[{operation_id:op,command:{...receipt,grossWeightG:9},attempts:2}]};
+  if(sql.includes('SELECT m.active AS member_active'))
+   return {rows:[{member_active:true,role:'STOCK_OPERATOR',
+     user_active:true,email:local.email,cloud_email:local.email}]};
+  return {rowCount:1,rows:[]};
+ };
+ const result=await flushPilotStock({
+  db:fixture.db,cloud:fixture.cloud,session:fixture.session});
+ assert.equal(result.suspended,true);
+ assert.equal(result.reason,'LOCAL_COMMAND_INVALID');
+ assert.equal(result.operationId,op);
+ assert.equal(fixture.cloudCalls.length,0);
+ assert.ok(!fixture.queries.some(q=>q.sql.includes('UPDATE smd_cloud_stock_command_outbox')));
 });

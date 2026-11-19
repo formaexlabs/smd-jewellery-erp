@@ -100,8 +100,11 @@ per-operator local table. It requires a binding matching the original
 cloud-user-and-device identity, preserves immutable command contents,
 and holds one stable `operation_id` through connectivity interruptions.
 Accepted commands are marked `ACKED` only with a canonical cloud sequence
-and response. `BLOCKED` means Supabase rejected the request; it is never
-automatically rewritten or overwritten. Pending commands are not physical
+and response. `BLOCKED` means an unambiguous Supabase command rejection;
+it is never automatically rewritten or overwritten. A local role downgrade,
+disconnected session, invalid local command or ambiguous cloud receipt is not
+proof of cloud rejection. Preserve the original `PENDING` record and
+`operation_id` for authoritative reconciliation. Pending commands are not physical
 jewellery, bullion, stones, custody, sales or general ledger entries.
 
 The worker reloads the outbox from local PostgreSQL after a restart and

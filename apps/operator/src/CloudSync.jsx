@@ -12,7 +12,7 @@ export default function CloudSync({token,principal,api}){
   [blockedHasMore,setBlockedHasMore]=useState(false);
  const [email,setEmail]=useState(principal?.email||''),[password,setPassword]=useState('');
  const [working,setWorking]=useState(false),[error,setError]=useState('');
- const mounted=useRef(true),request=useRef(0);
+ const mounted=useRef(true),request=useRef(0),auditFlight=useRef(null);
  const supported=!!window.smdDesktop?.syncStatus;
  async function refresh(){
   if(!supported||!token)return;
@@ -24,15 +24,22 @@ export default function CloudSync({token,principal,api}){
    // Local pilot queue and projection remain readable without internet.
    // Only the cloud audit inbox requires an active cloud pairing.
    if(next.connected){
-    // An audit journal read failure must never hide locally stored conflicts.
-    try{
-     const result=await api('/v1/sync/inbox?limit=20');
-     if(mounted.current&&id===request.current)setEvents(result.items||[]);
-    }catch(e){
-     if(mounted.current&&id===request.current){
-      setEvents([]);
-      setError('Cloud audit inbox unavailable; local pilot records are still readable.');
-     }
+    // Do not await the audit inbox before reading local pending/conflict rows.
+    // Keep at most one audit request in flight; even a stalled cloud read
+    // must not starve the local stock pilot view.
+    if(!auditFlight.current){
+     const pending=Promise.resolve().then(()=>api('/v1/sync/inbox?limit=20'));
+     auditFlight.current=pending;
+     void pending.then(result=>{
+       if(mounted.current&&id===request.current)setEvents(result.items||[]);
+     }).catch(()=>{
+       if(mounted.current&&id===request.current){
+        setEvents([]);
+        setError('Cloud audit inbox unavailable; local pilot records are still readable.');
+       }
+     }).finally(()=>{
+       if(auditFlight.current===pending)auditFlight.current=null;
+     });
     }
    }else if(mounted.current&&id===request.current)setEvents([]);
    if(next.pilotProjectionEnabled){
@@ -61,7 +68,8 @@ export default function CloudSync({token,principal,api}){
   mounted.current=true;
   void refresh();
   const timer=setInterval(()=>void refresh(),10000);
-  return()=>{mounted.current=false;request.current++;clearInterval(timer);};
+  return()=>{mounted.current=false;request.current++;
+   auditFlight.current=null;clearInterval(timer);};
  },[token,supported,blockedOffset]);
  async function connect(e){
   e.preventDefault();if(working)return;
@@ -155,6 +163,12 @@ export default function CloudSync({token,principal,api}){
      <h3>Cloud-authoritative QC pilot</h3>
     </div><ShieldCheck size={20}/></div>
     <p className="cloud-pilot-description">Cloud-confirmed jewellery receipts and relocations are copied into a separate local preview register. They cannot be issued, invoiced, sold, or counted as existing local inventory. Projected sequence: {status.pilotCursor??0}.</p>
+    {status.pilotSuspension&&<div className="cloud-warning" role="alert">
+      <AlertTriangle size={17}/><div>
+       <strong>Stock request paused — acceptance is unconfirmed</strong>
+       <p>Operation {status.pilotSuspension.operationId}. Reason: {String(status.pilotSuspension.reason).replaceAll('_',' ')}. Do not recreate this receipt or movement. Reconcile the original operation ID with the authorised operator and cloud journal first.</p>
+      </div>
+    </div>}
     <div className="cloud-pilot-queue-stats">
       <span><b>{status.pilotPending??'—'}</b> Awaiting cloud</span>
       <span><b>{status.pilotAcknowledged??'—'}</b> Cloud accepted</span>

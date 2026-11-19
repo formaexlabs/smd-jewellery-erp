@@ -130,10 +130,21 @@ export async function flushPilotStock({db,cloud,session,isActive=()=>true,limit=
    if(!permission?.member_active||!permission?.user_active||
      !['ADMIN','STOCK_OPERATOR'].includes(permission.role)||
      typeof permission.email!=='string'||
-     permission.email!==permission.cloud_email)
-    throw Object.assign(Error('Local operator no longer authorised to send pilot stock'),{status:403});
+     permission.email!==permission.cloud_email){
+    // The remote command might already have committed before an earlier
+    // acknowledgement was lost. This local downgrade proves NOTHING about
+    // remote acceptance, so never reclassify PENDING as a cloud rejection.
+    // Keep the original operation_id for later authorized reconciliation.
+    return {suspended:true,reason:'LOCAL_ACCESS_CHANGED',operationId:item.operation_id,
+      acked,blocked,retried,pilotOnly:true};
+   }
    try{validatePilotCommand(item.command);}
-   catch(error){error.status=422;throw error;}
+   catch(error){
+    // Local data corruption is not a cloud rejection. Keep the immutable
+    // operation unresolved instead of hiding a potentially committed entry.
+    return {suspended:true,reason:'LOCAL_COMMAND_INVALID',
+      operationId:item.operation_id,acked,blocked,retried,pilotOnly:true};
+   }
    const receipt=await cloud.stockCommand(session.organisationId,session.deviceId,
      item.operation_id,item.command);
    if(!isActive())return {interrupted:true,acked,blocked,retried};
@@ -141,7 +152,8 @@ export async function flushPilotStock({db,cloud,session,isActive=()=>true,limit=
       receipt.operationId!==item.operation_id||
       !Number.isSafeInteger(receipt.sequence)||receipt.sequence<1||
       !receipt.pilotOnly)
-    throw Object.assign(Error('Unverified cloud stock receipt'),{status:422});
+    return {suspended:true,reason:'AMBIGUOUS_CLOUD_RECEIPT',
+      operationId:item.operation_id,acked,blocked,retried,pilotOnly:true};
    const response=await db.query(
     'UPDATE smd_cloud_stock_command_outbox '+
     "SET state='ACKED',cloud_sequence=$6,cloud_response=$7::jsonb,"+
@@ -153,6 +165,13 @@ export async function flushPilotStock({db,cloud,session,isActive=()=>true,limit=
    acked++;
   }catch(error){
    if(!isActive())return {interrupted:true,acked,blocked,retried};
+   if([401,403,404].includes(Number(error?.status))){
+    // A lost ACK followed by account revocation or a missing RPC cannot
+    // establish whether the original command was committed. Preserve it
+    // without claiming cloud rejection; do not keep dispatching this batch.
+    return {suspended:true,reason:'CLOUD_ACCESS_UNAVAILABLE',
+      operationId:item.operation_id,acked,blocked,retried,pilotOnly:true};
+   }
    const retry=transient(error);
    const seconds=Math.min(900,2**Math.min(10,Number(item.attempts||0)+1));
    const result=await db.query(

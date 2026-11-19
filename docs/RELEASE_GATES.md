@@ -89,7 +89,7 @@ Current status: foundation phase. A login and working internal inventory registe
 - [ ] Apply local 008 migration after 001–007 to disposable `smd_erp_test`, run the outbox SQL integration suite and validate immutability/foreign-key failures
 - [ ] Run `apps/desktop/test/cloud-stock-outbox.test.mjs` on Node 22+, plus a real Windows/Electron smoke test
 - [ ] Simulate abrupt power loss between cloud command acceptance and local ACK; verify idempotent recovery of the same operation ID and no duplicate jewellery
-- [ ] Simulate 403/409 conflicts, lost internet, long backoff and local/cloud role revocation, observing PENDING/ACKED/BLOCKED state transitions
+- [ ] Simulate cloud 409 conflicts versus 401/403/404 access failures, lost internet, long backoff and local/cloud role revocation: only confirmed rejections become BLOCKED; ambiguous/lost-ACK commands remain PENDING with their original operation IDs
 - [ ] Verify cloud operations queued by one operator never execute under another operator's Supabase Auth session
 - [ ] Review blocked requests with an authorized, auditable compensation/requeue process; there is no automatic conflict overwrite
 - [ ] Verify pending commands never alter genuine inventory/ledger balances or present as sellable stock
@@ -98,3 +98,6 @@ Current status: foundation phase. A login and working internal inventory registe
 - [ ] Verify state-filtered, paginated BLOCKED command retrieval beyond the latest 25 rows, including independent local rendering during cloud audit errors
 - [ ] Test local writer-role revocation immediately before each pilot stock command within a long-running sync cycle; cloud dispatch must stop
 - [ ] Ensure test instructions and schema guards explicitly require local migrations 001–008, in correct order, on the disposable `smd_erp_test` database
+
+- [ ] Implement authoritative read-only reconciliation by original cloud `operation_id` after local/cloud role revocation and lost ACK; never solve ambiguous outcomes by creating a replacement receipt
+- [ ] Validate that slow/hung cloud audit requests do not delay local pending/conflict list or accumulate overlapping network requests

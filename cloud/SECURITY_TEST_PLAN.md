@@ -162,3 +162,21 @@ admin and other-business authenticated accounts.
 - Downgrade a local operator from STOCK_OPERATOR to VIEWER after the cycle
   begins but before the first/second pilot command; neither pending command
   may be uploaded after a failed per-command local permission recheck.
+
+## Lost acknowledgement followed by permission change — mandatory reconciliation gate
+
+- Cloud accepted operation A but local ACK update failed. Demote the local
+  operator while the record remains PENDING and has attempts>0. No pilot
+  command may be transmitted and the original row must NOT become BLOCKED.
+- Repeat with cloud membership revoked (401/403 response) or the pilot RPC
+  temporarily missing (404). These conditions do not prove A failed; leave
+  the original operation unresolved and stop the send batch.
+- Corrupt a local queued payload and return a malformed cloud receipt.
+  Neither is a definitive cloud rejection: preserve the operation and
+  surface a clear reconciliation warning without creating a new command ID.
+- Verify the Windows audit inbox can hang without postponing the local
+  pending/rejected command panel. Never start unbounded overlapping audit
+  reads while a prior read remains unresolved.
+- Before enabling production stock, implement read-only cloud operation ID
+  lookup with identity checking, then reconcile each possibly committed
+  PENDING command without resubmitting a different operation.

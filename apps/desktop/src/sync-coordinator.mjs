@@ -26,12 +26,13 @@ export function validateRemoteEvent(row,organisationId,expectedSequence){
 }
 export function createSyncCoordinator({db,cloud,intervalMs=15000,enablePilotStock=false,notify=()=>{}}){
  let active=null,busy=false,timer=null,epoch=0,lastError=null,lastSuccess=null,pairing=false;
+ let lastPilotSuspension=null;
  const isActive=(current)=>active!==null&&epoch===current;
  const updateStatus=()=>notify({connected:!!active,busy,lastError,lastSuccess});
  const stop=()=>{
   epoch++;
   if(timer!==null)clearInterval(timer);
-  timer=null;active=null;busy=false;
+  timer=null;active=null;busy=false;lastPilotSuspension=null;
   cloud.disconnect();updateStatus();
  };
  const identityAllowed=(local)=>{
@@ -214,6 +215,8 @@ export function createSyncCoordinator({db,cloud,intervalMs=15000,enablePilotStoc
      session:{organisationId,localUserId,cloudUserId,deviceId},
      isActive:()=>isActive(current)});
     if(!isActive(current)||queuedPilot.interrupted)return {interrupted:true};
+    lastPilotSuspension=queuedPilot.suspended?
+      {reason:queuedPilot.reason,operationId:queuedPilot.operationId}:null;
    }
    // The pilot projection is kept entirely separate from live inventory.
    const pilot=enablePilotStock
@@ -285,6 +288,7 @@ export function createSyncCoordinator({db,cloud,intervalMs=15000,enablePilotStoc
     auditOnly:true,stockMirroring:false,
     pilotProjectionEnabled:enablePilotStock,pilotCursor,
     pilotPending,pilotBlocked,pilotAcknowledged,
+    pilotSuspension:connected&&enablePilotStock?lastPilotSuspension:null,
     message:enablePilotStock
      ?'Separate QC-held cloud command pilot only; not sellable local stock'
      :'Audit notices only; inventory, ledgers and manufacturing data are NOT yet synchronized'};
