@@ -174,3 +174,25 @@ test('read-only operation lookup is scoped by authenticated cloud user and origi
   /Ambiguous cloud operation lookup receipt/i);
  assert.equal(calls.some(x=>x.path==='/rest/v1/rpc/smd_pilot_stock_command'),false);
 });
+
+test('malformed stock command receipt is explicitly ambiguous, not a retryable network fault',async()=>{
+ const config={url:'https://pilotmalformed.supabase.co',
+  publishableKey:'sb_publishable_'+('x'.repeat(35))};
+ const mock=async(url,options)=>{
+  const p=new URL(url).pathname;
+  const body=p==='/auth/v1/token'?{
+   access_token:'valid',refresh_token:'refresh',expires_in:3600,
+   user:{id:user,email:'operator@example.test'}
+  }:p==='/auth/v1/user'?{id:user,email:'operator@example.test'}:
+   p==='/rest/v1/rpc/smd_pilot_stock_command'?{
+    organisationId:other,operationId:op1,eventId:ev1,sequence:1,pilotOnly:true
+   }:null;
+  return new Response(JSON.stringify(body),{status:200,
+   headers:{'content-type':'application/json'}});
+ };
+ const client=createCloudClient(config,{fetchImpl:mock});
+ await client.signIn('operator@example.test','test');
+ await assert.rejects(()=>client.stockCommand(org,device,op1,{
+  kind:'RECEIVE',tagCode:item.tag_code
+ }),error=>error.code==='AMBIGUOUS_CLOUD_RECEIPT');
+});

@@ -12,7 +12,10 @@ export default function CloudSync({token,principal,api}){
   [blockedHasMore,setBlockedHasMore]=useState(false);
  const [email,setEmail]=useState(principal?.email||''),[password,setPassword]=useState('');
  const [working,setWorking]=useState(false),[error,setError]=useState('');
- const mounted=useRef(true),request=useRef(0),auditFlight=useRef(null);
+ const mounted=useRef(true),request=useRef(0),auditFlight=useRef(null),
+  auditIdentity=useRef(0),auditConnected=useRef(false),
+  blockedOffsetRef=useRef(blockedOffset),firstOffsetRender=useRef(true);
+ blockedOffsetRef.current=blockedOffset;
  const supported=!!window.smdDesktop?.syncStatus;
  async function refresh(){
   if(!supported||!token)return;
@@ -21,6 +24,13 @@ export default function CloudSync({token,principal,api}){
    const next=await window.smdDesktop.syncStatus(token);
    if(!mounted.current||id!==request.current)return;
    setStatus(next);
+   // A pairing transition invalidates ownership of any earlier audit read.
+   // Ordinary polling and pagination do NOT invalidate it.
+   if(auditConnected.current!==!!next.connected){
+    auditConnected.current=!!next.connected;
+    auditIdentity.current++;
+    auditFlight.current=null;
+   }
    // Local pilot queue and projection remain readable without internet.
    // Only the cloud audit inbox requires an active cloud pairing.
    if(next.connected){
@@ -28,12 +38,14 @@ export default function CloudSync({token,principal,api}){
     // Keep at most one audit request in flight; even a stalled cloud read
     // must not starve the local stock pilot view.
     if(!auditFlight.current){
+     const owner=auditIdentity.current;
      const pending=Promise.resolve().then(()=>api('/v1/sync/inbox?limit=20'));
      auditFlight.current=pending;
      void pending.then(result=>{
-       if(mounted.current&&id===request.current)setEvents(result.items||[]);
+       if(mounted.current&&owner===auditIdentity.current)
+        setEvents(result.items||[]);
      }).catch(()=>{
-       if(mounted.current&&id===request.current){
+       if(mounted.current&&owner===auditIdentity.current){
         setEvents([]);
         setError('Cloud audit inbox unavailable; local pilot records are still readable.');
        }
@@ -46,7 +58,7 @@ export default function CloudSync({token,principal,api}){
     const [preview,recent,rejected]=await Promise.allSettled([
       api('/v1/sync/pilot-stock?limit=20'),
       api('/v1/sync/pilot-requests?limit=25'),
-      api('/v1/sync/pilot-requests?state=BLOCKED&limit=25&offset='+blockedOffset)
+      api('/v1/sync/pilot-requests?state=BLOCKED&limit=25&offset='+blockedOffsetRef.current)
     ]);
     if(mounted.current&&id===request.current){
      if(preview.status==='fulfilled')setPilotItems(preview.value.items||[]);
@@ -64,15 +76,23 @@ export default function CloudSync({token,principal,api}){
    }
   }catch(e){if(mounted.current&&id===request.current)setError(e.message);}
  }
+ // Authentication owns the single-flight audit request, not pagination.
  useEffect(()=>{
-  mounted.current=true;
+  mounted.current=true;auditConnected.current=false;auditIdentity.current++;
   void refresh();
   const timer=setInterval(()=>void refresh(),10000);
-  return()=>{mounted.current=false;request.current++;
-   auditFlight.current=null;clearInterval(timer);};
- },[token,supported,blockedOffset]);
+  return()=>{
+   mounted.current=false;request.current++;auditIdentity.current++;
+   auditFlight.current=null;clearInterval(timer);
+  };
+ },[token,supported]);
+ useEffect(()=>{
+  if(firstOffsetRender.current){firstOffsetRender.current=false;return;}
+  if(mounted.current)void refresh();
+ },[blockedOffset]);
  async function connect(e){
   e.preventDefault();if(working)return;
+  auditIdentity.current++;auditFlight.current=null;
   setWorking(true);setError('');
   try{
    await window.smdDesktop.syncConnect({localToken:token,email,password});
@@ -88,7 +108,9 @@ export default function CloudSync({token,principal,api}){
   finally{setWorking(false);}
  }
  async function disconnect(){
-  if(working)return;setWorking(true);setError('');
+  if(working)return;
+  auditIdentity.current++;auditFlight.current=null;
+  setWorking(true);setError('');
   try{await window.smdDesktop.syncDisconnect(token);await refresh();}
   catch(e){setError(e.message||'Unable to disconnect cloud account');}
   finally{setWorking(false);}

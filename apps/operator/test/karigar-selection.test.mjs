@@ -1,4 +1,5 @@
 import test from 'node:test';
+import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import {canUseJobDetail,canApplyJobDetail,makeLotSearchParams} from '../src/karigar-selection.mjs';
 
@@ -23,4 +24,14 @@ test('bullion searches preserve their filter while moving through pages',()=>{
  assert.equal(next.get('cursor'),'eyJ2IjoyfQ');
  assert.throws(()=>makeLotSearchParams({cursor:'a/b'}),/cursor/);
  assert.throws(()=>makeLotSearchParams({limit:101}),/limit/);
+});
+
+test('changing the work-order filter does not cancel the active job detail request',()=>{
+ const jsx=readFileSync(new URL('../src/KarigarCustody.jsx',import.meta.url),'utf8');
+ const lifetime=jsx.match(/useEffect\(\(\)=>\{\s*alive\.current=true;[\s\S]*?\},\[api\]\);/);
+ const filter=jsx.match(/useEffect\(\(\)=>\{\s*void loadPage\(\);[\s\S]*?\},\[api,doneFilter\]\);/);
+ assert.ok(lifetime,'Component lifetime must have its own effect');
+ assert.ok(filter,'Job-filter refresh must have its own effect');
+ assert.ok(!filter[0].includes('detailSequence.current++'));
+ assert.ok(!filter[0].includes('alive.current=false'));
 });

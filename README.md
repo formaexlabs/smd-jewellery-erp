@@ -189,3 +189,20 @@ after the filter changes. Pure selection/cursor regression tests are in
 **Not verified on a Windows installer**: actual React build, keyboard/scroll
 behavior and tests against a disposable PostgreSQL dataset with 101+ lots
 remain release gates. Production remains untouched.
+
+## Stage 10 — Recovery and operator polling safety
+
+The cloud stock pilot now enforces ordered local command submission:
+an earlier pending request cannot be overtaken while it is waiting for its
+retry window. Read-only cloud recovery rotates through bounded pages of
+the original operation IDs so a committed result behind several still
+UNKNOWN entries remains discoverable. A malformed cloud command response
+is explicitly classified as an ambiguous outcome and never posted as a
+definitive rejection. Concurrent identical acknowledgement writes can be
+confirmed idempotently.
+
+Cloud audit results are owned by the connected session, not the most recent
+ten-second poll. Viewing more rejected requests does not cancel an audit
+read or start overlapping reads. All these changes remain staged on the
+unmerged PR: **no live Supabase migration, true Windows installer build,
+actual PostgreSQL integration or production enablement has been performed**.

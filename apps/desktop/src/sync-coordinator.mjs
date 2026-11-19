@@ -26,13 +26,13 @@ export function validateRemoteEvent(row,organisationId,expectedSequence){
 }
 export function createSyncCoordinator({db,cloud,intervalMs=15000,enablePilotStock=false,notify=()=>{}}){
  let active=null,busy=false,timer=null,epoch=0,lastError=null,lastSuccess=null,pairing=false;
- let lastPilotSuspension=null;
+ let lastPilotSuspension=null,pilotRecoveryCursor=null;
  const isActive=(current)=>active!==null&&epoch===current;
  const updateStatus=()=>notify({connected:!!active,busy,lastError,lastSuccess});
  const stop=()=>{
   epoch++;
   if(timer!==null)clearInterval(timer);
-  timer=null;active=null;busy=false;lastPilotSuspension=null;
+  timer=null;active=null;busy=false;lastPilotSuspension=null;pilotRecoveryCursor=null;
   cloud.disconnect();updateStatus();
  };
  const identityAllowed=(local)=>{
@@ -215,19 +215,27 @@ export function createSyncCoordinator({db,cloud,intervalMs=15000,enablePilotStoc
     // Read-only recovery happens FIRST, including when a locally downgraded
     // VIEWER must confirm their own earlier operation. It never posts stock.
     reconciledPilot=await reconcilePilotStock({db,cloud,
-     session:sourceIdentity,isActive:()=>isActive(current)});
+     session:sourceIdentity,isActive:()=>isActive(current),
+     cursor:pilotRecoveryCursor});
     if(!isActive(current)||reconciledPilot.interrupted)return {interrupted:true};
     if(reconciledPilot.suspended){
      lastPilotSuspension={reason:reconciledPilot.reason,
        operationId:reconciledPilot.operationId??null};
-    }else if(canPublish){
+    }else{
+     // Persist the page position across polling cycles; only the original
+     // operator's session can own this coordinator. stop() resets it.
+     pilotRecoveryCursor=reconciledPilot.nextCursor;
+    }
+    if(!reconciledPilot.suspended&&canPublish){
      // Only missing cloud receipts may be retried with their ORIGINAL IDs.
      queuedPilot=await flushPilotStock({db,cloud,
       session:sourceIdentity,isActive:()=>isActive(current)});
      if(!isActive(current)||queuedPilot.interrupted)return {interrupted:true};
      lastPilotSuspension=queuedPilot.suspended?
-       {reason:queuedPilot.reason,operationId:queuedPilot.operationId}:null;
-    }else{
+       {reason:queuedPilot.reason,operationId:queuedPilot.operationId}:
+       queuedPilot.deferred?
+       {reason:'EARLIER_OPERATION_RETRY_DELAY',operationId:queuedPilot.operationId}:null;
+    }else if(!reconciledPilot.suspended){
      lastPilotSuspension=null;
     }
    }

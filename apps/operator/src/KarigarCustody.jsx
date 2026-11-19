@@ -56,10 +56,18 @@ export default function KarigarCustody({api,canWrite,isAdmin,onNotice}){
    selectedJobId:selectedRef.current,requestSequence:seq,
    currentSequence:detailSequence.current,alive:alive.current}))setError(e.message);}
  }
+ // Component lifetime and list-filter lifetime are different. Filtering
+ // jobs must NEVER cancel a selected job's outstanding detail request.
  useEffect(()=>{
-  alive.current=true;loadPage();
-  return()=>{alive.current=false;sequence.current++;detailSequence.current++;
-   dialogSequence.current++;lotSequence.current++;};
+  alive.current=true;
+  return()=>{
+   alive.current=false;sequence.current++;detailSequence.current++;
+   dialogSequence.current++;lotSequence.current++;
+  };
+ },[api]);
+ useEffect(()=>{
+  void loadPage();
+  return()=>{sequence.current++;};
  },[api,doneFilter]);
  useEffect(()=>{setDetail(null);loadDetail(selectedId);return()=>{detailSequence.current++;};},[api,selectedId]);
  useEffect(()=>{

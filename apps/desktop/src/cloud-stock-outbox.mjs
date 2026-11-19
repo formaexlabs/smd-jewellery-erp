@@ -107,14 +107,20 @@ export async function flushPilotStock({db,cloud,session,isActive=()=>true,limit=
  const actor=[session.organisationId,session.localUserId,
     session.cloudUserId,session.deviceId];
  const pending=(await db.query(
-  'SELECT operation_id,command,attempts FROM smd_cloud_stock_command_outbox '+
+  'SELECT operation_id,command,attempts,(next_attempt_at<=now()) AS ready '+ 
+  'FROM smd_cloud_stock_command_outbox '+
   "WHERE organisation_id=$1 AND local_user_id=$2 AND cloud_user_id=$3 AND device_id=$4 "+
-  "AND state='PENDING' AND next_attempt_at<=now() "+
+  "AND state='PENDING' "+
   'ORDER BY created_at,operation_id LIMIT $5',
   [...actor,Math.min(25,Math.max(1,limit))])).rows;
  let acked=0,blocked=0,retried=0;
  for(const item of pending){
   if(!isActive())return {interrupted:true,acked,blocked,retried};
+  // Order is defined by creation time+operation ID across ALL pending rows.
+  // A previously dispatched request waiting for its retry window must
+  // prevent subsequent unconfirmed commands from overtaking it.
+  if(item.ready===false)return {deferred:true,
+    operationId:item.operation_id,acked,blocked,retried,pilotOnly:true};
   try{
    // Recheck local membership immediately before EACH outgoing command.
    // A role decision made at the start of a sync cycle can become stale
@@ -161,10 +167,26 @@ export async function flushPilotStock({db,cloud,session,isActive=()=>true,limit=
     "WHERE organisation_id=$1 AND local_user_id=$2 AND cloud_user_id=$3 "+
     "AND device_id=$4 AND operation_id=$5 AND state='PENDING'",
     [...actor,item.operation_id,receipt.sequence,JSON.stringify(receipt)]);
-   if(response.rowCount!==1)throw Error('Queued operation changed during cloud acknowledgement');
+   if(response.rowCount!==1){
+    // Another local sync loop might have stored the identical cloud ACK.
+    // Re-read that exact operation before treating the race as a failure.
+    const existing=(await db.query(
+     'SELECT state,cloud_sequence FROM smd_cloud_stock_command_outbox '+
+     'WHERE organisation_id=$1 AND local_user_id=$2 AND cloud_user_id=$3 '+
+     'AND device_id=$4 AND operation_id=$5',
+     [...actor,item.operation_id])).rows[0];
+    if(existing?.state!=='ACKED'||Number(existing.cloud_sequence)!==receipt.sequence)
+     throw Error('Queued operation changed during cloud acknowledgement');
+   }
    acked++;
   }catch(error){
    if(!isActive())return {interrupted:true,acked,blocked,retried};
+   // The cloud server might already have committed. The HTTP client
+   // explicitly tags malformed receipts so an unknown outcome cannot
+   // be mistaken for a retryable network failure or a cloud rejection.
+   if(error?.code==='AMBIGUOUS_CLOUD_RECEIPT')
+    return {suspended:true,reason:'AMBIGUOUS_CLOUD_RECEIPT',
+      operationId:item.operation_id,acked,blocked,retried,pilotOnly:true};
    if([401,403,404].includes(Number(error?.status))){
     // A lost ACK followed by account revocation or a missing RPC cannot
     // establish whether the original command was committed. Preserve it
@@ -193,7 +215,7 @@ export async function flushPilotStock({db,cloud,session,isActive=()=>true,limit=
 // Resolve a possibly committed request WITHOUT posting a second command.
 // A cloud NULL means "unknown", not rejection. Active VIEWER operators may
 // reconcile their own original cloud operation, but cannot send new writes.
-export async function reconcilePilotStock({db,cloud,session,isActive=()=>true,limit=12}){
+export async function reconcilePilotStock({db,cloud,session,isActive=()=>true,limit=12,cursor=null}){
  if(!session||!UUID.test(session.organisationId||'')||
    !UUID.test(session.localUserId||'')||
    !UUID.test(session.cloudUserId||'')||
@@ -213,12 +235,22 @@ export async function reconcilePilotStock({db,cloud,session,isActive=()=>true,li
     typeof permission.email!=='string'||
     permission.email!==permission.cloud_email)
    return {suspended:true,reason:'LOCAL_ACCESS_CHANGED',pilotOnly:true};
+ // A bounded, rotating keyset scan prevents UNKNOWN operations in the
+ // first page from starving later cloud-confirmed receipts. A cursor is
+ // local in-memory ordering metadata, never an authority for financial state.
+ if(cursor!==null&&(!cursor||typeof cursor.created_at!=='string'||
+    !UUID.test(cursor.operation_id||'')||
+    Number.isNaN(Date.parse(cursor.created_at))))
+  throw Error('Invalid pilot reconciliation cursor');
+ const size=Math.min(25,Math.max(1,limit));
  const pending=(await db.query(
-   'SELECT operation_id FROM smd_cloud_stock_command_outbox '+
+   'SELECT operation_id,created_at::text AS cursor_created_at '+
+   'FROM smd_cloud_stock_command_outbox '+
    'WHERE organisation_id=$1 AND local_user_id=$2 AND cloud_user_id=$3 '+
    "AND device_id=$4 AND state='PENDING' "+
-   'ORDER BY created_at,operation_id LIMIT $5',
-   [...actor,Math.min(25,Math.max(1,limit))])).rows;
+   'AND ($5::timestamptz IS NULL OR (created_at,operation_id)>($5::timestamptz,$6::uuid)) '+
+   'ORDER BY created_at,operation_id LIMIT $7',
+   [...actor,cursor?.created_at??null,cursor?.operation_id??null,size])).rows;
  let acknowledged=0,unknown=0;
  for(const entry of pending){
   if(!isActive())return {interrupted:true,acknowledged,unknown,pilotOnly:true};
@@ -260,5 +292,13 @@ export async function reconcilePilotStock({db,cloud,session,isActive=()=>true,li
   }
   acknowledged++;
  }
- return {acknowledged,unknown,pilotOnly:true};
+ // The next cycle scans the next page even if earlier rows still return
+ // UNKNOWN. When this page is shorter than the limit, restart from head.
+ const last=pending.at(-1);
+ const nextCursor=pending.length===size&&last?
+   {created_at:last.cursor_created_at,operation_id:last.operation_id}:null;
+ if(nextCursor&&(typeof nextCursor.created_at!=='string'||
+    Number.isNaN(Date.parse(nextCursor.created_at))))
+   throw Error('Cloud recovery cursor missing database timestamp');
+ return {acknowledged,unknown,nextCursor,pilotOnly:true};
 }

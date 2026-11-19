@@ -260,8 +260,8 @@ function lookupFixture({cloudReceipt=true,role='VIEWER',fail=null}={}){
   if(sql.includes('SELECT m.active AS member_active'))
     return {rows:[{member_active:true,user_active:true,role,
      email:local.email,cloud_email:local.email}]};
-  if(sql.includes('SELECT operation_id FROM smd_cloud_stock_command_outbox'))
-    return {rows:[{operation_id:op}]};
+  if(sql.includes('SELECT operation_id,created_at::text AS cursor_created_at'))
+    return {rows:[{operation_id:op,cursor_created_at:'2026-11-19 16:00:00+00'}]};
   if(sql.startsWith('UPDATE smd_cloud_stock_command_outbox'))
     return {rowCount:1,rows:[]};
   throw Error('Unexpected database query '+sql);
@@ -330,8 +330,8 @@ test('concurrent identical ACK is idempotent during read-only recovery',async()=
   fixture.statements.push({sql,params});
   if(sql.includes('SELECT m.active AS member_active'))
    return {rows:[{member_active:true,user_active:true,email:local.email,cloud_email:local.email}]};
-  if(sql.includes('SELECT operation_id FROM smd_cloud_stock_command_outbox'))
-   return {rows:[{operation_id:op}]};
+  if(sql.includes('SELECT operation_id,created_at::text AS cursor_created_at'))
+   return {rows:[{operation_id:op,cursor_created_at:'2026-11-19 16:00:00+00'}]};
   if(sql.startsWith('UPDATE smd_cloud_stock_command_outbox'))
    return {rowCount:0,rows:[]};
   if(sql.startsWith('SELECT state,cloud_sequence FROM smd_cloud_stock_command_outbox'))
@@ -341,4 +341,103 @@ test('concurrent identical ACK is idempotent during read-only recovery',async()=
  const result=await reconcilePilotStock({
   db:fixture.db,cloud:fixture.cloud,session:fixture.session});
  assert.equal(result.acknowledged,1);
+});
+
+test('older pending command in backoff blocks later due stock commands',async()=>{
+ const fixture=flushFixture();
+ const later='66666666-6666-4666-8666-666666666666';
+ fixture.db.query=async(sql,params)=>{
+  fixture.queries.push({sql,params});
+  if(sql.includes('SELECT operation_id,command,attempts'))
+   return {rows:[
+    {operation_id:op,command:receipt,attempts:1,ready:false},
+    {operation_id:later,command:receipt,attempts:0,ready:true}
+   ]};
+  return {rowCount:1,rows:[]};
+ };
+ const result=await flushPilotStock({
+  db:fixture.db,cloud:fixture.cloud,session:fixture.session});
+ assert.equal(result.deferred,true);
+ assert.equal(result.operationId,op);
+ assert.equal(fixture.cloudCalls.length,0);
+ assert.ok(!fixture.queries.some(x=>x.sql.includes('UPDATE smd_cloud_stock_command_outbox')));
+});
+
+test('client-tagged ambiguous receipt suspends without a retry or rejection write',async()=>{
+ const fixture=flushFixture({
+  error:Object.assign(Error('Invalid authoritative stock command receipt'),
+    {code:'AMBIGUOUS_CLOUD_RECEIPT'})
+ });
+ const result=await flushPilotStock({
+  db:fixture.db,cloud:fixture.cloud,session:fixture.session});
+ assert.equal(result.suspended,true);
+ assert.equal(result.reason,'AMBIGUOUS_CLOUD_RECEIPT');
+ assert.equal(result.operationId,op);
+ assert.equal(result.blocked,0);
+ assert.equal(result.retried,0);
+ assert.ok(!fixture.queries.some(x=>x.sql.includes('UPDATE smd_cloud_stock_command_outbox')));
+});
+
+test('thirteenth committed operation is recovered after twelve unknown receipts',async()=>{
+ const event='77777777-7777-4777-8777-777777777777';
+ const makeId=i=>'aaaaaaaa-aaaa-4aaa-8aaa-'+String(i).padStart(12,'0');
+ const rows=Array.from({length:13},(_,i)=>({
+  operation_id:makeId(i+1),
+  cursor_created_at:'2026-11-19 16:00:'+String(i+1).padStart(2,'0')+'+00'
+ }));
+ const calls=[],statements=[];
+ const db={query:async(sql,params)=>{
+  statements.push({sql,params});
+  if(sql.includes('SELECT m.active AS member_active'))
+   return {rows:[{member_active:true,user_active:true,
+    email:local.email,cloud_email:local.email}]};
+  if(sql.includes('SELECT operation_id,created_at::text AS cursor_created_at'))
+   return {rows:params[4]===null?rows.slice(0,12):rows.slice(12)};
+  if(sql.startsWith('UPDATE smd_cloud_stock_command_outbox'))
+   return {rowCount:1,rows:[]};
+  throw Error('Unexpected local SQL '+sql);
+ }};
+ const cloud={stockOperationStatus:async(_,__,operationId)=>{
+  calls.push(operationId);
+  if(operationId!==rows[12].operation_id)return null;
+  return {organisationId:org,operationId,
+    eventId:event,sequence:13,pilotOnly:true};
+ }};
+ const session={organisationId:org,localUserId:user,
+  cloudUserId:cloudUser,deviceId:device};
+ const first=await reconcilePilotStock({
+  db,cloud,session,limit:12});
+ assert.equal(first.unknown,12);
+ assert.equal(first.acknowledged,0);
+ assert.equal(first.nextCursor.operation_id,rows[11].operation_id);
+ const second=await reconcilePilotStock({
+  db,cloud,session,limit:12,cursor:first.nextCursor});
+ assert.equal(second.acknowledged,1);
+ assert.equal(second.unknown,0);
+ assert.equal(second.nextCursor,null);
+ assert.equal(calls.length,13);
+ assert.ok(statements.some(x=>x.sql.includes("state='ACKED'")));
+ assert.ok(!statements.some(x=>x.sql.includes('inventory_items')));
+});
+
+test('concurrent identical local ACK is safe when another worker won the update',async()=>{
+ const fixture=flushFixture();
+ fixture.db.query=async(sql,params)=>{
+  fixture.queries.push({sql,params});
+  if(sql.includes('SELECT operation_id,command,attempts'))
+   return {rows:[{operation_id:op,command:receipt,attempts:0,ready:true}]};
+  if(sql.includes('SELECT m.active AS member_active'))
+   return {rows:[{member_active:true,role:'STOCK_OPERATOR',
+    user_active:true,email:local.email,cloud_email:local.email}]};
+  if(sql.startsWith('UPDATE smd_cloud_stock_command_outbox'))
+   return {rowCount:0,rows:[]};
+  if(sql.startsWith('SELECT state,cloud_sequence FROM smd_cloud_stock_command_outbox'))
+   return {rows:[{state:'ACKED',cloud_sequence:'1'}]};
+  throw Error('Unexpected SQL '+sql);
+ };
+ const result=await flushPilotStock({
+  db:fixture.db,cloud:fixture.cloud,session:fixture.session});
+ assert.equal(result.acked,1);
+ assert.equal(result.blocked,0);
+ assert.equal(fixture.cloudCalls.length,1);
 });

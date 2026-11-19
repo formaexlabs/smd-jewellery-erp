@@ -145,3 +145,26 @@ The pilot is disabled in installed EXEs. A real Supabase test project,
 RLS verification, local PostgreSQL integration and multi-device crash
 testing are mandatory before activating these recovery semantics in a
 customer installation.
+
+## Stage 10 — Do not overtake unresolved stock commands
+
+The local pilot sends pending commands in durable creation order. It must
+inspect the oldest PENDING request **even when its backoff time has not
+arrived**. A delayed earlier request blocks all later submissions until the
+original unchanged operation ID is eligible and handled. A malformed cloud
+ACK is an ambiguous result, not a transient error: do not retry or mark it
+BLOCKED until an authorized read-only lookup establishes what committed.
+
+Read-only reconciliation uses bounded keyset pages ordered by
+`(created_at,operation_id)` and preserves the current page cursor for the
+original connected operator across polling cycles. Reconciliation may ACK
+a later already-confirmed operation without creating new stock, even while
+earlier records are unresolved. The cursor resets on disconnect and wraps to
+the beginning after the last page. No global ordering or accounting
+correctness may be inferred from this development pilot.
+
+The Windows cloud audit inbox has a session-owned single-flight fetch
+independent of the latest ten-second status poll and blocked-request page
+offset. Only sign-out/pairing changes or component unmount invalidate the
+audit ownership. Pending local stock views remain available during a
+stalled cloud audit request.

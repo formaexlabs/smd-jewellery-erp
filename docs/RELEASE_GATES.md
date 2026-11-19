@@ -133,3 +133,23 @@ Current status: foundation phase. A login and working internal inventory registe
       the current result/version must be explicitly reselected
 - [ ] Run `apps/operator/test/karigar-selection.test.mjs` and compile
       the actual React/Vite Windows operator build before merging
+
+## Stage 10 — Ordered cloud command and recovery-poll safety
+
+- [ ] Test two queued requests when the earlier PENDING request has a future
+  `next_attempt_at`. The later request must not be sent or ACKed.
+- [ ] Test twelve UNKNOWN receipts preceding a thirteenth committed operation.
+  Bounded read-only recovery must reach and acknowledge that thirteenth ID
+  within subsequent polling cycles even for a VIEWER.
+- [ ] Test original retry ID with malformed/mismatched cloud acknowledgement.
+  Keep PENDING and suspend dispatch, with no automatic retry, replacement ID
+  or false BLOCKED status.
+- [ ] Race two authorized local sync loops accepting the same cloud ACK.
+  A verified identical ACK is idempotent; a different sequence must fail.
+- [ ] Verify cloud audit fetch finishing after a ten-second poll updates audit
+  notices for the same pairing, and conflict pagination does not cancel or
+  duplicate in-flight audit reads.
+- [ ] Filter karigar work orders while a selected job detail fetch is in
+  flight; the chosen job must still render after the filter change.
+- [ ] Run all Node, PostgreSQL, Supabase RLS and Windows/Electron UI checks on
+  disposable test environments before merging or enabling synchronization.

@@ -151,7 +151,8 @@ export function createCloudClient(config,{fetchImpl=fetch,timeoutMs=12000}={}){
       !UUID.test(result.eventId||'')||
       !Number.isSafeInteger(Number(result.sequence))||Number(result.sequence)<1||
       !result.pilotOnly)
-    throw new Error('Invalid authoritative stock command receipt');
+    throw Object.assign(new Error('Invalid authoritative stock command receipt'),
+      {code:'AMBIGUOUS_CLOUD_RECEIPT'});
    return result;
   },
   // Read-only lookup of the ORIGINAL committed operation ID. A missing
