@@ -78,10 +78,10 @@ export function StockRegister({ stock, selectedTag, onSelect }: Props) {
   const sortHeader = (field: StockSort, title: string) => {
     const first = sortRules[0];
     const active = first?.field === field;
-    return <th scope="col" aria-sort={active ? (first.direction === 'asc' ? 'ascending' : 'descending') : 'none'}>
+    return <th scope="col" aria-sort={active ? (first?.direction === 'asc' ? 'ascending' : 'descending') : 'none'}>
       <button type="button" className="stock-head-sort" onClick={() => columnSort(field)}
         title={'Sort by ' + title + '; switches to one sorting priority'}>
-        {title}<span className="sort-arrow" aria-hidden="true">{active ? first.direction === 'asc' ? '↑' : '↓' : '↕'}</span>
+        {title}<span className="sort-arrow" aria-hidden="true">{active ? first?.direction === 'asc' ? '↑' : '↓' : '↕'}</span>
       </button>
     </th>;
   };
