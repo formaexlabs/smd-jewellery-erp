@@ -42,7 +42,8 @@ export async function verifyCoreLocalSchema(db){
 
  const triggerNames=CORE_IMMUTABLE_TRIGGERS.map(([,name])=>name);
  const triggerResult=await db.query(`SELECT c.relname AS table_name,t.tgname AS trigger_name,
-  t.tgenabled AS enabled,p.proname AS function_name,nf.nspname AS function_schema
+  t.tgenabled AS enabled,t.tgtype AS trigger_type,
+  p.proname AS function_name,nf.nspname AS function_schema
   FROM pg_catalog.pg_trigger t
   JOIN pg_catalog.pg_class c ON c.oid=t.tgrelid
   JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace
@@ -51,7 +52,8 @@ export async function verifyCoreLocalSchema(db){
   WHERE n.nspname='public' AND NOT t.tgisinternal
     AND t.tgname=ANY($1::text[])`,[triggerNames]);
  const enabled=new Set((triggerResult.rows??[]).filter(r=>
-  ['O','A'].includes(r.enabled)&&r.function_name==='smd_block_posted_changes'&&
+  ['O','A'].includes(r.enabled)&&Number(r.trigger_type)===27&&
+  r.function_name==='smd_block_posted_changes'&&
   r.function_schema==='public').map(r=>r.table_name+'/'+r.trigger_name));
  const missingTriggers=CORE_IMMUTABLE_TRIGGERS
   .filter(([table,trigger])=>!enabled.has(table+'/'+trigger))
