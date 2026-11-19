@@ -153,3 +153,12 @@ Current status: foundation phase. A login and working internal inventory registe
   flight; the chosen job must still render after the filter change.
 - [ ] Run all Node, PostgreSQL, Supabase RLS and Windows/Electron UI checks on
   disposable test environments before merging or enabling synchronization.
+
+## Supabase legacy-access inspection and staging gates (19 November 2026)
+
+- [x] Verified that 30 legacy erp tables lack RLS but have no anon/authenticated schema USAGE or direct SELECT grants
+- [x] Verified that five erp_control tables have RLS enabled and no direct client schema grants
+- [ ] Establish a disposable, independent SMD Supabase staging project for all canonical cloud-sync integration tests
+- [ ] Review leaked-password protection for SMD Supabase Auth
+- [ ] Design per-tenant legacy RLS and test policies BEFORE any access-grant migration
+- [ ] Verify Windows installer/renderer never contains service-role keys or direct production database credentials
