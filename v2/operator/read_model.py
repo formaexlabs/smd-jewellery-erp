@@ -21,6 +21,13 @@ _SORTS = {
 }
 _STATUSES = {"DRAFT", "ISSUED", "PARTIAL", "CLOSED"}
 
+_PROFILE_FIELDS = (
+    "jewellery_type", "category", "metal", "purity", "design_code", "collection",
+    "gross_weight_g", "net_weight_g", "location", "hallmark",
+    "stone_origin", "stone_shape", "stone_count", "stone_colour", "stone_clarity",
+    "certificate_lab", "certificate_number",
+)
+
 
 class InventoryReadModel:
     """No writes: opens the recognized SQLite file with URI mode=ro/query_only."""
@@ -70,17 +77,16 @@ class InventoryReadModel:
         if not available:
             return {}
         profiles: dict[str, dict] = {}
+        allowed_columns = "tag," + ",".join(_PROFILE_FIELDS)
         for offset in range(0, len(tags), 400):
             batch = tags[offset:offset + 400]
             marks = ",".join("?" for _ in batch)
             rows = db.execute(
-                f"SELECT * FROM catalogue_profiles WHERE tenant_id=? AND tag IN ({marks})",
+                f"SELECT {allowed_columns} FROM catalogue_profiles WHERE tenant_id=? AND tag IN ({marks})",
                 [tenant, *batch],
             ).fetchall()
             for row in rows:
-                profiles[row["tag"]] = {
-                    key: row[key] for key in row.keys() if key not in ("tenant_id", "tag")
-                }
+                profiles[row["tag"]] = {key: row[key] for key in _PROFILE_FIELDS}
         return profiles
 
     @staticmethod
