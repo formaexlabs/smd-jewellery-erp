@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { StockRow } from '../types';
 import { formatPaise } from '../types';
-import { DEFAULT_FILTERS, DEFAULT_SORT_RULES, facets, filterStock, sortStockDetailed, validRange } from '../inventoryQuery';
+import { DEFAULT_FILTERS, DEFAULT_SORT_RULES, SORT_FIELDS, facets, filterStock, sortStockDetailed, validRange } from '../inventoryQuery';
 import type { StockFilters, SortRule, StockSort } from '../inventoryQuery';
 import { StockPhotoPreview } from './StockPhotoPreview';
 import { StockSortBuilder } from './StockSortBuilder';
@@ -97,7 +97,7 @@ export function StockRegister({ stock, selectedTag, onSelect }: Props) {
 
   return <section className="main-panel" aria-label="Jewellery stock register">
     <div className="panel-heading"><div>
-      <h2>Stock register</h2>
+      <h2>Individual stock articles</h2>
       <p>One row per physical tag · recorded catalogue facts and custody</p>
     </div><span className="count">{filtered.length.toLocaleString('en-IN')} of {stock.length.toLocaleString('en-IN')} tags</span></div>
 
@@ -123,9 +123,19 @@ export function StockRegister({ stock, selectedTag, onSelect }: Props) {
         {density === 'compact' ? 'Comfortable rows' : 'Compact rows'}</button>
     </div>
 
-    <StockSortBuilder rules={sortRules} onChange={next => { setSortRules(next); setPage(0); }}/>
+    <details className="sort-collapse">
+      <summary>
+        <span className="sort-summary-label">Detailed sorting</span>
+        <span className="sort-summary-current">
+          {sortRules.map(rule => (SORT_FIELDS.find(field => field.field === rule.field)?.label ?? rule.field)
+            + (rule.direction === 'asc' ? ' ↑' : ' ↓')).join('  ·  ')}
+        </span>
+        <span className="sort-summary-hint">Customize priorities</span>
+      </summary>
+      <StockSortBuilder rules={sortRules} onChange={next => { setSortRules(next); setPage(0); }}/>
+    </details>
     <details className="advanced-filters">
-      <summary>Gold & diamond filters <span className="filter-summary">Category · metal · purity · carats · photo</span></summary>
+      <summary>Gold & diamond filters <span className="filter-summary">Category · purity · carats · location · photos</span></summary>
       <div className="advanced-grid">
         {selectFilter('jewellery_type', 'jewelleryType', 'Jewellery type')}
         {selectFilter('category', 'category', 'Category')}
