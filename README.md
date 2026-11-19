@@ -1,12 +1,27 @@
-# SMD Jewellery ERP — new production foundation
+# SMD Jewellery ERP — Windows desktop software foundation
 
-This is a **clean rebuild** of SMD Jewellery ERP following the Zaveri Bazar / SJE+ functional specification. The former Flask/Python desktop experiments, fictional stock screens and prototype vouchers are not part of this tree. Their Git history is retained for recovery, but nothing here imports their implementation.
+This is a **clean Windows desktop software rebuild**, not a public website, following the Zaveri Bazar / SJE+ functional specification. The former Flask/Python desktop experiments, fictional stock screens and prototype vouchers are not part of this tree. Their Git history is retained for recovery, but nothing here imports their implementation.
 
 The approved transparent SMD navy-and-gold wordmark is the single reused application asset: `apps/operator/public/smd-logo.png`.
 
 **Current foundation:** organisation-scoped jewellery and loose-stone registers; audited stone and bullion source allocations; a physical bullion-lot register; and karigar custody jobs with exact-weight issues, returns and outstanding-material reconciliation. An iOS-inspired operator UI uses only real database data. There is no demo data, simulated billing, imaginary metal balances, or false production-ready designation.
 
-**Not implemented yet:** financial valuations, end-to-end manufacturing and finished-goods/ghat reconciliation, material reversal and scrap/refining, Jangad, monetary and fine-metal *obligation* ledgers, invoice/GST, Excel migration, offline replication, RFID and installer. These will require their own transactionally complete modules before customer release.
+**Not implemented yet:** financial valuations, complete ghat/labour/manufacturing accounting, material reversal and scrap assay/refining, Jangad, monetary and fine-metal obligation ledgers, invoice/GST, Excel migration, multi-PC/offline replication, RFID, an automated local-database installer and a signed customer installer. These will require their own transactionally complete modules before customer release.
+
+## Windows desktop application (not a hosted website)
+
+The customer-facing product is **SMD Jewellery ERP for Windows**. The React operator screens are application UI rendered inside a locked-down native Electron window, **not** a hosted web application. An embedded Fastify business engine handles local IPC requests without listening on an HTTP port. In ordinary installed mode, the operator UI is loaded from packaged files and requires no Vercel deployment, browser tab, DNS, or internet connection.
+
+**Development preview:** the desktop host and first-run local database connection are implemented in `apps/desktop`. The connection URL is restricted to loopback PostgreSQL and stored with Electron's Windows protected storage. PostgreSQL 16+ and the five SMD migrations must currently be installed/provisioned separately. The EXE is **not self-contained yet**.
+
+- `npm run dev:operator` + `npm run dev:desktop`: local development in the native desktop window (two terminals)
+- `npm run test:desktop`: local desktop trust-boundary tests, no external services
+- `npm run desktop:stage`: compile UI and assemble Electron + local API without secrets, databases or customer records
+- `npm run desktop:win`: manual **Windows-only** NSIS installer build (requires installed dependencies); output targets `release/`
+
+**Do not distribute the resulting setup EXE to customers yet.** It remains an unsigned preview until the icon, signed installer, PostgreSQL service provisioner, encrypted/integrity-tested backups and restore drills, migration/update safeguards, accessibility, real Windows build and end-to-end production UAT are complete. There is no automatic cloud sync, remote database connection, or Vercel requirement for the desktop ERP. For multi-terminal shop operations, a separately designed on-premise branch server and authenticated LAN architecture will be required; the current software is intentionally local-single-computer.
+
+See `docs/DESKTOP_ARCHITECTURE.md` for the explicit desktop security and release contract.
 
 ## Prerequisites
 - Node.js 22.12+ and npm
@@ -18,8 +33,8 @@ The approved transparent SMD navy-and-gold wordmark is the single reused applica
 2. Create a **new, empty** dedicated PostgreSQL development database. Export its `DATABASE_URL` in the shell before running `psql`. Apply **all five** SQL migrations below, in order, with `psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f <migration>` (replace `<migration>` with the path). Never target an existing production or legacy ERP database.
 3. Copy `.env.example` to `apps/api/.env` and set the same `DATABASE_URL` plus `SMD_ALLOWED_ORIGIN`.
 4. Set `SMD_ADMIN_EMAIL`, `SMD_ADMIN_PASSWORD` (minimum 12 characters), `SMD_ORG_NAME` in your local environment; run `npm run bootstrap:admin`. Then clear the password environment variable.
-5. In two terminals run `npm run dev:api` and `npm run dev:web`. Open http://localhost:5173.
-6. Run `npm test` and `npm run build`. The PostgreSQL integration tests only run when explicitly configured as below.
+5. For **desktop UI development only**, start `npm run dev:operator` in one terminal and `npm run dev:desktop` in another. Vite serves only the local development UI; Electron is the product window. Set `DATABASE_URL` in the desktop process environment or enter the local connection in its first-run setup. For API-only debugging, `npm run dev:api` is available separately; do not expose it publicly.
+6. Run `npm run test:desktop`, `npm test`, and `npm run build`. Database integration tests only run when configured as below.
 
 There is no public self-registration. The backend checks roles and organisation ownership, and revalidates active write permissions within idempotent stock transactions. No remote services are provisioned automatically by this repository.
 

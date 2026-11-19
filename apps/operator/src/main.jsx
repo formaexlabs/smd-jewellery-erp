@@ -20,7 +20,7 @@ const categories=['Rings','Necklaces','Earrings','Bangles','Bracelets','Pendants
 const blank={tagCode:'',description:'',category:'Rings',metal:'GOLD',purityPermille:'916.0',grossWeightG:'',deductionWeightG:'0',location:''};
 const weights=v=>v==null?'—':String(v)+' g';
 const now=iso=>new Date(iso).toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'});
-function Logo(){return <img className="wordmark" src="/smd-logo.png" alt="S. Mahendrakumar Devichand"/>;}
+function Logo(){return <img className="wordmark" src={import.meta.env.BASE_URL+'smd-logo.png'} alt="S. Mahendrakumar Devichand"/>;}
 function IconButton({onClick,title,children}){return <button className="icon-btn" title={title} aria-label={title} onClick={onClick}>{children}</button>;}
 
 function App(){
@@ -33,9 +33,28 @@ function App(){
  const tokenRef=useRef(token);tokenRef.current=token;
  const api=useCallback(async(path,opts={},authOverride)=>{
   const auth=authOverride===undefined?tokenRef.current:authOverride;
-  const response=await fetch(path,{...opts,headers:{...(opts.body?{'Content-Type':'application/json'}:{}),...(auth?{Authorization:'Bearer '+auth}:{}),...(opts.headers||{})},cache:'no-store'});
-  const data=await response.json().catch(()=>({}));
-  if(!response.ok)throw new Error(data.error || (data.details?.map(i=>i.message).join('; ')) || 'Request failed');
+  let data,status;
+  if(window.smdDesktop?.request){
+    // Installed Windows build: call Fastify through validated local IPC.
+    // No renderer network access and no HTTP listener.
+    const result=await window.smdDesktop.request({
+      path,method:opts.method||'GET',body:opts.body??null,
+      authorization:auth||null,idempotencyKey:
+        opts.headers?.['Idempotency-Key']??opts.headers?.['idempotency-key']??null
+    });
+    data=result.data??{};status=result.statusCode;
+  }else{
+    if(location.protocol==='file:')throw new Error('Secure desktop bridge unavailable');
+    // Browser transport exists only for local Vite development.
+    const response=await fetch(path,{...opts,headers:{
+      ...(opts.body?{'Content-Type':'application/json'}:{}),
+      ...(auth?{Authorization:'Bearer '+auth}:{}),
+      ...(opts.headers||{})
+    },cache:'no-store'});
+    data=await response.json().catch(()=>({}));status=response.status;
+  }
+  if(status<200||status>=300)
+    throw new Error(data.error || (data.details?.map(i=>i.message).join('; ')) || 'Request failed');
   return data;
  },[]);
  async function loadPage(auth=token,search=q,selection=category,status=statusFilter,cursor=null,epoch=sessionEpoch.current) {

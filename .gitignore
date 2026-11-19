@@ -26,3 +26,9 @@ private-data/
 certs/
 secrets/
 uploads/
+
+# Generated Windows desktop staging and installers
+apps/desktop/release-app/
+release/
+*.exe
+*.msi

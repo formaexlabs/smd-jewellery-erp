@@ -38,3 +38,15 @@ Current status: foundation phase. A login and working internal inventory registe
 - [ ] Define truly independent process-loss approval, maximum tolerances, maker-checker, documented scrap assaying and reconciliation ownership
 - [ ] Integrate production labour, karigar rates, contractual ghat/wastage, melting, alloy mixing, stone BOM, net/fine metal obligations and INR journals
 - [ ] Run real Vite/React production build plus screen-reader/keyboard/touch UAT on the latest iOS-inspired materials and manufacturing interfaces
+
+## Windows desktop software release gates
+
+- [ ] Run `npm run test:desktop` and actual Electron smoke tests in a clean Windows 11 user profile, not only a browser preview
+- [ ] Run `npm run desktop:win` on Windows and verify signed installer install, upgrade, uninstall, rollback and branded taskbar/EXE icon
+- [ ] Package a supported local PostgreSQL provisioning workflow and restricted service account without relying on separate manual SQL instructions
+- [ ] Implement encrypted, integrity-verified, scheduled local backups and restore drills, with explicit customer ownership and offline retention settings
+- [ ] Verify Electron isolation: no Node in renderer, safe IPC allowlist, no external URLs, no HTTP listener, permissions denied and safe encrypted configuration
+- [ ] Verify offline startup and CRUD, power-loss recovery, interrupted transaction rollback, concurrent local operators and negative authentication cases
+- [ ] Decide whether to support on-premise multi-terminal LAN access; current host deliberately rejects remote database connections
+- [ ] Test Windows printers, thermal labels, barcode/HUID scanners, display scaling, keyboard shortcuts, touch targets and accessibility
+- [ ] Never promote any hosted Vercel preview as the released SMD ERP application

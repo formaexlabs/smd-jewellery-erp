@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-src 'none'">
+<title>SMD ERP — Local Setup</title>
+<style>
+:root{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;color:#213b4e;background:#f4f6f8;color-scheme:light}
+*{box-sizing:border-box}body{min-height:100vh;margin:0;background:radial-gradient(circle at 82% 10%,#e8f1f6 0,transparent 46%),#f4f6f8;display:grid;place-items:center;padding:28px}
+.shell{width:min(740px,100%);background:rgba(255,255,255,.96);border:1px solid #e0e8ed;border-radius:25px;box-shadow:0 20px 70px #203b5021;overflow:hidden}
+.brand{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #e6ecf0;padding:23px 32px}
+.brand img{height:60px;max-width:170px;object-fit:contain}.brand small{font-weight:700;letter-spacing:.13em;color:#8b9ba7}
+.content{padding:34px 36px 40px}.eyebrow{font-size:11px;color:#af8d51;letter-spacing:.16em;font-weight:780}
+h1{font-size:clamp(27px,4vw,35px);letter-spacing:-.045em;line-height:1.15;margin:12px 0}
+p{line-height:1.65;color:#718694;font-size:13px;margin:0 0 22px}
+.steps{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin:24px 0}
+.step{background:#f5f8fa;border:1px solid #e6edf1;border-radius:14px;padding:14px;font-size:12px;color:#5c7181;line-height:1.5}
+.step strong{color:#2e5a72;display:block;margin-bottom:7px;font-size:13px}
+label{display:block;color:#425f70;font-size:12px;font-weight:680;margin-bottom:10px}
+.field{display:flex;border:1px solid #d9e5ed;background:#fcfdff;border-radius:13px;overflow:hidden;align-items:center}
+.field:focus-within{box-shadow:0 0 0 4px #4c9cc329;border-color:#79a8bf}
+.field input{border:0;outline:0;flex:1;background:transparent;min-height:49px;padding:13px 16px;color:#243e50;font:inherit;font-size:12px;min-width:0}
+.field button{background:transparent;border:0;color:#346b86;font-size:12px;padding:14px;cursor:pointer}
+.submit{margin-top:18px;min-height:47px;border:0;border-radius:13px;background:linear-gradient(145deg,#2a6b8a,#183e5c);color:white;font-weight:680;padding:12px 22px;cursor:pointer}
+.submit:disabled{opacity:.55;cursor:wait}
+.note{display:flex;align-items:flex-start;gap:9px;color:#6b8390;font-size:11px;line-height:1.65;margin-top:18px}
+.note:before{content:"●";color:#bb9b60;font-size:10px;margin-top:2px}
+.status{background:#edf4f8;border:1px solid #dfe9f0;color:#40677d;padding:13px 15px;border-radius:12px;font-size:12px;margin:12px 0;line-height:1.5}
+.status.error{background:#fff4f1;border-color:#f0d5cd;color:#9e5544}
+@media(max-width:600px){body{padding:12px}.content{padding:25px 20px}.brand{padding:18px 20px}.steps{grid-template-columns:1fr}}
+</style></head><body>
+<main class="shell">
+ <header class="brand"><img src="../../operator/public/smd-logo.png" alt="SMD approved logo"><small>WINDOWS DESKTOP ERP</small></header>
+ <section class="content">
+  <span class="eyebrow">FIRST-RUN LOCAL SETUP</span>
+  <h1>Connect your SMD workspace.</h1>
+  <p>This is a desktop application, not a hosted website. Your business database must be available on this Windows computer. No stock, operators or transactions are created automatically.</p>
+  <div class="steps"><div class="step"><strong>01 · Local database</strong>Install and start PostgreSQL 16+ on this PC.</div>
+   <div class="step"><strong>02 · SMD schema</strong>Create a dedicated SMD database and apply migrations 001–005.</div>
+   <div class="step"><strong>03 · Administrator</strong>Bootstrap the first administrator using the secure local setup instructions.</div></div>
+  <div class="status" id="status" role="status">Checking local setup…</div>
+  <form id="connect" autocomplete="off">
+   <label for="connection">Local PostgreSQL connection</label>
+   <div class="field"><input id="connection" type="password" spellcheck="false" autocomplete="off" required
+    placeholder="postgresql://smd_app:password@127.0.0.1:5432/smd_erp" aria-describedby="instructions">
+    <button type="button" id="toggle" aria-label="Show connection details">Show</button></div>
+   <button class="submit" id="submit" type="submit">Connect local database</button>
+  </form>
+  <div class="note" id="instructions">Your connection secret is encrypted using the Windows account's credential protection before being stored locally. No remote database or public ERP service is configured.</div>
+ </section>
+</main>
+<script src="./setup.js"></script>
+</body></html>

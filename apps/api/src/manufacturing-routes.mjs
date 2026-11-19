@@ -3,7 +3,7 @@ import {randomUUID} from 'node:crypto';
 import {toMillis} from './validation.mjs';
 
 const grams=z.string().regex(/^(?:0|[1-9][0-9]{0,11})(?:\.[0-9]{1,3})?$/);
-const positive=grams.refine(v=>toMillis(v)>0n,'Positive metal weight required');
+const positive=grams.refine(v=>{try{return toMillis(v)>0n}catch{return false}},'Positive metal weight required');
 const code=z.string().trim().toUpperCase()
   .regex(/^[A-Z0-9][A-Z0-9._/-]{1,63}$/);
 const reason=z.string().trim().min(12).max(300);
@@ -21,9 +21,10 @@ const produceSchema=z.strictObject({
   lossWeightG:grams.default('0'),
   reason
 }).superRefine((v,ctx)=>{
-  const g=toMillis(v.grossWeightG),d=toMillis(v.deductionWeightG);
+  let g,d,scrap;
+  try{g=toMillis(v.grossWeightG);d=toMillis(v.deductionWeightG);scrap=toMillis(v.scrapWeightG);}
+  catch{return;} // The Zod regex issue already reports the malformed input.
   if(d>=g)ctx.addIssue({code:'custom',path:['deductionWeightG'],message:'Finished net metal must be positive'});
-  const scrap=toMillis(v.scrapWeightG);
   if(scrap>0n&&(!v.scrapCode||!v.scrapLocation))
     ctx.addIssue({code:'custom',path:['scrapCode'],message:'Recovered scrap needs a unique code and quarantine location'});
   if(scrap===0n&&(v.scrapCode||v.scrapLocation))

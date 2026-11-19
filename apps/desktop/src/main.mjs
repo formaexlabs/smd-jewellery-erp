@@ -1,0 +1,145 @@
+import {app,BrowserWindow,dialog,ipcMain,Menu,safeStorage,session} from 'electron';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import {fileURLToPath,pathToFileURL} from 'node:url';
+import {validateLocalDatabaseUrl,validateDesktopRequest} from './config.mjs';
+
+const here=path.dirname(fileURLToPath(import.meta.url));
+const dev=!app.isPackaged&&process.env.SMD_DESKTOP_DEV==='1';
+const apiModule=()=>dev?path.resolve(here,'../../api/src/server.mjs'):
+  path.join(app.getAppPath(),'api/src/server.mjs');
+let window=null,service=null,message='',closing=false;
+const settingsPath=()=>path.join(app.getPath('userData'),'local-database.v1.json');
+function checkSender(e){
+ if(!window||e.sender!==window.webContents||e.senderFrame!==window.webContents.mainFrame)
+   throw Error('Untrusted desktop window');
+}
+function readableError(err){
+ if(err?.code)return 'Local database connection failed. Check that PostgreSQL is running and the credentials are correct.';
+ return err instanceof Error?err.message:'Local desktop setup failed';
+}
+async function storedUrl(){
+ let raw;try{raw=JSON.parse(await fs.readFile(settingsPath(),'utf8'))}
+ catch(e){if(e.code==='ENOENT')return null;throw Error('Saved database settings are unreadable')}
+ if(raw?.version!==1||typeof raw.ciphertext!=='string')throw Error('Unsupported saved database settings');
+ if(!safeStorage.isEncryptionAvailable())throw Error('Windows secure storage is unavailable');
+ try{return validateLocalDatabaseUrl(safeStorage.decryptString(Buffer.from(raw.ciphertext,'base64')))}
+ catch{throw Error('Saved settings cannot be decrypted by this Windows user')}
+}
+async function saveUrl(value){
+ if(!safeStorage.isEncryptionAvailable())throw Error('Windows secure storage is unavailable');
+ const file=settingsPath(),temp=file+'.pending';
+ await fs.mkdir(path.dirname(file),{recursive:true});
+ try{
+  await fs.writeFile(temp,JSON.stringify({version:1,ciphertext:safeStorage.encryptString(value).toString('base64')}),{mode:0o600});
+  await fs.rename(temp,file);
+ }finally{await fs.rm(temp,{force:true}).catch(()=>{})}
+}
+async function verifyLocalSchema(url){
+ // Verify before importing the server module. A failed setup can be retried.
+ const {default:pg}=await import('pg');
+ const pool=new pg.Pool({connectionString:url,max:1,connectionTimeoutMillis:4000,statement_timeout:5000});
+ try{
+  const r=await pool.query(`SELECT
+    to_regclass('public.organisations') IS NOT NULL AS orgs,
+    to_regclass('public.karigar_production_vouchers') IS NOT NULL AS manufacturing,
+    to_regclass('public.manufacturing_qc_events') IS NOT NULL AS qc`);
+  if(!r.rows[0]?.orgs||!r.rows[0]?.manufacturing||!r.rows[0]?.qc)
+    throw Error('The local database needs SMD migrations 001–005. No changes were made.');
+ }finally{await pool.end()}
+}
+async function startLocalService(url){
+ if(service)return;
+ validateLocalDatabaseUrl(url);
+ await verifyLocalSchema(url);
+ process.env.DATABASE_URL=url;
+ process.env.SMD_ALLOWED_ORIGIN='http://127.0.0.1:5173';
+ process.env.SMD_EMBEDDED_MODE='1';
+ delete process.env.SMD_TEST_MODE;
+ // Fastify runs embedded. No HTTP listener or hosted web service.
+ const {app:api,db}=await import(pathToFileURL(apiModule()).href);
+ await api.ready();
+ service={api,db};
+}
+async function showSetup(text){
+ message=String(text||'Connect to a local SMD PostgreSQL database.');
+ await window.loadFile(path.join(here,'setup.html'));
+}
+async function showOperator(){
+ if(dev)await window.loadURL('http://127.0.0.1:5173');
+ else await window.loadFile(path.join(app.getAppPath(),'ui/index.html'));
+}
+function createWindow(){
+ window=new BrowserWindow({
+  width:1400,height:880,minWidth:960,minHeight:650,show:false,
+  title:'SMD Jewellery ERP',backgroundColor:'#f4f6f8',
+  webPreferences:{
+   preload:path.join(here,'preload.cjs'),contextIsolation:true,nodeIntegration:false,
+   sandbox:true,webviewTag:false,webSecurity:true
+  }
+ });
+ window.once('ready-to-show',()=>window?.show());
+ window.webContents.setWindowOpenHandler(()=>({action:'deny'}));
+ window.webContents.on('will-navigate',event=>event.preventDefault());
+ window.webContents.on('will-attach-webview',event=>event.preventDefault());
+ window.on('closed',()=>{window=null});
+}
+function installMenu(){
+ Menu.setApplicationMenu(Menu.buildFromTemplate([
+  {label:'SMD',submenu:[
+    {label:'About SMD ERP',click:()=>dialog.showMessageBox(window,{
+      type:'info',title:'SMD Jewellery ERP',message:'SMD Jewellery ERP — Desktop Preview',
+      detail:'Locally operated development build. Not approved for live financial stock.'})},
+    {type:'separator'},{role:'quit'}]},
+  {label:'Edit',submenu:[{role:'undo'},{role:'redo'},{role:'cut'},{role:'copy'},{role:'paste'},{role:'selectAll'}]},
+  {label:'View',submenu:[{role:'zoomIn'},{role:'zoomOut'},{role:'resetZoom'}]}
+ ]));
+}
+ipcMain.handle('smd:status',e=>{checkSender(e);return {ready:!!service,message}});
+ipcMain.handle('smd:configure',async(e,connection)=>{
+ checkSender(e);
+ if(service)return {ok:false,error:'The local service is already connected'};
+ try{
+  const url=validateLocalDatabaseUrl(connection);
+  await verifyLocalSchema(url);
+  await saveUrl(url);
+  await startLocalService(url);
+  message='';
+  await showOperator();
+  return {ok:true};
+ }catch(err){return {ok:false,error:readableError(err)}}
+});
+ipcMain.handle('smd:request',async(e,data)=>{
+ checkSender(e);
+ if(!service)throw Error('The local SMD service is not connected');
+ const p=validateDesktopRequest(data),headers={};
+ if(p.authorization)headers.authorization='Bearer '+p.authorization;
+ if(p.idempotencyKey)headers['idempotency-key']=p.idempotencyKey;
+ if(p.body!==null)headers['content-type']='application/json';
+ const result=await service.api.inject({
+  method:p.method,url:p.path,headers,...(p.body!==null?{payload:p.body}:{})
+ });
+ let value;try{value=result.json()}catch{value={error:'Invalid local service response'}}
+ return {statusCode:result.statusCode,data:value};
+});
+app.whenReady().then(async()=>{
+ app.setAppUserModelId('in.smd.jewellery.erp');
+ session.defaultSession.setPermissionRequestHandler((_wc,_name,cb)=>cb(false));
+ session.defaultSession.setPermissionCheckHandler(()=>false);
+ installMenu();createWindow();
+ await showSetup('Checking the local database…');
+ try{
+  const url=dev&&process.env.DATABASE_URL?
+    validateLocalDatabaseUrl(process.env.DATABASE_URL):await storedUrl();
+  if(!url){await showSetup('First-time setup: connect to PostgreSQL on this Windows computer.');return}
+  await startLocalService(url);
+  await showOperator();
+ }catch(e){await showSetup(readableError(e))}
+}).catch(e=>{dialog.showErrorBox('Desktop startup failed',readableError(e));app.quit()});
+app.on('window-all-closed',()=>app.quit());
+app.on('before-quit',e=>{
+ if(!service||closing)return;
+ e.preventDefault();closing=true;
+ const old=service;service=null;
+ Promise.allSettled([old.api.close(),old.db.end()]).then(()=>app.quit());
+});

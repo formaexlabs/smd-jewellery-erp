@@ -7,7 +7,8 @@ export default function KarigarCustody({api,canWrite,isAdmin,onNotice}){
  const [selectedId,setSelectedId]=useState(null),[detail,setDetail]=useState(null),[modal,setModal]=useState(null),[draft,setDraft]=useState(empty),[returnIssue,setReturnIssue]=useState(null);
  const [error,setError]=useState(''),[loading,setLoading]=useState(true),[busy,setBusy]=useState(false);
  const [doneFilter,setDoneFilter]=useState('OPEN');
- const sequence=useRef(0),detailSequence=useRef(0),dialogSequence=useRef(0),key=useRef(null),alive=useRef(true);
+ const sequence=useRef(0),detailSequence=useRef(0),dialogSequence=useRef(0),key=useRef(null),alive=useRef(true),selectedRef=useRef(null);
+ selectedRef.current=selectedId;
  const filterRef=useRef(doneFilter);filterRef.current=doneFilter;
  async function loadPage(next=null){
   const id=++sequence.current;setLoading(true);
@@ -28,11 +29,11 @@ export default function KarigarCustody({api,canWrite,isAdmin,onNotice}){
   finally{if(alive.current&&id===sequence.current)setLoading(false);}
  }
  async function loadDetail(id){
-  if(!id)return;
+  if(!id||id!==selectedRef.current)return;
   const seq=++detailSequence.current;
   try{
    const result=await api('/v1/karigar/jobs/'+id+'/reconciliation');
-   if(alive.current&&seq===detailSequence.current)setDetail(result);
+   if(alive.current&&seq===detailSequence.current&&selectedRef.current===id)setDetail(result);
   }catch(e){if(alive.current&&seq===detailSequence.current)setError(e.message);}
  }
  useEffect(()=>{
@@ -106,7 +107,7 @@ export default function KarigarCustody({api,canWrite,isAdmin,onNotice}){
   </div>
   <div className="karigar-panels">
    <div className="panel karigar-panel"><div className="panel-top"><div><span className="eyebrow">WORK ORDER REGISTER</span><h3>Custody jobs</h3></div><Factory size={20}/></div>
-    <div className="table-tools"><select value={doneFilter} aria-label="Filter jobs" onChange={e=>setDoneFilter(e.target.value)}><option value="OPEN">Open jobs</option><option value="RECONCILED">Reconciled jobs</option><option value="">All jobs</option></select><button className="btn subtle" onClick={()=>loadPage()} disabled={loading}><RefreshCw size={15}/> Refresh</button></div>
+    <div className="table-tools"><select value={doneFilter} aria-label="Filter jobs" onChange={e=>setDoneFilter(e.target.value)}><option value="OPEN">Open jobs</option><option value="RECONCILED">Reconciled jobs</option><option value="">All jobs</option></select><button className="btn subtle" onClick={()=>{loadPage();if(selectedRef.current)loadDetail(selectedRef.current);}} disabled={loading}><RefreshCw size={15}/> Refresh</button></div>
     {error&&!modal&&<div className="error" role="alert">{error}</div>}
     <div className="karigar-jobs-list">{jobs.map(j=><button className={'karigar-job-row '+(selectedId===j.id?'active':'')} key={j.id} onClick={()=>setSelectedId(j.id)}>
       <div><strong>{j.job_code}</strong><small>{j.karigar_name} · {j.description}</small></div><span className={'karigar-status '+(j.status==='RECONCILED'?'done':'')}>{j.status==='OPEN'?'Open':'Reconciled'}</span>
@@ -116,7 +117,7 @@ export default function KarigarCustody({api,canWrite,isAdmin,onNotice}){
     <div className="table-foot"><span>{jobs.length} jobs loaded</span>{nextCursor?<button disabled={loading} className="btn subtle" onClick={()=>loadPage(nextCursor)}>Load more <ArrowRight size={15}/></button>:<span>End of results</span>}</div>
    </div>
    <div className="panel karigar-panel">
-    {detail?<div className="karigar-detail">
+    {detail&&detail.job.id===selectedId?<div className="karigar-detail">
      <div className="karigar-detail-header"><div><span className="eyebrow">MATERIAL RECONCILIATION</span><h3>{detail.job.job_code}</h3><p>{detail.job.karigar_name} · {detail.job.description}</p></div><span className={'karigar-status '+(detail.job.status==='RECONCILED'?'done':'')}>{detail.job.status}</span></div>
      <div className="karigar-totals">{detail.metals.length?detail.metals.map(g=><div key={g.metal}><span>{g.metal} outstanding</span><strong>{g.outstanding_g} g</strong><span>Issued {g.issued_g} · raw returned {g.returned_g} · produced {g.produced_g} g</span></div>):<div><span>Material outstanding</span><strong>0.000 g</strong><span>No issues recorded</span></div>}</div>
      <div className="bom-section-header"><div><span className="eyebrow">SOURCE LOT CUSTODY</span><h3>Issues & returns</h3></div></div>

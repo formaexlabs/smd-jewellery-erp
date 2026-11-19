@@ -5,7 +5,7 @@ import './materials.css';
 const init={lotCode:'',metal:'GOLD',purityPermille:'999.9',weightG:'',location:'',reason:''};
 const metals=['GOLD','SILVER','PLATINUM'];
 export default function BullionWorkbench({api,canWrite,onNotice}){
- const [lots,setLots]=useState([]),[summary,setSummary]=useState([]),[cursor,setCursor]=useState(null);
+ const [lots,setLots]=useState([]),[summary,setSummary]=useState(null),[cursor,setCursor]=useState(null);
  const [filter,setFilter]=useState(''),[search,setSearch]=useState('');
  const [modal,setModal]=useState(null),[form,setForm]=useState(init),[selected,setSelected]=useState(null);
  const [events,setEvents]=useState([]),[busy,setBusy]=useState(false),[loading,setLoading]=useState(true),[error,setError]=useState('');
@@ -13,7 +13,7 @@ export default function BullionWorkbench({api,canWrite,onNotice}){
  const filterRef=useRef({filter,search});
  filterRef.current={filter,search};
  async function load(next=null){
-  const seq=++request.current;setLoading(true);
+  const seq=++request.current;setLoading(true);setSummary(null);
   try{
    const q=new URLSearchParams({limit:'50'});
    const {filter:currentMetal,search:currentSearch}=filterRef.current;
@@ -55,8 +55,8 @@ export default function BullionWorkbench({api,canWrite,onNotice}){
   </div>
   <div className="metal-overview">
    {metals.map(m=>{
-    const x=summary.find(v=>v.metal===m);
-    return <div className="metric-card metal-card" key={m}><div className="metric-top"><span>{m[0]+m.slice(1).toLowerCase()}</span><Scale size={19}/></div><div className="metric-value">{x?.available_weight_g??'0'} <small>g</small></div><div className="metric-note">{x?.lots??0} source lots · available gross weight</div><div className="metal-fine">{x?.available_fine_g??'0'} g available fine</div></div>;
+    const x=summary?.find(v=>v.metal===m);
+    return <div className="metric-card metal-card" key={m}><div className="metric-top"><span>{m[0]+m.slice(1).toLowerCase()}</span><Scale size={19}/></div><div className="metric-value">{x?.available_weight_g??(summary===null?'—':'0')} <small>g</small></div><div className="metric-note">{x?.lots??(summary===null?'—':0)} source lots · available gross weight</div><div className="metal-fine">{x?.available_fine_g??(summary===null?'—':'0')} g available fine</div></div>;
    })}
   </div>
   <div className="panel material-panel">

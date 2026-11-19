@@ -7,7 +7,7 @@ const code=z.string().trim().toUpperCase().regex(/^[A-Z0-9][A-Z0-9._/-]{1,63}$/)
 const pieces=z.number().int().min(1).max(10000000);
 const required=z.string().trim().min(2).max(120);
 const optionalMax=max=>z.string().trim().min(1).max(max).nullable().optional();
-const carats=grams.refine(v=>toMillis(v)>0n && toMillis(v)<=999999999999000n,'Carats must be positive and within the supported range');
+const carats=grams.refine(v=>{try{return toMillis(v)>0n && toMillis(v)<=999999999999000n}catch{return false}},'Carats must be positive and within the supported range');
 const reason=z.string().trim().min(4).max(300);
 const receipt=z.strictObject({
   packetCode:code,

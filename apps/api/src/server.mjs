@@ -101,7 +101,7 @@ app.post('/v1/auth/login',{config:{rateLimit:{max:5,timeWindow:'1 minute'}}},asy
     // holding this lock before issuing a new session.
     const latest=await cx.query(`SELECT u.password_hash,u.active,m.active AS member_active
       FROM users u JOIN memberships m ON m.user_id=u.id
-      WHERE u.id=$1 AND m.organisation_id=$2 FOR UPDATE OF u,m`,
+      WHERE u.id=$1 AND m.organisation_id=$2 FOR NO KEY UPDATE OF u,m`,
       [user.rows[0].id,user.rows[0].organisation_id]);
     if(!latest.rowCount||!latest.rows[0].active||!latest.rows[0].member_active||
        latest.rows[0].password_hash!==user.rows[0].password_hash)
@@ -359,7 +359,7 @@ registerBullionRoutes(app,{db,tx,once,authenticate,canWrite,requestKey,HttpError
 registerKarigarRoutes(app,{db,tx,once,authenticate,canWrite,requestKey,HttpError});
 registerManufacturingRoutes(app,{db,tx,once,authenticate,canWrite,requestKey,HttpError});
 export {app,db};
-if(process.env.SMD_TEST_MODE!=='1'){
+if(process.env.SMD_TEST_MODE!=='1'&&process.env.SMD_EMBEDDED_MODE!=='1'){
   const port=Number(process.env.SMD_API_PORT || '4300');
   if (!Number.isInteger(port)||port<1||port>65535) throw new Error('Invalid API port');
   try {await app.listen({port,host:'127.0.0.1'});} catch(e){app.log.error(e);process.exit(1);}

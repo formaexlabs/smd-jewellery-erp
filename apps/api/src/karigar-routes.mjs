@@ -4,7 +4,7 @@ import {toMillis} from './validation.mjs';
 
 const code=z.string().trim().toUpperCase().regex(/^[A-Z0-9][A-Z0-9._/-]{1,63}$/);
 const grams=z.string().regex(/^(?:0|[1-9][0-9]{0,11})(?:\.[0-9]{1,3})?$/)
-  .refine(v=>toMillis(v)>0n,'Weight must be positive');
+  .refine(v=>{try{return toMillis(v)>0n}catch{return false}},'Weight must be positive');
 const reason=z.string().trim().min(8).max(300);
 const createKarigar=z.strictObject({karigarCode:code,name:z.string().trim().min(2).max(160)});
 const createJob=z.strictObject({

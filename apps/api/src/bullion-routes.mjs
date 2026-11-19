@@ -4,9 +4,9 @@ import {toMillis,toTenths} from './validation.mjs';
 
 const identifier=z.string().trim().toUpperCase().regex(/^[A-Z0-9][A-Z0-9._/-]{1,63}$/);
 const grams=z.string().regex(/^(?:0|[1-9][0-9]{0,11})(?:\.[0-9]{1,3})?$/)
-  .refine(v=>toMillis(v)>0n,'Weight must be positive');
+  .refine(v=>{try{return toMillis(v)>0n}catch{return false}},'Weight must be positive');
 const purity=z.string().regex(/^(?:[1-9][0-9]{0,2}|1000)(?:\.[0-9])?$/)
-  .refine(v=>toTenths(v)>0n&&toTenths(v)<=10000n,'Invalid purity');
+  .refine(v=>{try{return toTenths(v)>0n&&toTenths(v)<=10000n}catch{return false}},'Invalid purity');
 const reason=z.string().trim().min(8).max(300);
 const receive=z.strictObject({
   lotCode:identifier,
