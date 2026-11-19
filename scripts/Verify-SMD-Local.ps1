@@ -73,6 +73,7 @@ function Run-Npm([string]$task) {
 Run-Npm 'test'
 Run-Npm 'test:desktop'
 Run-Npm 'test:operator'
+Run-Npm 'test:staging:guards' # Mock-based; never logs into Supabase.
 Run-Npm 'build'
 if ($BuildInstaller) {
     if (-not $RequireDatabase) {
