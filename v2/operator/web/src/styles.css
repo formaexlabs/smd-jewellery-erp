@@ -261,3 +261,7 @@ tr.selected td:first-child {box-shadow:inset 3px 0 #bd9151;}
   .sort-level-actions {grid-column:2;justify-content:flex-start;}
   .sort-status {text-align:left;width:100%;}
 }
+
+.stock-head-sort {display:inline-flex;align-items:center;gap:5px;font:inherit;font-weight:700;text-align:left;color:inherit;white-space:nowrap;padding:5px 0;}
+.stock-head-sort:hover {color:#23495c;text-decoration:underline;text-underline-offset:2px;}
+.sort-arrow {font-size:12px;color:#8c6830;font-weight:800;}
