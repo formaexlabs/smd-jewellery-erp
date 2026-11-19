@@ -239,10 +239,10 @@ marker to its immutable operation record. If the app stops after the cloud
 commits or receives an undecodable successful HTTP response, the next cycle
 must **not** automatically submit that same request. The original operation
 remains `PENDING` until a read-only, user/device/tenant-authorized cloud
-operation lookup confirms it and safely records the original ACK. An ordinary
-observed transient network failure may continue through the existing bounded
-retry mechanism with the **same immutable operation ID**; the remote command
-RPC must remain idempotent. A cloud response with HTTP 200 and invalid JSON
+operation lookup confirms it and safely records the original ACK. An HTTP timeout, rate limit or server error after a dispatch attempt is
+**not** proof that the operation failed. The original request stays suspended
+with the durable marker, even if the cloud lookup temporarily returns NULL;
+only a verified original receipt can resolve it. A cloud response with HTTP 200 and invalid JSON
 is now classified as `AMBIGUOUS_CLOUD_RECEIPT`, never as a confirmed
 rejection. No pending request changes actual local jewellery stock.
 
