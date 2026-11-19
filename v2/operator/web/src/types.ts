@@ -22,6 +22,7 @@ export type JewelleryProfile = {
 
 export type StockPhoto =
   | { status: 'NOT_RECORDED' }
+  | { status: 'RECORDED_PRIVATE' }
   | { status: 'AVAILABLE'; preview_url: string };
 
 export type StockRow = {
@@ -96,7 +97,7 @@ function profileRecord(value: unknown): boolean {
     && (value.stone_count === null || (typeof value.stone_count === 'number' && Number.isSafeInteger(value.stone_count) && value.stone_count >= 0));
 }
 function photoRecord(value: Record<string, unknown>): boolean {
-  if (value.status === 'NOT_RECORDED') return true;
+  if (value.status === 'NOT_RECORDED' || value.status === 'RECORDED_PRIVATE') return true;
   // Future local authenticated thumbnail route only; never load arbitrary URLs.
   return value.status === 'AVAILABLE' && typeof value.preview_url === 'string'
     && /^\/pilot-media\/[A-Za-z0-9/_-]{1,128}$/.test(value.preview_url);
