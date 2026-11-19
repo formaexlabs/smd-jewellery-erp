@@ -15,7 +15,8 @@ export default function CloudSync({token,principal,api}){
  const [integrity,setIntegrity]=useState(null);
  const mounted=useRef(true),request=useRef(0),auditFlight=useRef(null),
   auditIdentity=useRef(0),auditConnected=useRef(false),
-  blockedOffsetRef=useRef(blockedOffset),firstOffsetRender=useRef(true);
+  blockedOffsetRef=useRef(blockedOffset),firstOffsetRender=useRef(true),
+  integrityEpoch=useRef(0);
  blockedOffsetRef.current=blockedOffset;
  const supported=!!window.smdDesktop?.syncStatus;
  async function refresh(){
@@ -25,6 +26,7 @@ export default function CloudSync({token,principal,api}){
    const next=await window.smdDesktop.syncStatus(token);
    if(!mounted.current||id!==request.current)return;
    setStatus(next);
+   setIntegrity(old=>old&&Number(next.pilotCursor)!==old.cursor?null:old);
    // A pairing transition invalidates ownership of any earlier audit read.
    // Ordinary polling and pagination do NOT invalidate it.
    if(auditConnected.current!==!!next.connected){
@@ -80,11 +82,13 @@ export default function CloudSync({token,principal,api}){
  // Authentication owns the single-flight audit request, not pagination.
  useEffect(()=>{
   mounted.current=true;auditConnected.current=false;auditIdentity.current++;
+  integrityEpoch.current++;
   setIntegrity(null); // An earlier operator's results must not survive sign-out.
   void refresh();
   const timer=setInterval(()=>void refresh(),10000);
   return()=>{
    mounted.current=false;request.current++;auditIdentity.current++;
+   integrityEpoch.current++;
    auditFlight.current=null;clearInterval(timer);
   };
  },[token,supported]);
@@ -111,13 +115,17 @@ export default function CloudSync({token,principal,api}){
  }
  async function verifyIntegrity(){
   if(working||!status?.pilotProjectionEnabled||principal?.role!=='ADMIN')return;
+  const owner=integrityEpoch.current;
   setWorking(true);setError('');setIntegrity(null);
   try{
    const report=await api('/v1/sync/pilot-integrity');
-   if(mounted.current)setIntegrity(report);
+   if(mounted.current&&owner===integrityEpoch.current)setIntegrity(report);
   }catch(e){
-   if(mounted.current)setError(e.message||'Shadow cloud stock integrity check failed');
-  }finally{if(mounted.current)setWorking(false);}
+   if(mounted.current&&owner===integrityEpoch.current)
+    setError(e.message||'Shadow cloud stock integrity check failed');
+  }finally{
+   if(mounted.current&&owner===integrityEpoch.current)setWorking(false);
+  }
  }
  async function disconnect(){
   if(working)return;
