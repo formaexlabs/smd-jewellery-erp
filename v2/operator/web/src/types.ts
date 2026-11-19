@@ -1,3 +1,29 @@
+// The optional catalogue profile is sourced only from recorded SQLite facts.
+// An absent field is unknown, not zero and not an inferred gem/metal grade.
+export type JewelleryProfile = {
+  jewellery_type: string | null;
+  category: string | null;
+  metal: string | null;
+  purity: string | null;
+  design_code: string | null;
+  collection: string | null;
+  gross_weight_g: string | null;
+  net_weight_g: string | null;
+  location: string | null;
+  hallmark: string | null;
+  stone_origin: string | null;
+  stone_shape: string | null;
+  stone_count: number | null;
+  stone_colour: string | null;
+  stone_clarity: string | null;
+  certificate_lab: string | null;
+  certificate_number: string | null;
+};
+
+export type StockPhoto =
+  | { status: 'NOT_RECORDED' }
+  | { status: 'AVAILABLE'; preview_url: string };
+
 export type StockRow = {
   tag: string;
   owner_id: string;
@@ -9,7 +35,8 @@ export type StockRow = {
   gross_g: null;
   article_type: null;
   purity: null;
-  photo: { status: 'NOT_RECORDED' };
+  photo: StockPhoto;
+  profile?: JewelleryProfile | null;
   location: null;
   outstanding_voucher: string | null;
 };
@@ -52,6 +79,29 @@ function record(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+function optionalText(value: unknown): boolean {
+  return value === null || (typeof value === 'string' && value.length <= 128);
+}
+function profileRecord(value: unknown): boolean {
+  if (!record(value)) return false;
+  const fields = [
+    'jewellery_type', 'category', 'metal', 'purity', 'design_code', 'collection',
+    'location', 'hallmark', 'stone_origin', 'stone_shape', 'stone_colour',
+    'stone_clarity', 'certificate_lab', 'certificate_number',
+  ];
+  const decimal = (raw: unknown) => raw === null ||
+    (typeof raw === 'string' && /^\\d{1,12}(?:\\.\\d{1,4})?$/.test(raw));
+  return fields.every(field => optionalText(value[field]))
+    && decimal(value.gross_weight_g) && decimal(value.net_weight_g)
+    && (value.stone_count === null || (Number.isSafeInteger(value.stone_count) && (value.stone_count as number) >= 0));
+}
+function photoRecord(value: Record<string, unknown>): boolean {
+  if (value.status === 'NOT_RECORDED') return true;
+  // Future local authenticated thumbnail route only; never load arbitrary URLs.
+  return value.status === 'AVAILABLE' && typeof value.preview_url === 'string'
+    && /^\\/pilot-media\\/[A-Za-z0-9/_-]{1,128}$/.test(value.preview_url);
+}
+
 function stockRecord(value: unknown): boolean {
   if (!record(value) || !record(value.photo)) return false;
   return typeof value.tag === 'string' && typeof value.owner_id === 'string'
@@ -59,7 +109,8 @@ function stockRecord(value: unknown): boolean {
     && (value.outstanding_voucher === null || typeof value.outstanding_voucher === 'string')
     && typeof value.recorded_cost_paise === 'string' && /^\d{1,19}$/.test(value.recorded_cost_paise)
     && ['WITH_PARTY', 'IN_OWNERS_CUSTODY'].includes(String(value.custody))
-    && value.photo.status === 'NOT_RECORDED'
+    && photoRecord(value.photo)
+    && (value.profile === undefined || value.profile === null || profileRecord(value.profile))
     && (value.fine_gold_g === null || /^\d+(?:\.\d{1,4})?$/.test(String(value.fine_gold_g)))
     && (value.diamond_ct === null || /^\d+(?:\.\d{1,4})?$/.test(String(value.diamond_ct)));
 }
