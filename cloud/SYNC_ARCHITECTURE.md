@@ -178,8 +178,9 @@ Windows crash, a malformed HTTP 200 body, a revoked cloud session and a lost
 acknowledgement. On subsequent cycles it is a **dispatch barrier**, not a
 confirmed cloud rejection. Only the original operation ID's read-only
 authoritative cloud receipt may change it to ACKED. A NULL lookup leaves the
-barrier intact and does not authorize another write. A known network failure
-can follow the existing same-ID idempotent retry/backoff flow. Never create
+barrier intact and does not authorize another write. A network timeout or HTTP
+5xx after attempted dispatch has an unknown outcome, not a safe retry signal.
+Never create
 a replacement operation ID to resolve uncertainty.
 
 The marker uses the existing local migration 008 schema; no additional
