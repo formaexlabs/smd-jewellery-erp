@@ -72,7 +72,7 @@ class CatalogueWorkbenchTests(unittest.TestCase):
                 ("FIC","ONE-001","MEDIA-1","PRIMARY","a"*64,"image/jpeg",2048,"PRIVATE-NEVER-EXPOSE"),
             )
         result = self.reader.offline_snapshot("FIC", "OWNER")
-        self.assertEqual(result["stock"][0]["photo"], {"status": "NOT_RECORDED"})
+        self.assertEqual(result["stock"][0]["photo"], {"status": "RECORDED_PRIVATE"})
         self.assertNotIn("PRIVATE-NEVER-EXPOSE", json.dumps(result))
         with self.store._connection() as db:
             with self.assertRaises(sqlite3.IntegrityError):
