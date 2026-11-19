@@ -127,6 +127,7 @@ CREATE FUNCTION smd_internal.apply_stock(
 AS $$
 DECLARE
  v_user uuid := (SELECT auth.uid());
+ v_session_text text := (SELECT auth.jwt()->>'session_id');
  v_last bigint;
  v_previous public.smd_pilot_stock_operations%ROWTYPE;
  v_item public.smd_pilot_stock_items%ROWTYPE;
@@ -150,6 +151,16 @@ BEGIN
  IF v_user IS NULL OR p_org IS NULL OR p_device IS NULL OR p_operation IS NULL
   THEN RAISE EXCEPTION 'Authenticated business/device/operation required' USING ERRCODE='42501';
  END IF;
+ -- Sensitive stock writes reject signed-out (but not yet JWT-expired) sessions.
+ IF v_session_text IS NULL OR
+    v_session_text !~* '^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$'
+ THEN RAISE EXCEPTION 'Cloud Auth session identifier is invalid'
+   USING ERRCODE='42501'; END IF;
+ IF NOT EXISTS(
+   SELECT 1 FROM auth.sessions s
+   WHERE s.id=v_session_text::uuid AND s.user_id=v_user
+ ) THEN RAISE EXCEPTION 'Cloud Auth session has ended; sign in again'
+   USING ERRCODE='42501'; END IF;
  IF NOT EXISTS(
   SELECT 1 FROM public.smd_sync_memberships
   WHERE organisation_id=p_org AND user_id=v_user AND active

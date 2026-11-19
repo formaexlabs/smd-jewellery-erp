@@ -116,3 +116,6 @@ admin and other-business authenticated accounts.
   latest Supabase Data API exposure settings and RLS with real role JWTs.
 - Confirm separate migrations do not change any existing private `erp`
   or `erp_control` data.
+
+- Reuse an unexpired JWT after Supabase sign-out; stock command RPC must reject it because the signed `session_id` no longer appears in `auth.sessions`.
+- Reject malformed or missing JWT session identifiers without a UUID cast exception.
