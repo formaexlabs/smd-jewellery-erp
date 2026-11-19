@@ -218,6 +218,9 @@ Run `cloud/tests/stock_operation_lookup_security.sql` against the isolated stagi
 - Force a process crash after the cloud commits but before the local ACK;
   restart the Windows desktop and confirm the original PENDING operation is
   not dispatched again without read-only authoritative reconciliation.
+- Return a network timeout, HTTP 408/429/503, or a lost local ACK after cloud
+  execution. Preserve the written uncertainty marker and perform no retry or
+  BLOCKED update until authoritative read-only reconciliation confirms a result.
 - Return HTTP 200 with invalid JSON from the cloud command endpoint.
   Classify it as `AMBIGUOUS_CLOUD_RECEIPT`, keep the operation PENDING
   with its persisted uncertainty marker, and do not mark it BLOCKED.
