@@ -62,6 +62,7 @@ export function StockRegister({ stock, selectedTag, onSelect }: Props) {
   }, [visible, selectedTag, onSelect]);
 
   const badRange = !validRange(filters.minGold, filters.maxGold)
+    || !validRange(filters.minGross, filters.maxGross)
     || !validRange(filters.minDiamond, filters.maxDiamond);
   const hasFilters = Object.entries(filters).some(([key, value]) =>
     value !== DEFAULT_FILTERS[key as keyof StockFilters]);
@@ -73,7 +74,8 @@ export function StockRegister({ stock, selectedTag, onSelect }: Props) {
     { label: 'No photos', filter: { photo: 'missing' } },
   ] as const;
 
-  const selectFilter = (key: 'metal' | 'category' | 'purity' | 'jewellery_type' | 'stone_origin',
+  const selectFilter = (key: 'metal' | 'category' | 'purity' | 'jewellery_type' | 'stone_origin'
+    | 'stone_shape' | 'stone_colour' | 'stone_clarity' | 'certificate_lab' | 'collection' | 'location',
     stateKey: keyof StockFilters, title: string) =>
     <label className="control"><span>{title}</span>
       <select value={filters[stateKey]} onChange={e => change(stateKey, e.target.value)}>
@@ -124,6 +126,12 @@ export function StockRegister({ stock, selectedTag, onSelect }: Props) {
         {selectFilter('metal', 'metal', 'Metal')}
         {selectFilter('purity', 'purity', 'Purity')}
         {selectFilter('stone_origin', 'stoneOrigin', 'Diamond origin')}
+        {selectFilter('stone_shape', 'stoneShape', 'Stone shape')}
+        {selectFilter('stone_colour', 'stoneColour', 'Stone colour')}
+        {selectFilter('stone_clarity', 'stoneClarity', 'Stone clarity')}
+        {selectFilter('certificate_lab', 'certificateLab', 'Certificate lab')}
+        {selectFilter('collection', 'collection', 'Collection')}
+        {selectFilter('location', 'location', 'Location')}
         <label className="control"><span>Photograph</span><select value={filters.photo} onChange={e => change('photo', e.target.value)}>
           <option value="all">All records</option><option value="available">Photo recorded</option>
           <option value="missing">Photo missing</option></select></label>
@@ -131,6 +139,10 @@ export function StockRegister({ stock, selectedTag, onSelect }: Props) {
           onChange={e => change('minGold', e.target.value)} placeholder="0.0000"/></label>
         <label className="control"><span>Max fine gold (g)</span><input inputMode="decimal" value={filters.maxGold}
           onChange={e => change('maxGold', e.target.value)} placeholder="Unbounded"/></label>
+        <label className="control"><span>Min gross weight (g)</span><input inputMode="decimal" value={filters.minGross}
+          onChange={e => change('minGross', e.target.value)} placeholder="0.0000"/></label>
+        <label className="control"><span>Max gross weight (g)</span><input inputMode="decimal" value={filters.maxGross}
+          onChange={e => change('maxGross', e.target.value)} placeholder="Unbounded"/></label>
         <label className="control"><span>Min diamond (ct)</span><input inputMode="decimal" value={filters.minDiamond}
           onChange={e => change('minDiamond', e.target.value)} placeholder="0.0000"/></label>
         <label className="control"><span>Max diamond (ct)</span><input inputMode="decimal" value={filters.maxDiamond}
