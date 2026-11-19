@@ -90,7 +90,7 @@ function profileRecord(value: unknown): boolean {
     'stone_clarity', 'certificate_lab', 'certificate_number',
   ];
   const decimal = (raw: unknown) => raw === null ||
-    (typeof raw === 'string' && /^\\d{1,12}(?:\\.\\d{1,4})?$/.test(raw));
+    (typeof raw === 'string' && /^\d{1,12}(?:\.\d{1,4})?$/.test(raw));
   return fields.every(field => optionalText(value[field]))
     && decimal(value.gross_weight_g) && decimal(value.net_weight_g)
     && (value.stone_count === null || (Number.isSafeInteger(value.stone_count) && (value.stone_count as number) >= 0));
@@ -99,7 +99,7 @@ function photoRecord(value: Record<string, unknown>): boolean {
   if (value.status === 'NOT_RECORDED') return true;
   // Future local authenticated thumbnail route only; never load arbitrary URLs.
   return value.status === 'AVAILABLE' && typeof value.preview_url === 'string'
-    && /^\\/pilot-media\\/[A-Za-z0-9/_-]{1,128}$/.test(value.preview_url);
+    && /^\/pilot-media\/[A-Za-z0-9/_-]{1,128}$/.test(value.preview_url);
 }
 
 function stockRecord(value: unknown): boolean {
