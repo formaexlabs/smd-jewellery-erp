@@ -28,7 +28,7 @@ test('cloud configuration accepts only HTTPS Supabase and publishable keys',()=>
 
 test('cloud journal rejects missing sequence, invalid events and other tenants',()=>{
  const record={organisation_id:org,sequence:1,event_id:event,device_id:device,
-  actor_user_id:user,kind:'AUDIT_NOTICE_V1',payload:manifest,
+  relay_user_id:user,kind:'AUDIT_NOTICE_V1',payload:manifest,
   created_at:'2026-11-19T00:00:00Z'};
  assert.equal(validateRemoteEvent(record,org,1).sequence,1);
  for(const invalid of [
@@ -57,7 +57,7 @@ test('cloud client verifies identity and scopes each request',async()=>{
   if(u.pathname==='/rest/v1/rpc/smd_sync_append_audit')response=[{sequence:1,replayed:false}];
   if(u.pathname==='/rest/v1/smd_sync_events')
    response=[{organisation_id:org,sequence:1,event_id:event,device_id:device,
-    actor_user_id:user,kind:'AUDIT_NOTICE_V1',payload:manifest,
+    relay_user_id:user,kind:'AUDIT_NOTICE_V1',payload:manifest,
     created_at:'2026-11-19T00:00:00Z'}];
   return new Response(JSON.stringify(response),{status:200,headers:{'Content-Type':'application/json'}});
  };
@@ -85,4 +85,53 @@ test('failed cloud transport cannot report a successful acknowledgement',async()
  const cloud=createCloudClient(config,{fetchImpl:unavailable});
  await assert.rejects(()=>cloud.signIn('operator@example.test','password'),/unavailable/i);
  assert.equal(cloud.connected,false);
+});
+
+test('verification failure drops cloud session instead of leaving a bearer token active',async()=>{
+ const mock=async url=>{
+  const endpoint=new URL(url).pathname;
+  if(endpoint==='/auth/v1/token')return new Response(JSON.stringify({
+   access_token:'unverified',refresh_token:'refresh',expires_in:3600,
+   user:{id:user,email:'operator@example.test'}
+  }),{status:200,headers:{'content-type':'application/json'}});
+  return new Response(JSON.stringify({message:'verification unavailable'}),{
+   status:503,headers:{'content-type':'application/json'}});
+ };
+ const client=createCloudClient(config,{fetchImpl:mock});
+ await assert.rejects(()=>client.signIn('operator@example.test','secret'),/unavailable/i);
+ assert.equal(client.connected,false);
+});
+
+test('disconnect while cloud sign-in is in flight cannot restore its session',async()=>{
+ let resumeLogin;
+ const delayed=new Promise(resolve=>{resumeLogin=resolve;});
+ const mock=async url=>{
+  if(new URL(url).pathname==='/auth/v1/token')await delayed;
+  return new Response(JSON.stringify({
+   access_token:'late-token',refresh_token:'refresh',expires_in:3600,
+   user:{id:user,email:'operator@example.test'}
+  }),{status:200,headers:{'content-type':'application/json'}});
+ };
+ const client=createCloudClient(config,{fetchImpl:mock});
+ const pending=client.signIn('operator@example.test','secret');
+ client.disconnect();
+ resumeLogin();
+ await assert.rejects(pending,/cancelled/i);
+ assert.equal(client.connected,false);
+});
+
+test('refresh tokens may not silently swap the authenticated cloud user',async()=>{
+ const mock=async url=>{
+  const u=new URL(url),refresh=u.searchParams.get('grant_type')==='refresh_token';
+  const response=u.pathname==='/auth/v1/user'
+   ?{id:user,email:'operator@example.test'}
+   :{access_token:'access',refresh_token:'refresh',expires_in:0,
+     user:{id:refresh?other:user,email:'operator@example.test'}};
+  return new Response(JSON.stringify(response),{
+    status:200,headers:{'content-type':'application/json'}});
+ };
+ const client=createCloudClient(config,{fetchImpl:mock});
+ await client.signIn('operator@example.test','secret');
+ await assert.rejects(()=>client.changes(org,0),/different user/i);
+ assert.equal(client.connected,false);
 });

@@ -66,3 +66,20 @@ ledger. It stores audit notices only. Never activate simultaneous multi-device
 physical-stock or monetary writes until Supabase validates the actual domain
 commands and returns immutable canonical operations, with a complete ordered
 local projection. No last-write-wins or silent offline conflict resolution.
+
+## Additional regression tests after sync hardening
+
+- Concurrent first-run database configuration calls may not race or save the
+  wrong database URL; a failed UI load can reopen the existing service only.
+- Local API searches such as `star*` or `A..B` must be accepted in query
+  parameters while pathname traversal and arbitrary URLs are rejected.
+- A failed Supabase `/auth/v1/user` verification must leave no live token.
+- Logout during an in-flight sign-in and refresh into a different cloud user
+  must never revive an authenticated session.
+- Local account revocation, changed local email, and cloud membership
+  revocation must stop automatic uploads, not merely hide the UI button.
+- Audit upload `relay_user_id` must identify the cloud uploader. A claimed
+  original `local_actor_id` must never grant an approval permission.
+- Check latest Supabase API exposure controls before testing REST access to
+  new RLS-protected tables. Test explicit allowlisted access and deny
+  unintended authenticated/anonymous table and RPC operations.

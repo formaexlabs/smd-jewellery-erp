@@ -16,8 +16,16 @@ export function validateLocalDatabaseUrl(value){
 export function validateDesktopRequest(data){
  if(!data||typeof data!=='object'||Array.isArray(data))throw Error('Invalid desktop request');
  const {path,method='GET',body=null,authorization=null,idempotencyKey=null}=data;
- if(typeof path!=='string'||path.length>4096||!/^\/v1\/[a-zA-Z0-9/_?&=.%+~-]+$/.test(path)||
-   path.includes('..')||path.includes('//'))throw Error('Only local ERP routes are permitted');
+ // Only validate the pathname as a local SMD endpoint. Query search values
+ // may legitimately contain asterisks or dots and are checked by API routes.
+ if(typeof path!=='string'||path.length>4096||/[\\#\x00-\x1f\x7f]/.test(path))
+   throw Error('Only local ERP routes are permitted');
+ const queryAt=path.indexOf('?');
+ const pathname=queryAt===-1?path:path.slice(0,queryAt);
+ if(!/^\/v1\/[A-Za-z0-9/_-]+$/.test(pathname)||pathname.includes('//')||
+    pathname.split('/').some(segment=>segment==='.'||segment==='..'))
+   throw Error('Only local ERP routes are permitted');
+ if(queryAt!==-1)new URLSearchParams(path.slice(queryAt+1));
  if(!['GET','POST','PATCH'].includes(method))throw Error('Unsupported API method');
  if(body!==null&&(typeof body!=='string'||Buffer.byteLength(body,'utf8')>65536))
    throw Error('Invalid or oversized request body');

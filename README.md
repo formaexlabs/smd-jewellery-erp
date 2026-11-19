@@ -118,3 +118,11 @@ The server schema is staged in `cloud/smd_sync_foundation.sql`, separately from 
 **To achieve the requested full product:** all material and monetary mutations must move to an authenticated, tenant-scoped **cloud-authoritative command service** with durable operation IDs, expected versions, central conflict/conservation checks, and ordered projection to local PostgreSQL. Devices may read cached records offline; unsafe cross-device inventory postings must remain disabled or explicitly provisional until the cloud accepts them. Realtime is a notification accelerator, never the sole source of missed changes; checkpointed pull/retry must recover after power or internet failure. No silent last-write-wins for grams, carats, karigar custody or rupees.
 
 The pilot requires the desktop app to be open and a matched operator signed in. It does not yet synchronize while the EXE is closed, and cloud refresh tokens are not persisted across restarts. Do not represent the UI as proof of fully synchronized stock.
+
+### November 2026 sync hardening
+
+The desktop now serializes first-run database setup before any await and can reopen its operator UI after a transient Vite/page-load failure without switching the active database. IPC validation separates the local API pathname from search values so normal search terms containing periods or asterisks work. Authentication tokens are invalidated on failed verification or cancelled sign-in, refresh cannot switch accounts, and each sync cycle rechecks active local and Supabase membership.
+
+Cloud event attribution has been clarified: `relay_user_id` identifies the Supabase member uploading a local notice. `local_actor_id` in the notice is **not** an independently verified cloud actor, so it is never a financial approval signature.
+
+Supabase changed its Data API table exposure defaults in 2026. When validating this **unapplied** migration on a separate test project, explicitly confirm that only the four RLS-protected read tables and two authenticated RPCs are exposed as intended. SQL GRANTs and RLS alone must not be assumed sufficient for exposure. See https://supabase.com/changelog?types=breaking-change and https://supabase.com/docs/guides/api/securing-your-api.

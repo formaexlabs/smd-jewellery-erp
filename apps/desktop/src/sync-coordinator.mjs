@@ -13,7 +13,7 @@ export function validateRemoteEvent(row,organisationId,expectedSequence){
     !nonNegativeInt(sequence)||sequence===0||
     !uuid.test(row?.event_id||'')||
     !uuid.test(row?.device_id||'')||
-    !uuid.test(row?.actor_user_id||'')||
+    !uuid.test(row?.relay_user_id||'')||
     row?.kind!=='AUDIT_NOTICE_V1'||
     !row.payload||typeof row.payload!=='object'||Array.isArray(row.payload)||
     !sources.has(row.payload.source)||
@@ -23,7 +23,7 @@ export function validateRemoteEvent(row,organisationId,expectedSequence){
  return {...row,sequence};
 }
 export function createSyncCoordinator({db,cloud,intervalMs=15000,notify=()=>{}}){
- let active=null,busy=false,timer=null,epoch=0,lastError=null,lastSuccess=null;
+ let active=null,busy=false,timer=null,epoch=0,lastError=null,lastSuccess=null,pairing=false;
  const isActive=(current)=>active!==null&&epoch===current;
  const updateStatus=()=>notify({connected:!!active,busy,lastError,lastSuccess});
  const stop=()=>{
@@ -39,6 +39,9 @@ export function createSyncCoordinator({db,cloud,intervalMs=15000,notify=()=>{}})
  };
  const link=async(local,{email,password})=>{
   identityAllowed(local);
+  if(pairing)throw new Error('A cloud pairing is already in progress');
+  pairing=true;
+  try{
   if(active)stop();
   const user=await cloud.signIn(email,password);
   if(trimmed(user.email)!==trimmed(local.email)){
@@ -78,18 +81,48 @@ export function createSyncCoordinator({db,cloud,intervalMs=15000,notify=()=>{}})
   void syncOnce().catch(()=>{});
   return {connected:true,email:user.email,role:membership.role,
     auditOnly:true,message:'Audit notices sync; physical stock is not cloud-reconciled'};
+  }catch(error){
+   // Failed pairing must not leave a signed-in cloud token behind.
+   if(!active)cloud.disconnect();
+   throw error;
+  }finally{pairing=false;}
  };
  const syncOnce=async()=>{
   if(!active)throw new Error('Cloud account not connected');
   if(busy)return {skipped:true,reason:'Another sync cycle is active'};
   busy=true;updateStatus();
   const current=epoch;
-  const {organisationId,localUserId,cloudUserId,deviceId,role}=active;
+  const {organisationId,localUserId,cloudUserId,deviceId,cloudEmail}=active;
   try{
+   // Local roles may change while the EXE is open. Never trust the role
+   // captured at initial pairing or a previous successful sync cycle.
+   const localAccess=(await db.query(`SELECT m.active AS member_active,
+     m.role,u.active AS user_active,u.email
+     FROM memberships m JOIN users u ON u.id=m.user_id
+     WHERE m.organisation_id=$1 AND m.user_id=$2`,
+     [organisationId,localUserId])).rows[0];
+   if(!isActive(current))return {interrupted:true};
+   if(!localAccess?.member_active||!localAccess?.user_active||
+       trimmed(localAccess.email)!==trimmed(cloudEmail)){
+    lastError='Local operator access changed; cloud sync disconnected';
+    stop();
+    throw new Error(lastError);
+   }
+   const cloudAccess=await cloud.membership(organisationId,cloudUserId);
+   if(!isActive(current))return {interrupted:true};
+   if(!cloudAccess?.active||cloudAccess.organisation_id!==organisationId||
+      cloudAccess.user_id!==cloudUserId){
+    lastError='Cloud membership revoked; cloud sync disconnected';
+    stop();
+    throw new Error(lastError);
+   }
+   const canPublish=['ADMIN','STOCK_OPERATOR'].includes(localAccess.role)&&
+     ['ADMIN','STOCK_OPERATOR'].includes(cloudAccess.role);
    await db.query(`UPDATE smd_sync_bindings SET last_attempt_at=now()
      WHERE organisation_id=$1 AND local_user_id=$2 AND cloud_user_id=$3`,
      [organisationId,localUserId,cloudUserId]);
-   if(role!=='VIEWER'){
+   if(!isActive(current))return {interrupted:true};
+   if(canPublish){
     const pending=(await db.query(`SELECT id,payload,attempts FROM smd_sync_outbox
       WHERE organisation_id=$1 AND status='PENDING' AND next_attempt_at<=now()
       ORDER BY created_at ASC,id ASC LIMIT 25`,[organisationId])).rows;
@@ -132,10 +165,10 @@ export function createSyncCoordinator({db,cloud,intervalMs=15000,notify=()=>{}})
      await cx.query('BEGIN');
      for(const e of events){
       const inserted=await cx.query(`INSERT INTO smd_sync_inbox(
-       organisation_id,remote_sequence,event_id,actor_cloud_id,device_id,kind,payload,occurred_at)
+       organisation_id,remote_sequence,event_id,relay_cloud_user_id,device_id,kind,payload,occurred_at)
        VALUES($1,$2,$3,$4,$5,$6,$7::jsonb,$8::timestamptz)
        ON CONFLICT(organisation_id,remote_sequence) DO NOTHING RETURNING event_id`,
-       [organisationId,e.sequence,e.event_id,e.actor_user_id,e.device_id,
+       [organisationId,e.sequence,e.event_id,e.relay_user_id,e.device_id,
         e.kind,JSON.stringify(e.payload),e.created_at]);
       if(!inserted.rowCount){
        const previous=await cx.query(`SELECT event_id FROM smd_sync_inbox

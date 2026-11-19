@@ -23,6 +23,7 @@ export function createCloudClient(config,{fetchImpl=fetch,timeoutMs=12000}={}){
  let session=null;
  let deadline=0;
  let updating=null;
+ let sessionGeneration=0;
  const http=async(path,{method='GET',body,token=session?.access_token}={})=>{
   const headers={apikey:publishableKey,Accept:'application/json'};
   if(token)headers.Authorization='Bearer '+token;
@@ -47,7 +48,9 @@ export function createCloudClient(config,{fetchImpl=fetch,timeoutMs=12000}={}){
   }
   return data;
  };
- const setSession=value=>{
+ const setSession=(value,generation=sessionGeneration)=>{
+  // A disconnected or superseded sign-in must never revive a stale token.
+  if(generation!==sessionGeneration)throw new Error('Cloud sign-in was cancelled');
   if(!value?.access_token||!value?.refresh_token||!UUID.test(value.user?.id||''))
    throw new Error('Supabase Auth returned an invalid session');
   session=value;
@@ -57,10 +60,17 @@ export function createCloudClient(config,{fetchImpl=fetch,timeoutMs=12000}={}){
  const refresh=async()=>{
   if(!session?.refresh_token)throw new Error('Cloud sign-in is required');
   if(updating)return updating;
+  const generation=sessionGeneration;
+  const expectedUserId=session.user.id;
   updating=(async()=>{
    const result=await http('/auth/v1/token?grant_type=refresh_token',{
     method:'POST',body:{refresh_token:session.refresh_token},token:null});
-   return setSession(result);
+   if(generation!==sessionGeneration)throw new Error('Cloud session was disconnected');
+   if(result?.user?.id!==expectedUserId){
+    sessionGeneration++;session=null;deadline=0;
+    throw new Error('Cloud refresh returned a different user; sign in again');
+   }
+   return setSession(result,generation);
   })();
   try{return await updating;}finally{updating=null;}
  };
@@ -75,17 +85,25 @@ export function createCloudClient(config,{fetchImpl=fetch,timeoutMs=12000}={}){
   async signIn(email,password){
    if(typeof email!=='string'||email.length>254||typeof password!=='string'||password.length>1024)
     throw new Error('Invalid cloud sign-in fields');
-   const result=await http('/auth/v1/token?grant_type=password',
-    {method:'POST',body:{email:email.trim().toLowerCase(),password},token:null});
-   const user=setSession(result);
-   // Server-issued token validated by Supabase Auth, not by user-supplied claims.
-   const verified=await http('/auth/v1/user',{token:session.access_token});
-   if(verified?.id!==user.id||String(verified.email||'').toLowerCase()!==user.email){
-    session=null;throw new Error('Cloud identity could not be verified');
+   // Invalidate all previous credentials before beginning a new login.
+   const generation=++sessionGeneration;
+   session=null;deadline=0;
+   try{
+    const result=await http('/auth/v1/token?grant_type=password',
+      {method:'POST',body:{email:email.trim().toLowerCase(),password},token:null});
+    const user=setSession(result,generation);
+    // Server-issued token validated by Supabase Auth, not JWT metadata.
+    const verified=await http('/auth/v1/user',{token:session.access_token});
+    if(generation!==sessionGeneration)throw new Error('Cloud sign-in was cancelled');
+    if(verified?.id!==user.id||String(verified.email||'').toLowerCase()!==user.email)
+      throw new Error('Cloud identity could not be verified');
+    return user;
+   }catch(error){
+    if(generation===sessionGeneration){sessionGeneration++;session=null;deadline=0;}
+    throw error;
    }
-   return user;
   },
-  disconnect(){session=null;deadline=0;},
+  disconnect(){sessionGeneration++;session=null;deadline=0;},
   async membership(organisationId,userId){
    if(!UUID.test(organisationId)||!UUID.test(userId))throw new Error('Invalid business identity');
    const token=await ensure();
@@ -122,7 +140,7 @@ export function createCloudClient(config,{fetchImpl=fetch,timeoutMs=12000}={}){
     throw new Error('Invalid cloud journal cursor');
    const token=await ensure();
    const filter=new URLSearchParams({
-    select:'organisation_id,sequence,event_id,device_id,actor_user_id,kind,payload,created_at',
+    select:'organisation_id,sequence,event_id,device_id,relay_user_id,kind,payload,created_at',
     organisation_id:'eq.'+organisationId,sequence:'gt.'+String(after),
     order:'sequence.asc',limit:String(Math.min(100,Math.max(1,limit)))
    });

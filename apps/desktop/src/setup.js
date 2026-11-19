@@ -15,5 +15,8 @@ form.addEventListener('submit',async e=>{
  }catch(error){report(error?.message||'Unable to connect.',true);}
  finally{submit.disabled=false;}
 });
-window.smdDesktop.status().then(s=>report(s.message||'Enter your local PostgreSQL connection.'))
+window.smdDesktop.status().then(s=>{
+  if(s.ready){input.required=false;submit.textContent='Reopen connected workspace';}
+  report(s.message||'Enter your local PostgreSQL connection.');
+})
   .catch(()=>report('Desktop setup bridge is unavailable. Restart the application.',true));

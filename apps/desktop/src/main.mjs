@@ -11,6 +11,7 @@ const dev=!app.isPackaged&&process.env.SMD_DESKTOP_DEV==='1';
 const apiModule=()=>dev?path.resolve(here,'../../api/src/server.mjs'):
   path.join(app.getAppPath(),'api/src/server.mjs');
 let window=null,service=null,message='',closing=false,syncCoordinator=null;
+let setupInProgress=false,connectedDatabaseUrl=null;
 const settingsPath=()=>path.join(app.getPath('userData'),'local-database.v1.json');
 function checkSender(e){
  if(!window||e.sender!==window.webContents||e.senderFrame!==window.webContents.mainFrame)
@@ -62,6 +63,7 @@ async function startLocalService(url){
  const {app:api,db}=await import(pathToFileURL(apiModule()).href);
  await api.ready();
  service={api,db};
+ connectedDatabaseUrl=url;
 }
 async function showSetup(text){
  message=String(text||'Connect to a local SMD PostgreSQL database.');
@@ -130,16 +132,29 @@ function installMenu(){
 ipcMain.handle('smd:status',e=>{checkSender(e);return {ready:!!service,message}});
 ipcMain.handle('smd:configure',async(e,connection)=>{
  checkSender(e);
- if(service)return {ok:false,error:'The local service is already connected'};
+ // Reserve before the first await: no two setup submissions may select
+ // different databases while a previous setup is still in progress.
+ if(setupInProgress)return {ok:false,error:'Database setup is already in progress'};
+ setupInProgress=true;
  try{
+  if(service){
+   if(typeof connection==='string'&&connection.length&&
+     validateLocalDatabaseUrl(connection)!==connectedDatabaseUrl)
+    return {ok:false,error:'A different database is already connected. Restart SMD to change it.'};
+   // Failed UI loading is retryable without replacing the database service.
+   if(connectedDatabaseUrl)await saveUrl(connectedDatabaseUrl);
+   await showOperator();
+   message='';
+   return {ok:true,reused:true};
+  }
   const url=validateLocalDatabaseUrl(connection);
-  await verifyLocalSchema(url);
-  await saveUrl(url);
   await startLocalService(url);
+  await saveUrl(url);
   message='';
   await showOperator();
-  return {ok:true};
+  return {ok:true,reused:false};
  }catch(err){return {ok:false,error:readableError(err)}}
+ finally{setupInProgress=false;}
 });
 ipcMain.handle('smd:sync:status',async(e,localToken)=>{
  checkSender(e);
@@ -199,14 +214,16 @@ app.whenReady().then(async()=>{
  session.defaultSession.setPermissionRequestHandler((_wc,_name,cb)=>cb(false));
  session.defaultSession.setPermissionCheckHandler(()=>false);
  installMenu();createWindow();
- await showSetup('Checking the local database…');
+ setupInProgress=true;
  try{
+  await showSetup('Checking the local database…');
   const url=dev&&process.env.DATABASE_URL?
     validateLocalDatabaseUrl(process.env.DATABASE_URL):await storedUrl();
   if(!url){await showSetup('First-time setup: connect to PostgreSQL on this Windows computer.');return}
   await startLocalService(url);
   await showOperator();
  }catch(e){await showSetup(readableError(e))}
+ finally{setupInProgress=false;}
 }).catch(e=>{dialog.showErrorBox('Desktop startup failed',readableError(e));app.quit()});
 app.on('window-all-closed',()=>app.quit());
 app.on('before-quit',e=>{

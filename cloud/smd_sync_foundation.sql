@@ -48,7 +48,9 @@ CREATE TABLE public.smd_sync_events (
   sequence bigint NOT NULL CHECK(sequence > 0),
   event_id uuid NOT NULL,
   device_id uuid NOT NULL,
-  actor_user_id uuid NOT NULL REFERENCES auth.users(id),
+  -- This is the authenticated UPLOADER, not the original local operator.
+  -- The local_actor_id field in payload is unverified device-submitted metadata.
+  relay_user_id uuid NOT NULL REFERENCES auth.users(id),
   kind text NOT NULL CHECK(kind='AUDIT_NOTICE_V1'),
   payload jsonb NOT NULL CHECK(jsonb_typeof(payload)='object' AND pg_column_size(payload)<=2048),
   created_at timestamptz NOT NULL DEFAULT now(),
@@ -56,11 +58,11 @@ CREATE TABLE public.smd_sync_events (
   UNIQUE(organisation_id,event_id),
   FOREIGN KEY(organisation_id,device_id)
     REFERENCES public.smd_sync_devices(organisation_id,device_id),
-  FOREIGN KEY(organisation_id,actor_user_id)
+  FOREIGN KEY(organisation_id,relay_user_id)
     REFERENCES public.smd_sync_memberships(organisation_id,user_id)
 );
 CREATE INDEX smd_sync_event_by_actor_idx
-  ON public.smd_sync_events(organisation_id,actor_user_id,sequence DESC);
+  ON public.smd_sync_events(organisation_id,relay_user_id,sequence DESC);
 
 -- Strictly append-only on the server; applications cannot rewrite history.
 CREATE FUNCTION public.smd_sync_block_mutation() RETURNS trigger
@@ -184,7 +186,7 @@ BEGIN
  SELECT e.* INTO v_old FROM public.smd_sync_events e
  WHERE e.organisation_id=p_organisation_id AND e.event_id=p_event_id;
  IF FOUND THEN
-   IF v_old.actor_user_id<>v_uid OR v_old.device_id<>p_device_id
+   IF v_old.relay_user_id<>v_uid OR v_old.device_id<>p_device_id
       OR v_old.kind<>'AUDIT_NOTICE_V1' OR v_old.payload<>p_payload
    THEN RAISE EXCEPTION 'Event ID reused with conflicting content' USING ERRCODE='23505'; END IF;
    sequence:=v_old.sequence;replayed:=true;RETURN NEXT;RETURN;
@@ -192,7 +194,7 @@ BEGIN
  UPDATE public.smd_sync_heads
     SET last_sequence=v_last+1 WHERE organisation_id=p_organisation_id;
  INSERT INTO public.smd_sync_events(
-   organisation_id,sequence,event_id,device_id,actor_user_id,kind,payload)
+   organisation_id,sequence,event_id,device_id,relay_user_id,kind,payload)
  VALUES(p_organisation_id,v_last+1,p_event_id,p_device_id,v_uid,
    'AUDIT_NOTICE_V1',p_payload);
  sequence:=v_last+1;replayed:=false;RETURN NEXT;

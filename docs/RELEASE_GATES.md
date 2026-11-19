@@ -66,3 +66,10 @@ Current status: foundation phase. A login and working internal inventory registe
 - [ ] Design multi-PC permission revocation, durable device sync while the application is closed, and encrypted Windows refresh-token lifecycle
 - [ ] Test locally cached offline reads, prohibit unsafe offline postings, and demonstrate queued operations either accepted or clearly rejected when connectivity returns
 - [ ] Run Supabase security and performance advisors after cloud migration, verify RLS with real authenticated role tests and no service-role key in the desktop package
+
+- [ ] Verify concurrent Windows database setup uses a single active service and saved connection, and retries failed operator-page loading without a restart
+- [ ] Run desktop IPC search-query/traversal tests and Supabase token cancellation/refresh identity tests on Node 22+
+- [ ] Test cloud sync loop against mid-session local user deactivation, email change, role downgrade, cloud membership removal and device revocation
+- [ ] Verify relayer identity attribution is distinct from the unverified original local stock operator ID
+- [ ] Verify 2026 Supabase Data API opt-in exposure settings for sync tables, RPCs, explicit GRANTs and RLS after deployment to an isolated development project
+- [ ] Review current SMD Supabase Auth leaked-password protection warning before inviting production operators

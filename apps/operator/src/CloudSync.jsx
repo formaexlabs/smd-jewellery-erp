@@ -53,6 +53,12 @@ export default function CloudSync({token,principal,api}){
  }
  const connected=!!status?.connected;
  const configured=!!status?.configured;
+ const linkStatus=connected
+   ?status?.lastError?'Audit sync delayed'
+    :!status?.lastSuccess?'Awaiting first audit sync'
+    :Number(status?.pending)>0?'Audit uploads pending'
+    :'Audit journal connected'
+   :configured?'Cloud not connected':'Cloud setup pending';
  return <section className="cloud-page">
   <div className="page-heading">
    <div><span className="eyebrow">WINDOWS LOCAL + SUPABASE</span>
@@ -61,7 +67,7 @@ export default function CloudSync({token,principal,api}){
    </div>
    <div className="cloud-connection">
     {connected?<Cloud size={17}/>:<CloudOff size={17}/>}
-    <span>{connected?'Audit mirror connected':configured?'Cloud not connected':'Cloud setup pending'}</span>
+    <span>{linkStatus}</span>
    </div>
   </div>
   <div className="cloud-warning" role="note">

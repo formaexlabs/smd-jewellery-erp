@@ -36,7 +36,7 @@ CREATE TABLE smd_sync_inbox (
   organisation_id uuid NOT NULL REFERENCES organisations(id),
   remote_sequence bigint NOT NULL CHECK(remote_sequence > 0),
   event_id uuid NOT NULL,
-  actor_cloud_id uuid NOT NULL,
+  relay_cloud_user_id uuid NOT NULL,
   device_id uuid NOT NULL,
   kind text NOT NULL CHECK(kind='AUDIT_NOTICE_V1'),
   payload jsonb NOT NULL CHECK(jsonb_typeof(payload)='object' AND pg_column_size(payload)<=2048),

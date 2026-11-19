@@ -39,3 +39,34 @@ The cloud must validate a domain command (with `operation_id`, org, actor, devic
 ## Pending validation
 
 Execute Supabase RLS pgTAP tests in an isolated development project; run local PostgreSQL integration with real triggers; inspect SQL advisors, migration rollback, PowerShell Windows build, Electron credential handling and network outage/disconnection/replay tests. None are certified by preliminary JavaScript syntax checks.
+
+## Attribution of uploaded notices
+
+The cloud `smd_sync_events.relay_user_id` identifies the Supabase Auth
+account that uploaded the notice. It does **not** attest to the original
+operator who performed the stock transaction. `payload.local_actor_id` is
+untrusted source metadata from a desktop installation and MUST NOT be
+displayed as a cloud-verified signature or used for financial approval.
+Future canonical operations must bind the actual actor identity at the
+cloud command processor, with separate device and delegation evidence.
+
+## API exposure and authentication hardening (November 2026)
+
+Supabase's newer Data API defaults can require explicit opt-in for newly created
+tables. Before enabling the pilot, test the exact REST routes under the
+configured API exposure settings, **with RLS enabled**. Do not expose a
+synchronization table without explicit SELECT-only grants where intended,
+and never enable client DML simply to make REST work. The append and
+device-registration RPCs alone perform narrow authenticated writes.
+
+The Windows sync loop checks current local operator membership, account status
+and email and current Supabase membership on every cycle; previously captured
+roles do not grant permanent access. Cancelled logins and session refresh must
+not resurrect or swap cloud identities. A local account switch disconnects
+the cloud pairing. The historical event uploader is identified as a
+`relay_user_id`, not the original stock actor.
+
+The connected SMD project's existing Supabase Auth security advisor flagged
+leaked-password protection as disabled during the read-only review; enable and
+verify it before inviting real operators. Existing private legacy ERP data
+remains separate and has not been migrated or synchronized.

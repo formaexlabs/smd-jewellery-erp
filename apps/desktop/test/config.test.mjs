@@ -18,12 +18,18 @@ test('only dedicated loopback PostgreSQL URLs are accepted',()=>{
 test('desktop bridge accepts only bounded local SMD requests',()=>{
  const r=validateDesktopRequest({path:'/v1/inventory?status=AVAILABLE',method:'GET'});
  assert.equal(r.method,'GET');
+ assert.equal(validateDesktopRequest({path:'/v1/inventory?q=star*&ref=A..B'}).path,
+   '/v1/inventory?q=star*&ref=A..B');
+ assert.equal(validateDesktopRequest({path:'/v1/inventory?q=%E0%A4%B9%E0%A4%BE%E0%A4%B0'}).method,'GET');
  const id='a'.repeat(64);
  assert.equal(validateDesktopRequest({path:'/v1/auth/me',authorization:id}).authorization,id);
  for(const bad of [
   {path:'https://external.test/v1/inventory'},
   {path:'//attacker.test/v1/inventory'},
   {path:'/v1/../admin'},
+  {path:'/v1/a//b'},
+  {path:'/v1/a?filter=valid#fragment'},
+  {path:'/v1/a\\backslash'},
   {path:'/v1/test',method:'DELETE'},
   {path:'/v1/inventory',method:'GET',body:'{}'},
   {path:'/v1/inventory',method:'POST',body:'x'.repeat(65537)},
