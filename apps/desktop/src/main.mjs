@@ -3,12 +3,14 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 import {validateLocalDatabaseUrl,validateDesktopRequest} from './config.mjs';
+import {createCloudClient} from './cloud-client.mjs';
+import {createSyncCoordinator} from './sync-coordinator.mjs';
 
 const here=path.dirname(fileURLToPath(import.meta.url));
 const dev=!app.isPackaged&&process.env.SMD_DESKTOP_DEV==='1';
 const apiModule=()=>dev?path.resolve(here,'../../api/src/server.mjs'):
   path.join(app.getAppPath(),'api/src/server.mjs');
-let window=null,service=null,message='',closing=false;
+let window=null,service=null,message='',closing=false,syncCoordinator=null;
 const settingsPath=()=>path.join(app.getPath('userData'),'local-database.v1.json');
 function checkSender(e){
  if(!window||e.sender!==window.webContents||e.senderFrame!==window.webContents.mainFrame)
@@ -84,6 +86,36 @@ function createWindow(){
  window.webContents.on('will-attach-webview',event=>event.preventDefault());
  window.on('closed',()=>{window=null});
 }
+async function cloudSettings(){
+ const filename=dev?
+  path.resolve(here,'../../../cloud/smd-cloud-public.json'):
+  path.join(app.getAppPath(),'cloud-config.json');
+ try{return JSON.parse(await fs.readFile(filename,'utf8'));}
+ catch(e){if(e.code==='ENOENT')return null;throw new Error('Cloud configuration is invalid');}
+}
+async function localPrincipal(localToken){
+ if(!service||typeof localToken!=='string'||!/^[a-f0-9]{64}$/.test(localToken))
+  throw new Error('Sign in locally before connecting Supabase');
+ const result=await service.api.inject({
+  method:'GET',url:'/v1/auth/me',
+  headers:{authorization:'Bearer '+localToken}
+ });
+ if(result.statusCode!==200)throw new Error('Local session expired; sign in again');
+ const profile=result.json();
+ if(!profile.user_id||!profile.organisation_id||!profile.email)
+  throw new Error('Local operator identity is unavailable');
+ return profile;
+}
+async function syncEngine(){
+ if(!service)throw new Error('Local database unavailable');
+ if(syncCoordinator)return syncCoordinator;
+ const config=await cloudSettings();
+ if(!config)throw new Error('SMD Supabase sync is not configured');
+ syncCoordinator=createSyncCoordinator({
+  db:service.db,cloud:createCloudClient(config)
+ });
+ return syncCoordinator;
+}
 function installMenu(){
  Menu.setApplicationMenu(Menu.buildFromTemplate([
   {label:'SMD',submenu:[
@@ -109,6 +141,42 @@ ipcMain.handle('smd:configure',async(e,connection)=>{
   return {ok:true};
  }catch(err){return {ok:false,error:readableError(err)}}
 });
+ipcMain.handle('smd:sync:status',async(e,localToken)=>{
+ checkSender(e);
+ const local=await localPrincipal(localToken);
+ const config=await cloudSettings();
+ if(!config)return {configured:false,connected:false,auditOnly:true,
+  message:'Cloud sync needs the signed desktop public configuration'};
+ try{return {configured:true,...await (await syncEngine()).status(local)}}
+ catch{return {configured:true,connected:false,auditOnly:true,
+  message:'Local sync migration 006 is required; this is not a full stock sync'};}
+});
+ipcMain.handle('smd:sync:connect',async(e,input)=>{
+ checkSender(e);
+ const local=await localPrincipal(input?.localToken);
+ if(typeof input?.email!=='string'||typeof input?.password!=='string'||
+    input.email.length>254||input.password.length>1024)
+   throw new Error('Invalid Supabase sign-in fields');
+ const engine=await syncEngine();
+ return engine.link(local,{email:input.email,password:input.password});
+});
+ipcMain.handle('smd:sync:run',async(e,localToken)=>{
+ checkSender(e);
+ const local=await localPrincipal(localToken);
+ const engine=await syncEngine();
+ const s=await engine.status(local);
+ if(!s.connected)throw new Error('Connect the matching cloud operator account first');
+ return engine.syncOnce();
+});
+ipcMain.handle('smd:sync:disconnect',async(e,localToken)=>{
+ checkSender(e);
+ const local=await localPrincipal(localToken);
+ if(!syncCoordinator)return {ok:true};
+ const s=await syncCoordinator.status(local);
+ if(!s.connected)throw new Error('Cloud connection belongs to another local operator');
+ syncCoordinator.disconnect();
+ return {ok:true};
+});
 ipcMain.handle('smd:request',async(e,data)=>{
  checkSender(e);
  if(!service)throw Error('The local SMD service is not connected');
@@ -119,6 +187,10 @@ ipcMain.handle('smd:request',async(e,data)=>{
  const result=await service.api.inject({
   method:p.method,url:p.path,headers,...(p.body!==null?{payload:p.body}:{})
  });
+ // Disconnect cloud identity on any sign-out or new local login attempt,
+ // even if the previous local session expired before logout.
+ if(p.path==='/v1/auth/logout'||p.path==='/v1/auth/login')
+   syncCoordinator?.disconnect();
  let value;try{value=result.json()}catch{value={error:'Invalid local service response'}}
  return {statusCode:result.statusCode,data:value};
 });
@@ -141,5 +213,6 @@ app.on('before-quit',e=>{
  if(!service||closing)return;
  e.preventDefault();closing=true;
  const old=service;service=null;
+ syncCoordinator?.disconnect();syncCoordinator=null;
  Promise.allSettled([old.api.close(),old.db.end()]).then(()=>app.quit());
 });

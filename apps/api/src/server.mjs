@@ -112,7 +112,18 @@ app.post('/v1/auth/login',{config:{rateLimit:{max:5,timeWindow:'1 minute'}}},asy
   reply.header('Cache-Control','no-store');
   return {token,expiresInSeconds:28800};
 });
-app.get('/v1/auth/me',{preHandler:authenticate},async(req)=>({email:req.principal.email,role:req.principal.role}));
+app.get('/v1/auth/me',{preHandler:authenticate},async(req)=>({
+  email:req.principal.email,role:req.principal.role,
+  user_id:req.principal.user_id,organisation_id:req.principal.organisation_id
+}));
+app.get('/v1/sync/inbox',{preHandler:authenticate},async req=>{
+  const q=z.strictObject({limit:z.coerce.number().int().min(1).max(100).default(20)}).parse(req.query);
+  const items=(await db.query(`SELECT remote_sequence,event_id,kind,
+    payload->>'source' AS source,payload->>'event_type' AS event_type,occurred_at
+    FROM smd_sync_inbox WHERE organisation_id=$1
+    ORDER BY remote_sequence DESC LIMIT $2`,[req.principal.organisation_id,q.limit])).rows;
+  return {items};
+});
 app.post('/v1/auth/logout',{preHandler:authenticate},async(req)=>{
   const token=req.headers.authorization.slice(7);
   await db.query('DELETE FROM sessions WHERE token_hash=$1',[createHash('sha256').update(token).digest('hex')]);

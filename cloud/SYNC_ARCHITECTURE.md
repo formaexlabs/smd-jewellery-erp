@@ -1,0 +1,41 @@
+# SMD ERP — Cloud Synchronization Contract (Phase 6)
+
+## Scope and ownership
+
+This is an incremental, security-first foundation, **not yet the full automatic two-way stock sync requested for release**. The production target is a local Windows PostgreSQL cache plus Supabase as the central authoritative operation processor and persistent cross-device record. Different jewellers are strictly isolated by `organisation_id`; authorized employees of one jeweller may share the business stock intentionally, with permissions per operator.
+
+The connected SMD Supabase project already contains legacy `erp` (private) and `erp_control` (private) tables. Those schemas are not altered by the new files. All new cloud tables are prefixed `smd_sync_` and must have explicit grants and RLS.
+
+## Implemented files
+
+- `apps/api/db/006_local_sync.sql`: local outbox, local cloud inbox, operator-to-cloud binding and five audit-capture triggers
+- `cloud/smd_sync_foundation.sql`: Supabase orgs, memberships, devices, per-org heads, immutable events, RLS and narrowly scoped authenticated RPCs
+- `cloud/smd-cloud-public.json`: SMD project's **public** URL and publishable key, safe to bundle; contains no secret key
+- `apps/desktop/src/cloud-client.mjs`: Supabase Auth verification and HTTPS API calls using user JWT, no service-role
+- `apps/desktop/src/sync-coordinator.mjs`: delayed retry, ordering checks, idempotent acknowledgements, transactional remote inbox and visible errors
+- `apps/operator/src/CloudSync.jsx`: visibly labelled audit-only operator screen, not fake inventory sync
+- `apps/desktop/test/cloud-sync.test.mjs`: pure security, transport and sequence-validation tests
+
+## Provisioning (separate approval and validation required)
+
+1. Create local PostgreSQL development database and apply 001–006. Do not target a production/customer database.
+2. Apply the staged cloud schema to a **separate tested SMD Supabase environment** after confirming backups and passing RLS tests. No existing connected Supabase schema has been modified by this implementation.
+3. An authorized backend administrator provisions the cloud organisation with the **same UUID** as `organisations.id` in local SMD, creates a `smd_sync_heads` row, and adds memberships referencing verified `auth.users.id`. This must be a trusted administrative process, not a user-callable desktop function.
+4. Each operator signs in locally, then signs in separately with their verified Supabase Auth account. Local email must equal cloud email and both accounts must be members of that organisation. The app registers a random device UUID bound to the cloud operator.
+5. Sync notices flow automatically while that Windows application remains open. Inbound cloud journal notices are saved separately, **not applied to physical stock**.
+
+## Security and conflict model
+
+RLS is enabled on every cloud table. Authenticated clients have SELECT only on explicitly scoped tables; no DML grant is made for membership, head, event, device or organisation tables. Cloud RPCs use an explicit `auth.uid()` check with active membership and device ownership, bounded inputs, immutable event IDs, and row-locked per-organisation counters to avoid sequence gaps caused by out-of-order commits. Role and business identity are never trusted from user-editable metadata. The desktop never contains `service_role`, Supabase secret keys, or direct cloud PostgreSQL credentials.
+
+The local outbox preserves notices on network failure. A successful cloud append is confirmed with an ordered sequence; an identical retry is safe. Conflict 409 is preserved as a BLOCKED notice, not dropped. The pull cursor advances only in one local transaction after inserting a complete consecutive page. Neither real-time push notifications nor local clocks are relied on for completeness.
+
+This pilot's records are **unverified notices about local audited movements**, not proof that central stock balances are correct. It cannot safely support two devices selling or consuming the same piece of stock.
+
+## Full-release target (not implemented)
+
+The cloud must validate a domain command (with `operation_id`, org, actor, device, expected aggregate version, and schema version) in one Supabase transaction before a financial or physical mutation becomes authoritative. The command verifies the operator's current role, ownership, inventory availability and exact physical/financial conservation. Supabase returns a committed sequence and immutable canonical event. Each desktop uses the ordered log to update its local cache atomically. Offline devices can read their last valid projection, but any unconfirmed financial write must remain a draft, never silently accepted. Multi-device conflict responses must show their original entry and a reconciliation resolution; no last-write-wins. Completing that transactional cloud processor and local projections is mandatory before selling the ERP as continuously synchronized.
+
+## Pending validation
+
+Execute Supabase RLS pgTAP tests in an isolated development project; run local PostgreSQL integration with real triggers; inspect SQL advisors, migration rollback, PowerShell Windows build, Electron credential handling and network outage/disconnection/replay tests. None are certified by preliminary JavaScript syntax checks.

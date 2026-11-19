@@ -1,0 +1,88 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createCloudClient,validateCloudConfig} from '../src/cloud-client.mjs';
+import {validateRemoteEvent} from '../src/sync-coordinator.mjs';
+
+const org='11111111-1111-4111-8111-111111111111';
+const other='99999999-9999-4999-8999-999999999999';
+const user='22222222-2222-4222-8222-222222222222';
+const device='33333333-3333-4333-8333-333333333333';
+const event='44444444-4444-4444-8444-444444444444';
+const publicKey='sb_publishable_'+('x'.repeat(40));
+const config={url:'https://testproject.supabase.co',publishableKey:publicKey};
+const manifest={source:'inventory_events',local_event_id:'55555555-5555-4555-8555-555555555555'};
+
+test('cloud configuration accepts only HTTPS Supabase and publishable keys',()=>{
+ assert.equal(validateCloudConfig(config).url,'https://testproject.supabase.co');
+ const bad=[
+  {...config,url:'http://testproject.supabase.co'},
+  {...config,url:'https://testproject.supabase.co.evil.test'},
+  {...config,url:'https://testproject.supabase.co/path'},
+  {...config,url:'https://testproject.supabase.co:8443'},
+  {...config,url:'https://someone:password@testproject.supabase.co'},
+  {...config,publishableKey:'sb_secret_unsafe'},
+  {...config,publishableKey:'eyJhbGciOiJIUzI1NiJ9.secret'}
+ ];
+ for(const value of bad)assert.throws(()=>validateCloudConfig(value));
+});
+
+test('cloud journal rejects missing sequence, invalid events and other tenants',()=>{
+ const record={organisation_id:org,sequence:1,event_id:event,device_id:device,
+  actor_user_id:user,kind:'AUDIT_NOTICE_V1',payload:manifest,
+  created_at:'2026-11-19T00:00:00Z'};
+ assert.equal(validateRemoteEvent(record,org,1).sequence,1);
+ for(const invalid of [
+  {...record,organisation_id:other},{...record,sequence:2},
+  {...record,kind:'UNSUPPORTED'},
+  {...record,payload:{source:'unknown',local_event_id:manifest.local_event_id}},
+  {...record,payload:{...manifest,local_event_id:'bad-id'}},
+  {...record,created_at:'invalid-date'}
+ ])assert.throws(()=>validateRemoteEvent(invalid,org,1));
+});
+
+test('cloud client verifies identity and scopes each request',async()=>{
+ const calls=[];
+ const mock=async(url,options)=>{
+  const u=new URL(url),body=options.body?JSON.parse(options.body):null;
+  calls.push({path:u.pathname,query:u.searchParams,headers:options.headers,body});
+  let response=null;
+  if(u.pathname==='/auth/v1/token')response={
+   access_token:'user-token',refresh_token:'refresh',expires_in:3600,
+   user:{id:user,email:'operator@example.test'}
+  };
+  if(u.pathname==='/auth/v1/user')response={id:user,email:'operator@example.test'};
+  if(u.pathname==='/rest/v1/smd_sync_memberships')
+   response=[{organisation_id:org,user_id:user,role:'STOCK_OPERATOR',active:true}];
+  if(u.pathname==='/rest/v1/rpc/smd_sync_register_device')response=true;
+  if(u.pathname==='/rest/v1/rpc/smd_sync_append_audit')response=[{sequence:1,replayed:false}];
+  if(u.pathname==='/rest/v1/smd_sync_events')
+   response=[{organisation_id:org,sequence:1,event_id:event,device_id:device,
+    actor_user_id:user,kind:'AUDIT_NOTICE_V1',payload:manifest,
+    created_at:'2026-11-19T00:00:00Z'}];
+  return new Response(JSON.stringify(response),{status:200,headers:{'Content-Type':'application/json'}});
+ };
+ const cloud=createCloudClient(config,{fetchImpl:mock});
+ const account=await cloud.signIn('OPERATOR@example.test','test-password');
+ assert.deepEqual(account,{id:user,email:'operator@example.test'});
+ assert.equal((await cloud.membership(org,user)).organisation_id,org);
+ await cloud.registerDevice(org,device);
+ assert.deepEqual(await cloud.append(org,device,{id:event,payload:manifest}),
+  {sequence:1,replayed:false});
+ assert.equal((await cloud.changes(org,0))[0].event_id,event);
+ assert.equal(calls.length,6);
+ assert.ok(calls.every(x=>x.headers.apikey===publicKey));
+ assert.ok(calls.slice(2).every(x=>x.headers.Authorization==='Bearer user-token'));
+ assert.equal(calls.at(-1).query.get('organisation_id'),'eq.'+org);
+ assert.equal(calls.at(-1).query.get('sequence'),'gt.0');
+ cloud.disconnect();
+ assert.equal(cloud.connected,false);
+ await assert.rejects(()=>cloud.changes(org,0),/sign-in/i);
+});
+
+test('failed cloud transport cannot report a successful acknowledgement',async()=>{
+ const unavailable=async()=>new Response(JSON.stringify({message:'untrusted'}),
+  {status:503,headers:{'Content-Type':'application/json'}});
+ const cloud=createCloudClient(config,{fetchImpl:unavailable});
+ await assert.rejects(()=>cloud.signIn('operator@example.test','password'),/unavailable/i);
+ assert.equal(cloud.connected,false);
+});

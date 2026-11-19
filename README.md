@@ -12,14 +12,14 @@ The approved transparent SMD navy-and-gold wordmark is the single reused applica
 
 The customer-facing product is **SMD Jewellery ERP for Windows**. The React operator screens are application UI rendered inside a locked-down native Electron window, **not** a hosted web application. An embedded Fastify business engine handles local IPC requests without listening on an HTTP port. In ordinary installed mode, the operator UI is loaded from packaged files and requires no Vercel deployment, browser tab, DNS, or internet connection.
 
-**Development preview:** the desktop host and first-run local database connection are implemented in `apps/desktop`. The connection URL is restricted to loopback PostgreSQL and stored with Electron's Windows protected storage. PostgreSQL 16+ and the five SMD migrations must currently be installed/provisioned separately. The EXE is **not self-contained yet**.
+**Development preview:** the desktop host and first-run local database connection are implemented in `apps/desktop`. The connection URL is restricted to loopback PostgreSQL and stored with Electron's Windows protected storage. PostgreSQL 16+ and the five SMD migrations must currently be installed/provisioned separately. The EXE is **not self-contained yet**. Local sync migration `006_local_sync.sql` is additionally required for the audit-notice preview.
 
 - `npm run dev:operator` + `npm run dev:desktop`: local development in the native desktop window (two terminals)
 - `npm run test:desktop`: local desktop trust-boundary tests, no external services
 - `npm run desktop:stage`: compile UI and assemble Electron + local API without secrets, databases or customer records
 - `npm run desktop:win`: manual **Windows-only** NSIS installer build (requires installed dependencies); output targets `release/`
 
-**Do not distribute the resulting setup EXE to customers yet.** It remains an unsigned preview until the icon, signed installer, PostgreSQL service provisioner, encrypted/integrity-tested backups and restore drills, migration/update safeguards, accessibility, real Windows build and end-to-end production UAT are complete. There is no automatic cloud sync, remote database connection, or Vercel requirement for the desktop ERP. For multi-terminal shop operations, a separately designed on-premise branch server and authenticated LAN architecture will be required; the current software is intentionally local-single-computer.
+**Do not distribute the resulting setup EXE to customers yet.** It remains an unsigned preview until the icon, signed installer, PostgreSQL service provisioner, encrypted/integrity-tested backups and restore drills, migration/update safeguards, accessibility, real Windows build and end-to-end production UAT are complete. An optional authenticated Supabase audit-notice sync preview is included, but physical stock, accounting and manufacturing records are **not yet cloud-reconciled**. There is no remote PostgreSQL connection or Vercel requirement for the desktop ERP. For multi-terminal shop operations, a separately designed on-premise branch server and authenticated LAN architecture will be required; the current software is intentionally local-single-computer.
 
 See `docs/DESKTOP_ARCHITECTURE.md` for the explicit desktop security and release contract.
 
@@ -69,7 +69,7 @@ In a fresh development database, apply all five migrations in order:
 4. `apps/api/db/004_bullion_karigar.sql`
 5. `apps/api/db/005_manufacturing.sql`
 
-The second migration was revised within this **unreleased draft branch** to support fully allocated packets. If you previously ran an earlier draft schema on a disposable development database, recreate that database and apply all three latest migration files rather than editing live data.
+The second migration was revised within this **unreleased draft branch** to support fully allocated packets. If you previously ran an earlier draft schema on a disposable development database, recreate that database and apply migrations 001–006 in order rather than editing live data.
 
 **Limitations:** a physical stone allocation is not a purchase, sale, ledger entry, or manufacturing production voucher. Gold/bullion-source links are implemented for measured, same-purity metal; reversing a posted allocation and tracking conversion from karigar work into finished goods are not implemented. Corrections to linked pieces are deliberately blocked until a controlled reverse-movement design has been audited.
 
@@ -104,3 +104,17 @@ Each production creates an append-only voucher and stock audit event; it does **
 **QC and closure:** an administrator records a QC-release reason to move `QC_HOLD` jewellery to `AVAILABLE`. A custody job can close only after all issued metal is accounted for through unchanged-material returns or production conversion and every manufactured output has cleared QC. Receipts, output and scrap records are never overwritten to fake reconciliation.
 
 **Still not provided:** independent dual approval for process variance, karigar labour rates and accruals, melt/scrap assay and refinery settlement, ghat/wastage contract terms, multi-source alloy blending, stone mounting during manufacturing, monetary/fine-metal obligation accounting, GST invoices, Jangad, returns/deallocation of an existing completed voucher, offline Windows installer and hardware integration. Recording loss is not a rupee expense, deduction, tax posting or inventory valuation. Separate controlled transactions and professional sign-off are needed before any real financial use.
+
+## Phase 6 — Local + Supabase synchronization foundation (NOT full stock sync)
+
+The Windows operator now has a **Cloud sync** workbench. Local PostgreSQL is the active business engine for this unreleased prototype. An isolated SMD Supabase project is configured through `cloud/smd-cloud-public.json` with a **publishable** key only. No service-role key, cloud PostgreSQL password, or Supabase refresh token is bundled into the EXE.
+
+For an isolated development setup, apply local migration `apps/api/db/006_local_sync.sql` **after** 001–005. It records outbound audit notices *in the same local transaction* as inventory, stones, bullion, manufacturing and QC journal events. A Windows-side sync coordinator authenticates a separate Supabase Auth identity, requires matching verified operator email and the *same organisation UUID*, registers its device, then sends durable outbox notices and retrieves an ordered RLS-controlled cloud audit journal. It retries transient failures while the app runs, preserves conflicting notices for manual review, and never skips gaps in cloud commit sequence.
+
+The server schema is staged in `cloud/smd_sync_foundation.sql`, separately from the legacy private Supabase `erp` and `erp_control` schemas. **It has NOT been deployed to the connected SMD Supabase project.** Before any live activation, test RLS cross-tenant denials, device revocation, duplicate replays, sequence ordering, rate limits and release rollback in an isolated Supabase development environment. Provision each SMD cloud organisation and corresponding Supabase Auth memberships through an approved trusted administrator flow, using the exact local organisation UUID. Never permit a desktop user to create their own cloud membership or change their role.
+
+**Precisely what is implemented:** append-only **audit notice metadata** moves local → Supabase, and the authenticated cloud journal pulls back into a separate local inbox. It does *not* copy or reconcile actual inventory rows, jewellery valuations, fine-metal obligations, karigar WIP, accounting, payments or device-specific stock writes. The cloud journal entries are device-submitted notices, **not verified cloud-authoritative financial vouchers**.
+
+**To achieve the requested full product:** all material and monetary mutations must move to an authenticated, tenant-scoped **cloud-authoritative command service** with durable operation IDs, expected versions, central conflict/conservation checks, and ordered projection to local PostgreSQL. Devices may read cached records offline; unsafe cross-device inventory postings must remain disabled or explicitly provisional until the cloud accepts them. Realtime is a notification accelerator, never the sole source of missed changes; checkpointed pull/retry must recover after power or internet failure. No silent last-write-wins for grams, carats, karigar custody or rupees.
+
+The pilot requires the desktop app to be open and a matched operator signed in. It does not yet synchronize while the EXE is closed, and cloud refresh tokens are not persisted across restarts. Do not represent the UI as proof of fully synchronized stock.

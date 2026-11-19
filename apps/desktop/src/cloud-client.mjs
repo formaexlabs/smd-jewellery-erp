@@ -1,0 +1,134 @@
+// Supabase REST transport for the SMD desktop app.
+// Only publishable keys and the signed-in user's Auth JWT may be used here.
+// No service-role credentials, arbitrary SQL, or direct remote Postgres access.
+
+const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const decodeJson=async response=>{
+ const text=await response.text();
+ try{return text?JSON.parse(text):null;}catch{throw new Error('Invalid cloud response');}
+};
+export function validateCloudConfig({url,publishableKey}){
+ let base;
+ try{base=new URL(url);}catch{throw new Error('Invalid Supabase project URL');}
+ if(base.protocol!=='https:'||!/^[-a-z0-9]+\.supabase\.co$/i.test(base.hostname)||
+    base.username||base.password||base.port||base.search||base.hash||
+    (base.pathname!=='/'&&base.pathname!==''))
+   throw new Error('Use the dedicated Supabase HTTPS project origin');
+ if(typeof publishableKey!=='string'||!/^sb_publishable_[A-Za-z0-9_-]{16,}$/.test(publishableKey))
+   throw new Error('Use the Supabase publishable key, never a secret or service-role key');
+ return {url:base.origin,publishableKey};
+}
+export function createCloudClient(config,{fetchImpl=fetch,timeoutMs=12000}={}){
+ const {url,publishableKey}=validateCloudConfig(config);
+ let session=null;
+ let deadline=0;
+ let updating=null;
+ const http=async(path,{method='GET',body,token=session?.access_token}={})=>{
+  const headers={apikey:publishableKey,Accept:'application/json'};
+  if(token)headers.Authorization='Bearer '+token;
+  if(body!==undefined)headers['Content-Type']='application/json';
+  let response;
+  try{
+   response=await fetchImpl(url+path,{method,headers,
+    ...(body===undefined?{}:{body:JSON.stringify(body)}),
+    signal:AbortSignal.timeout(timeoutMs)});
+  }catch{throw new Error('Cloud unavailable; local changes remain queued');}
+  const data=await decodeJson(response);
+  if(!response.ok){
+   // Do not echo remote response bodies containing credentials or internals.
+   const err=new Error(response.status===401?'Cloud session expired':
+    response.status===403?'Cloud membership or device access denied':
+    response.status===404?'Cloud sync schema is not installed':
+    response.status===409?'Cloud sync conflict requires review':
+    response.status===429?'Cloud rate limit reached':
+    response.status>=500?'Cloud unavailable; retry later':'Cloud rejected the sync operation');
+   err.status=response.status;
+   throw err;
+  }
+  return data;
+ };
+ const setSession=value=>{
+  if(!value?.access_token||!value?.refresh_token||!UUID.test(value.user?.id||''))
+   throw new Error('Supabase Auth returned an invalid session');
+  session=value;
+  deadline=Date.now()+Math.max(0,Number(value.expires_in||0)-60)*1000;
+  return {id:value.user.id,email:String(value.user.email||'').toLowerCase()};
+ };
+ const refresh=async()=>{
+  if(!session?.refresh_token)throw new Error('Cloud sign-in is required');
+  if(updating)return updating;
+  updating=(async()=>{
+   const result=await http('/auth/v1/token?grant_type=refresh_token',{
+    method:'POST',body:{refresh_token:session.refresh_token},token:null});
+   return setSession(result);
+  })();
+  try{return await updating;}finally{updating=null;}
+ };
+ const ensure=async()=>{
+  if(!session)throw new Error('Cloud sign-in is required');
+  if(Date.now()>=deadline)await refresh();
+  return session.access_token;
+ };
+ return {
+  get user(){return session?{id:session.user.id,email:String(session.user.email||'').toLowerCase()}:null;},
+  get connected(){return !!session;},
+  async signIn(email,password){
+   if(typeof email!=='string'||email.length>254||typeof password!=='string'||password.length>1024)
+    throw new Error('Invalid cloud sign-in fields');
+   const result=await http('/auth/v1/token?grant_type=password',
+    {method:'POST',body:{email:email.trim().toLowerCase(),password},token:null});
+   const user=setSession(result);
+   // Server-issued token validated by Supabase Auth, not by user-supplied claims.
+   const verified=await http('/auth/v1/user',{token:session.access_token});
+   if(verified?.id!==user.id||String(verified.email||'').toLowerCase()!==user.email){
+    session=null;throw new Error('Cloud identity could not be verified');
+   }
+   return user;
+  },
+  disconnect(){session=null;deadline=0;},
+  async membership(organisationId,userId){
+   if(!UUID.test(organisationId)||!UUID.test(userId))throw new Error('Invalid business identity');
+   const token=await ensure();
+   const filter=new URLSearchParams({
+    select:'organisation_id,user_id,role,active',
+    organisation_id:'eq.'+organisationId,user_id:'eq.'+userId,
+    limit:'1'
+   });
+   const list=await http('/rest/v1/smd_sync_memberships?'+filter,{token});
+   if(!Array.isArray(list))throw new Error('Unexpected cloud membership response');
+   return list[0]??null;
+  },
+  async registerDevice(organisationId,deviceId){
+   if(!UUID.test(organisationId)||!UUID.test(deviceId))throw new Error('Invalid device identity');
+   const token=await ensure();
+   const data=await http('/rest/v1/rpc/smd_sync_register_device',{
+    method:'POST',body:{p_organisation_id:organisationId,p_device_id:deviceId},token});
+   if(data!==true)throw new Error('Cloud device registration failed');
+  },
+  async append(organisationId,deviceId,event){
+   if(!UUID.test(organisationId)||!UUID.test(deviceId)||!UUID.test(event.id))
+    throw new Error('Invalid event or organisation identity');
+   const token=await ensure();
+   const rows=await http('/rest/v1/rpc/smd_sync_append_audit',{
+    method:'POST',body:{p_organisation_id:organisationId,p_event_id:event.id,
+      p_device_id:deviceId,p_payload:event.payload},token});
+   const ack=Array.isArray(rows)?rows[0]:null;
+   if(!ack||!Number.isSafeInteger(Number(ack.sequence))||Number(ack.sequence)<1)
+    throw new Error('Invalid cloud acknowledgement');
+   return {sequence:Number(ack.sequence),replayed:!!ack.replayed};
+  },
+  async changes(organisationId,after,limit=100){
+   if(!UUID.test(organisationId)||!Number.isSafeInteger(after)||after<0)
+    throw new Error('Invalid cloud journal cursor');
+   const token=await ensure();
+   const filter=new URLSearchParams({
+    select:'organisation_id,sequence,event_id,device_id,actor_user_id,kind,payload,created_at',
+    organisation_id:'eq.'+organisationId,sequence:'gt.'+String(after),
+    order:'sequence.asc',limit:String(Math.min(100,Math.max(1,limit)))
+   });
+   const rows=await http('/rest/v1/smd_sync_events?'+filter,{token});
+   if(!Array.isArray(rows))throw new Error('Invalid cloud journal page');
+   return rows;
+  }
+ };
+}

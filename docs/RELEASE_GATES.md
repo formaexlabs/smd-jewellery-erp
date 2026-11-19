@@ -53,3 +53,16 @@ Current status: foundation phase. A login and working internal inventory registe
 
 - [ ] Reject any ordinary receipt void of a QC-released manufactured item with an immutable production voucher
 - [ ] Reject direct SQL scrap receipts that do not match the referenced production voucher's exact scrap_id
+
+## Tenant-isolated Supabase synchronization release gates
+
+- [ ] Run staged `cloud/smd_sync_foundation.sql` only in a disposable isolated SMD Supabase environment first; no modification of existing `erp` or `erp_control` tables
+- [ ] Verify RLS and grants: anonymous users read/write nothing; tenant A cannot read or post tenant B; deactivated membership loses access; viewer can read only, never append
+- [ ] Test cloud Auth user identity and local-to-cloud exact organisation mapping; reject email mismatches, device hijack and role escalation
+- [ ] Test idempotent event replay, conflicting reuse of event IDs, clock/commit ordering, long offline periods, missing sequences, duplicated inbound notices and connectivity failures
+- [ ] Run `npm run test:desktop` with the new cloud transport tests, and end-to-end SQL tests using local migration 006 and cloud schema staging
+- [ ] Implement actual cloud-authoritative validated stock, stone and manufacturing commands; safely project full records back into local PostgreSQL with strict versioning and conservation
+- [ ] Add INR and fine-metal obligation cloud command processing and finance-grade reconciliation reports; no last-write-wins on physical or financial values
+- [ ] Design multi-PC permission revocation, durable device sync while the application is closed, and encrypted Windows refresh-token lifecycle
+- [ ] Test locally cached offline reads, prohibit unsafe offline postings, and demonstrate queued operations either accepted or clearly rejected when connectivity returns
+- [ ] Run Supabase security and performance advisors after cloud migration, verify RLS with real authenticated role tests and no service-role key in the desktop package

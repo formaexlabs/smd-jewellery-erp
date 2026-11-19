@@ -14,6 +14,9 @@ await mkdir(output,{recursive:true});
 await cp(path.join(root,'apps/desktop/src'),path.join(output,'src'),{recursive:true});
 await cp(path.join(root,'apps/api/src'),path.join(output,'api/src'),{recursive:true});
 await cp(path.join(root,'apps/operator/dist'),path.join(output,'ui'),{recursive:true});
+// The Supabase project URL and publishable key are PUBLIC application config.
+// Never stage service-role keys, refresh tokens, or private database credentials.
+await cp(path.join(root,'cloud/smd-cloud-public.json'),path.join(output,'cloud-config.json'));
 const setupPath=path.join(output,'src/setup.html');
 const setup=(await readFile(setupPath,'utf8'))
  .replace('../../operator/public/smd-logo.png','../ui/smd-logo.png');
@@ -33,7 +36,7 @@ const pkg={
   directories:{output:'../../../release'},
   asar:true,
   asarUnpack:['**/*.node'],
-  files:['src/**/*','api/src/**/*','ui/**/*','package.json','node_modules/**/*','!**/*.map'],
+  files:['src/**/*','api/src/**/*','ui/**/*','cloud-config.json','package.json','node_modules/**/*','!**/*.map'],
   win:{target:['nsis']},
   nsis:{
     oneClick:false,perMachine:false,allowElevation:false,

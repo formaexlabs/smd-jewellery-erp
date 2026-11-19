@@ -27,7 +27,7 @@ SMD is a **Windows jewellery ERP application**, not a website. The existing Reac
 
 The current build pipeline can stage files and declare a manual NSIS packaging command, but no signed and tested installer has been produced. Packaging needs Electron native dependency validation (including `argon2`), a correctly sized ICO derived from the approved logo, trusted signing, local PostgreSQL installation/service setup, and first-launch migration/restore safety before customer rollout. Do **not** install this preview over a previous SMD instance or use live customer records to test migrations.
 
-The application is currently **single-computer local**. Multi-PC counters, CA accounts, LAN server access, mobile companion clients, and conflict-free offline replication are separate engineering projects. Never quietly open a remote database or cloud fallback to approximate those features.
+The business transaction engine is currently **single-computer local**. A separate authenticated Supabase audit-notice preview is staged, but this is not yet cross-device stock or accounting replication. Multi-PC counters, CA accounts, LAN server access, mobile companion clients and conflict-free offline financial processing are separate release-gated engineering work. Never quietly open remote PostgreSQL or treat a cloud journal notification as an approved financial movement.
 
 ## Non-negotiable release criteria
 
@@ -39,3 +39,11 @@ The application is currently **single-computer local**. Multi-PC counters, CA ac
 6. Real Windows installer, offline/power-failure scenarios, multi-operator tests and printer/label workflows must pass before declaring production-ready.
 
 All desktop code here remains on draft PR #29, pending actual Windows integration testing.
+
+## Supabase integration boundary (phase 6)
+
+The desktop still never connects directly to hosted PostgreSQL. Its isolated cloud connector uses `https://<SMD_PROJECT>.supabase.co` with only a public **publishable** API key and a verified Supabase Auth access token. The local operator's email must match the cloud account, and both identities must belong to the same explicit SMD organisation UUID. Supabase exposes separate `smd_sync_*` tables in `public` with RLS enabled and table writes revoked from end users. A narrow security-definer RPC verifies `auth.uid()`, active membership and device ownership, then writes immutable audit notices with per-organisation committed sequence numbers.
+
+The local audit outbox is written transactionally with the actual local audit event. A background loop (while the app remains open) uploads notices with retries and inserts cloud events into a separate inbox, advancing the cursor only after its local transaction commits. Supabase cannot authoritatively resolve inventory without implementing a separate, validated command processing service. **No multi-user financial/stock synchronization is claimed in this stage.**
+
+The existing `erp` and `erp_control` private cloud schemas are preserved. Never migrate their historical financial rows into the new desktop schema without a reconciliation procedure and explicit authorization. Remote user auth revocation, tenant deletion, profile updates, device access controls and true cross-device stock reconciliation are mandatory release gates.

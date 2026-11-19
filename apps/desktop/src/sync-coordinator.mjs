@@ -1,0 +1,198 @@
+import {randomUUID} from 'node:crypto';
+
+// Durable audit-notice synchronization for the Windows application.
+// Deliberately DOES NOT replay remote financial/stock changes into local tables.
+const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const sources=new Set(['inventory_events','stone_packet_events','bullion_events',
+ 'karigar_production_vouchers','manufacturing_qc_events']);
+const trimmed=s=>String(s||'').trim().toLowerCase();
+const nonNegativeInt=v=>Number.isSafeInteger(v)&&v>=0;
+export function validateRemoteEvent(row,organisationId,expectedSequence){
+ const sequence=Number(row?.sequence);
+ if(row?.organisation_id!==organisationId||sequence!==expectedSequence||
+    !nonNegativeInt(sequence)||sequence===0||
+    !uuid.test(row?.event_id||'')||
+    !uuid.test(row?.device_id||'')||
+    !uuid.test(row?.actor_user_id||'')||
+    row?.kind!=='AUDIT_NOTICE_V1'||
+    !row.payload||typeof row.payload!=='object'||Array.isArray(row.payload)||
+    !sources.has(row.payload.source)||
+    !uuid.test(row.payload.local_event_id||'')||
+    typeof row.created_at!=='string'||Number.isNaN(Date.parse(row.created_at)))
+   throw new Error('Cloud audit journal is incomplete or out of order; cursor was not advanced');
+ return {...row,sequence};
+}
+export function createSyncCoordinator({db,cloud,intervalMs=15000,notify=()=>{}}){
+ let active=null,busy=false,timer=null,epoch=0,lastError=null,lastSuccess=null;
+ const isActive=(current)=>active!==null&&epoch===current;
+ const updateStatus=()=>notify({connected:!!active,busy,lastError,lastSuccess});
+ const stop=()=>{
+  epoch++;
+  if(timer!==null)clearInterval(timer);
+  timer=null;active=null;busy=false;
+  cloud.disconnect();updateStatus();
+ };
+ const identityAllowed=(local)=>{
+  if(!local||!uuid.test(local.organisation_id||'')||!uuid.test(local.user_id||'')||
+     typeof local.email!=='string'||!local.email.includes('@'))
+   throw new Error('Sign in to a local SMD operator account first');
+ };
+ const link=async(local,{email,password})=>{
+  identityAllowed(local);
+  if(active)stop();
+  const user=await cloud.signIn(email,password);
+  if(trimmed(user.email)!==trimmed(local.email)){
+   cloud.disconnect();
+   throw new Error('Local operator email and verified Supabase account must match');
+  }
+  const membership=await cloud.membership(local.organisation_id,user.id);
+  if(!membership?.active||membership.organisation_id!==local.organisation_id||
+     membership.user_id!==user.id){
+   cloud.disconnect();
+   throw new Error('Cloud user is not an active member of this SMD business');
+  }
+  const previous=(await db.query(`SELECT device_id,cloud_user_id
+    FROM smd_sync_bindings WHERE organisation_id=$1 AND local_user_id=$2`,
+    [local.organisation_id,local.user_id])).rows[0];
+  if(previous&&previous.cloud_user_id!==user.id){
+   cloud.disconnect();throw new Error('Cloud identity changed; administrator must review device pairing');
+  }
+  const deviceId=previous?.device_id??randomUUID();
+  await cloud.registerDevice(local.organisation_id,deviceId);
+  await db.query(`INSERT INTO smd_sync_bindings(
+    organisation_id,local_user_id,cloud_user_id,cloud_email,device_id)
+    VALUES($1,$2,$3,$4,$5)
+    ON CONFLICT(organisation_id,local_user_id) DO UPDATE
+      SET cloud_email=excluded.cloud_email
+    WHERE smd_sync_bindings.cloud_user_id=excluded.cloud_user_id
+      AND smd_sync_bindings.device_id=excluded.device_id`,
+    [local.organisation_id,local.user_id,user.id,trimmed(user.email),deviceId]);
+  active={organisationId:local.organisation_id,localUserId:local.user_id,
+    cloudUserId:user.id,cloudEmail:user.email,deviceId,
+    role:local.role==='VIEWER'?'VIEWER':membership.role};
+  lastError=null;lastSuccess=null;
+  const current=++epoch;
+  timer=setInterval(()=>{if(isActive(current))void syncOnce().catch(()=>{});},intervalMs);
+  timer.unref?.();
+  updateStatus();
+  void syncOnce().catch(()=>{});
+  return {connected:true,email:user.email,role:membership.role,
+    auditOnly:true,message:'Audit notices sync; physical stock is not cloud-reconciled'};
+ };
+ const syncOnce=async()=>{
+  if(!active)throw new Error('Cloud account not connected');
+  if(busy)return {skipped:true,reason:'Another sync cycle is active'};
+  busy=true;updateStatus();
+  const current=epoch;
+  const {organisationId,localUserId,cloudUserId,deviceId,role}=active;
+  try{
+   await db.query(`UPDATE smd_sync_bindings SET last_attempt_at=now()
+     WHERE organisation_id=$1 AND local_user_id=$2 AND cloud_user_id=$3`,
+     [organisationId,localUserId,cloudUserId]);
+   if(role!=='VIEWER'){
+    const pending=(await db.query(`SELECT id,payload,attempts FROM smd_sync_outbox
+      WHERE organisation_id=$1 AND status='PENDING' AND next_attempt_at<=now()
+      ORDER BY created_at ASC,id ASC LIMIT 25`,[organisationId])).rows;
+    for(const event of pending){
+     if(!isActive(current))return {interrupted:true};
+     try{
+      const ack=await cloud.append(organisationId,deviceId,event);
+      if(!isActive(current))return {interrupted:true};
+      await db.query(`UPDATE smd_sync_outbox
+        SET status='ACKED',remote_sequence=$3,acked_at=now(),last_error=NULL
+        WHERE organisation_id=$1 AND id=$2 AND status='PENDING'`,
+        [organisationId,event.id,ack.sequence]);
+     }catch(err){
+      if(!isActive(current))return {interrupted:true};
+      const conflict=err.status===409;
+      const delay=Math.min(900,2**Math.min(10,Number(event.attempts||0)+1));
+      await db.query(`UPDATE smd_sync_outbox
+        SET attempts=attempts+1,status=$3,last_error=$4,
+          next_attempt_at=now()+($5::int*interval '1 second')
+        WHERE organisation_id=$1 AND id=$2 AND status='PENDING'`,
+        [organisationId,event.id,conflict?'BLOCKED':'PENDING',
+          String(err.message||'Sync retry required').slice(0,400),delay]);
+      if(!conflict)throw err;
+     }
+    }
+   }
+   const cursorResult=await db.query(`SELECT cursor FROM smd_sync_bindings
+     WHERE organisation_id=$1 AND local_user_id=$2 AND cloud_user_id=$3`,
+     [organisationId,localUserId,cloudUserId]);
+   const start=Number(cursorResult.rows[0]?.cursor??0);
+   if(!nonNegativeInt(start))throw new Error('Invalid local cloud cursor');
+   const page=await cloud.changes(organisationId,start,100);
+   if(!isActive(current))return {interrupted:true};
+   if(page.length){
+    const events=[];
+    let position=start;
+    for(const row of page){position++;events.push(validateRemoteEvent(row,organisationId,position));}
+    const cx=await db.connect();
+    try{
+     await cx.query('BEGIN');
+     for(const e of events){
+      const inserted=await cx.query(`INSERT INTO smd_sync_inbox(
+       organisation_id,remote_sequence,event_id,actor_cloud_id,device_id,kind,payload,occurred_at)
+       VALUES($1,$2,$3,$4,$5,$6,$7::jsonb,$8::timestamptz)
+       ON CONFLICT(organisation_id,remote_sequence) DO NOTHING RETURNING event_id`,
+       [organisationId,e.sequence,e.event_id,e.actor_user_id,e.device_id,
+        e.kind,JSON.stringify(e.payload),e.created_at]);
+      if(!inserted.rowCount){
+       const previous=await cx.query(`SELECT event_id FROM smd_sync_inbox
+        WHERE organisation_id=$1 AND remote_sequence=$2`,[organisationId,e.sequence]);
+       if(previous.rows[0]?.event_id!==e.event_id)
+        throw new Error('Conflicting cloud event at an existing local sequence');
+      }
+     }
+     const update=await cx.query(`UPDATE smd_sync_bindings
+       SET cursor=$4,last_success_at=now(),last_error=NULL
+       WHERE organisation_id=$1 AND local_user_id=$2
+         AND cloud_user_id=$3 AND cursor<=$4`,
+       [organisationId,localUserId,cloudUserId,position]);
+     if(update.rowCount!==1)throw new Error('Local sync binding changed during pull');
+     await cx.query('COMMIT');
+    }catch(err){await cx.query('ROLLBACK');throw err;}
+    finally{cx.release();}
+   }else{
+    await db.query(`UPDATE smd_sync_bindings
+      SET last_success_at=now(),last_error=NULL
+      WHERE organisation_id=$1 AND local_user_id=$2 AND cloud_user_id=$3`,
+      [organisationId,localUserId,cloudUserId]);
+   }
+   lastError=null;lastSuccess=new Date().toISOString();
+   return {ok:true,received:page.length,auditOnly:true};
+  }catch(err){
+   if(isActive(current)){
+    lastError=String(err?.message||'Cloud sync failed').slice(0,400);
+    await db.query(`UPDATE smd_sync_bindings SET last_error=$4
+      WHERE organisation_id=$1 AND local_user_id=$2 AND cloud_user_id=$3`,
+      [organisationId,localUserId,cloudUserId,lastError]).catch(()=>{});
+   }
+   throw err;
+  }finally{if(isActive(current)){busy=false;updateStatus();}}
+ };
+ const status=async local=>{
+  identityAllowed(local);
+  const counts=(await db.query(`SELECT
+    count(*) FILTER(WHERE status='PENDING')::int AS pending,
+    count(*) FILTER(WHERE status='BLOCKED')::int AS blocked,
+    count(*) FILTER(WHERE status='ACKED')::int AS acknowledged
+    FROM smd_sync_outbox WHERE organisation_id=$1`,
+    [local.organisation_id])).rows[0];
+  const binding=(await db.query(`SELECT cursor,last_success_at,last_error,cloud_email
+    FROM smd_sync_bindings WHERE organisation_id=$1 AND local_user_id=$2`,
+    [local.organisation_id,local.user_id])).rows[0]??null;
+  const connected=!!active&&active.organisationId===local.organisation_id&&
+    active.localUserId===local.user_id;
+  return {connected,busy:connected&&busy,
+    pending:counts?.pending??0,blocked:counts?.blocked??0,
+    acknowledged:counts?.acknowledged??0,
+    cursor:binding?.cursor??0,
+    cloudEmail:connected?active.cloudEmail:binding?.cloud_email??null,
+    lastSuccess:binding?.last_success_at??lastSuccess,
+    lastError:connected?lastError:binding?.last_error??null,
+    auditOnly:true,stockMirroring:false,
+    message:'Audit notices only; inventory, ledgers and manufacturing data are NOT yet synchronized'};
+ };
+ return {link,disconnect:stop,status,syncOnce};
+}
