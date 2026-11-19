@@ -1,9 +1,12 @@
+import {assertDisposableDatabaseUrl} from './helpers/test-database-url.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 
 // This suite is opt-in and MUST run against a disposable dedicated database only.
 const url=process.env.SMD_TEST_DATABASE_URL;
+// Guard even when the integration suite is run directly, bypassing PowerShell.
+if(url)assertDisposableDatabaseUrl(url);
 if(!url){
   test('PostgreSQL integration (requires SMD_TEST_DATABASE_URL)',{skip:'Set a disposable smd_erp_test database URL to execute'},()=>{});
 }else{

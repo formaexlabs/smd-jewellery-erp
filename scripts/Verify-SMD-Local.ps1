@@ -52,6 +52,14 @@ if (-not [string]::IsNullOrWhiteSpace($db)) {
         $parsed.Host -notin @('localhost','127.0.0.1','[::1]','::1')) {
         throw "Integration tests only permit a loopback PostgreSQL URL with database /smd_erp_test."
     }
+    # node-postgres connectionString query options can override the apparent
+    # authority host/database (for example ?host=remote.example). Reject ALL
+    # query options, even encoded or differently-cased keys, before running
+    # any write-capable integration suite.
+    if (-not [string]::IsNullOrEmpty($parsed.Query) -or
+        -not [string]::IsNullOrEmpty($parsed.Fragment)) {
+        throw "Integration database URL must not contain query options or fragments; use a plain local smd_erp_test URL."
+    }
     Write-Host "Local disposable PostgreSQL integration tests enabled (credentials not displayed)."
 } else {
     Write-Warning "No SMD_TEST_DATABASE_URL. Database integration tests may SKIP; a PASS is NOT production readiness."

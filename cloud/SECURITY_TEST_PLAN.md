@@ -210,3 +210,25 @@ admin and other-business authenticated accounts.
 ### Privileged read-only recovery function boundary
 
 Run `cloud/tests/stock_operation_lookup_security.sql` against the isolated staging project after both pilot migrations. It checks that the public recovery RPC is SECURITY INVOKER and the SECURITY DEFINER implementation remains private, that anon lacks execution, authenticated has the narrow function grants, the raw operation table has no client SELECT, and pilot stock tables have RLS. Then complete the live user/device/tenant/session tests separately; catalog tests alone cannot prove row isolation.
+
+## Durable uncertainty after remote HTTP execution
+
+- Verify the original local operation has a committed
+  `SMD_OUTCOME_UNCONFIRMED:` marker **before** the cloud RPC is invoked.
+- Force a process crash after the cloud commits but before the local ACK;
+  restart the Windows desktop and confirm the original PENDING operation is
+  not dispatched again without read-only authoritative reconciliation.
+- Return HTTP 200 with invalid JSON from the cloud command endpoint.
+  Classify it as `AMBIGUOUS_CLOUD_RECEIPT`, keep the operation PENDING
+  with its persisted uncertainty marker, and do not mark it BLOCKED.
+- A read-only lookup returning NULL must **not** remove the durable marker.
+  A subsequent polling cycle must still block dispatch of that operation.
+- A verified existing cloud receipt must ACK precisely the original operation
+  and clear its uncertainty marker. A confirmed 409 command rejection
+  remains BLOCKED and cannot be overwritten automatically.
+- Run the disposable-database URL guard on every API integration test, both
+  through the Windows runner and direct `node --test` invocation.
+  Reject `?host=`, `?database=`, percent-encoded query keys, wrong database
+  names, non-loopback hosts and fragments before any test data is written.
+- Re-run the cloud function catalog test using PostgreSQL's quoted empty
+  search-path setting, `search_path=""`, and reject any nonempty schema path.

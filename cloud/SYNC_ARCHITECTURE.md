@@ -168,3 +168,21 @@ independent of the latest ten-second status poll and blocked-request page
 offset. Only sign-out/pairing changes or component unmount invalidate the
 audit ownership. Pending local stock views remain available during a
 stalled cloud audit request.
+
+## Phase 12 — Durable uncertainty marker before each cloud write
+
+The pilot's `smd_cloud_stock_command_outbox.last_error` field stores
+`SMD_OUTCOME_UNCONFIRMED:` before any command HTTP dispatch, while the
+operation remains PENDING. This conservative write-ahead marker survives a
+Windows crash, a malformed HTTP 200 body, a revoked cloud session and a lost
+acknowledgement. On subsequent cycles it is a **dispatch barrier**, not a
+confirmed cloud rejection. Only the original operation ID's read-only
+authoritative cloud receipt may change it to ACKED. A NULL lookup leaves the
+barrier intact and does not authorize another write. A known network failure
+can follow the existing same-ID idempotent retry/backoff flow. Never create
+a replacement operation ID to resolve uncertainty.
+
+The marker uses the existing local migration 008 schema; no additional
+production/cloud table was created. Tests verify this under simulated crashes
+and malformed responses. Real multi-process, database durability and
+concurrent cloud transaction tests remain mandatory.

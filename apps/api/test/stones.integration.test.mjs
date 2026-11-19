@@ -1,9 +1,12 @@
+import {assertDisposableDatabaseUrl} from './helpers/test-database-url.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {toMillis} from '../src/validation.mjs';
 
 const url=process.env.SMD_TEST_DATABASE_URL;
+// Guard even when the integration suite is run directly, bypassing PowerShell.
+if(url)assertDisposableDatabaseUrl(url);
 if(!url){
   test('Stone packet integration requires a disposable PostgreSQL database',{
     skip:'Set SMD_TEST_DATABASE_URL to dedicated smd_erp_test with 001 + 002 migrations'

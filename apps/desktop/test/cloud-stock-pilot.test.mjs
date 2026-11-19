@@ -196,3 +196,25 @@ test('malformed stock command receipt is explicitly ambiguous, not a retryable n
   kind:'RECEIVE',tagCode:item.tag_code
  }),error=>error.code==='AMBIGUOUS_CLOUD_RECEIPT');
 });
+
+test('undecodable HTTP 200 stock response is AMBIGUOUS, not transient',async()=>{
+ const config={url:'https://invalidbody.supabase.co',
+  publishableKey:'sb_publishable_'+('x'.repeat(35))};
+ const mock=async(url,options)=>{
+  const p=new URL(url).pathname;
+  if(p==='/rest/v1/rpc/smd_pilot_stock_command')
+   return new Response('NOT-VALID-JSON',{status:200,
+    headers:{'content-type':'application/json'}});
+  const data=p==='/auth/v1/token'?{
+   access_token:'verified-user-token',refresh_token:'refresh',
+   expires_in:3600,user:{id:user,email:'operator@example.test'}
+  }:p==='/auth/v1/user'?{id:user,email:'operator@example.test'}:null;
+  return new Response(JSON.stringify(data),{status:200,
+   headers:{'content-type':'application/json'}});
+ };
+ const client=createCloudClient(config,{fetchImpl:mock});
+ await client.signIn('operator@example.test','valid-test-only');
+ await assert.rejects(()=>client.stockCommand(org,device,op1,{
+  kind:'RECEIVE',tagCode:item.tag_code
+ }),error=>error.code==='AMBIGUOUS_CLOUD_RECEIPT');
+});

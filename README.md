@@ -220,3 +220,32 @@ From a PowerShell terminal in the SMD repository on the draft branch, install de
 ```
 
 This checks Node >=22.12, the expected draft branch, the API unit tests, desktop unit tests, newly added karigar selection tests and a React/Vite operator build. Database suites may **skip** unless `SMD_TEST_DATABASE_URL` is defined. For integration tests, migrate an expendable local PostgreSQL database named exactly `smd_erp_test` through 001–008 and run `.\scripts\Verify-SMD-Local.ps1 -RequireDatabase`; the script rejects remote or production DB URLs. A local unsigned installer is an optional separate step: `-RequireDatabase -BuildInstaller`. No script applies cloud migrations, signs software, or deploys to a customer. Supabase isolation, Windows install/uninstall, backups and two-device financial correctness remain independent release gates.
+
+## Stage 12 — Database test-target and indeterminate cloud-write safety (draft only)
+
+**Production and customer records remain untouched.** The Windows verification
+script rejects PostgreSQL connection-string URL query parameters and fragments,
+including `?host=...` overrides that can redirect `pg` away from the apparent
+loopback host. Crucially, **each of the five local PostgreSQL integration suites**
+now invokes the same `assertDisposableDatabaseUrl` guard even when run
+directly without the PowerShell script. Only a literal loopback PostgreSQL
+host and the exact disposable database name `smd_erp_test` may be used.
+`apps/api/test/test-database-url.test.mjs` covers accepted and rejected
+connection strings.
+
+In the development-only cloud-stock outbox, **before** submitting a command
+over HTTPS, the desktop now commits a durable `SMD_OUTCOME_UNCONFIRMED:`
+marker to its immutable operation record. If the app stops after the cloud
+commits or receives an undecodable successful HTTP response, the next cycle
+must **not** automatically submit that same request. The original operation
+remains `PENDING` until a read-only, user/device/tenant-authorized cloud
+operation lookup confirms it and safely records the original ACK. An ordinary
+observed transient network failure may continue through the existing bounded
+retry mechanism with the **same immutable operation ID**; the remote command
+RPC must remain idempotent. A cloud response with HTTP 200 and invalid JSON
+is now classified as `AMBIGUOUS_CLOUD_RECEIPT`, never as a confirmed
+rejection. No pending request changes actual local jewellery stock.
+
+The developer tests have not yet run against a real PostgreSQL instance,
+Supabase staging database or installed Windows EXE. The cloud pilot remains
+disabled in packaged builds and the PR remains draft.

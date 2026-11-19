@@ -1,9 +1,12 @@
+import {assertDisposableDatabaseUrl} from './helpers/test-database-url.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {toMillis} from '../src/validation.mjs';
 
 const url=process.env.SMD_TEST_DATABASE_URL;
+// Guard even when the integration suite is run directly, bypassing PowerShell.
+if(url)assertDisposableDatabaseUrl(url);
 if(!url){
  test('Manufacturing integration needs disposable PostgreSQL test database',
    {skip:'Apply migrations 001-005 to isolated smd_erp_test first'},()=>{});

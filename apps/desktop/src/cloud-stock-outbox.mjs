@@ -5,6 +5,7 @@ const GRAMS=/^(0|[1-9][0-9]{0,11})([.][0-9]{1,3})?$/;
 const PURITY=/^[0-9]{1,4}([.][0-9])?$/;
 const CODE=/^[A-Z0-9][A-Z0-9._/-]{1,63}$/;
 const allowedKinds=new Set(['RECEIVE','RELOCATE']);
+const DISPATCH_UNCONFIRMED='SMD_OUTCOME_UNCONFIRMED: original operation must be reconciled';
 const exactKeys=(value,keys)=>{
  if(!value||typeof value!=='object'||Array.isArray(value))return false;
  const actual=Object.keys(value).sort();
@@ -107,7 +108,7 @@ export async function flushPilotStock({db,cloud,session,isActive=()=>true,limit=
  const actor=[session.organisationId,session.localUserId,
     session.cloudUserId,session.deviceId];
  const pending=(await db.query(
-  'SELECT operation_id,command,attempts,(next_attempt_at<=now()) AS ready '+ 
+  'SELECT operation_id,command,attempts,last_error,(next_attempt_at<=now()) AS ready '+ 
   'FROM smd_cloud_stock_command_outbox '+
   "WHERE organisation_id=$1 AND local_user_id=$2 AND cloud_user_id=$3 AND device_id=$4 "+
   "AND state='PENDING' "+
@@ -116,6 +117,12 @@ export async function flushPilotStock({db,cloud,session,isActive=()=>true,limit=
  let acked=0,blocked=0,retried=0;
  for(const item of pending){
   if(!isActive())return {interrupted:true,acked,blocked,retried};
+  // This marker was committed LOCALLY before an earlier network request.
+  // A process crash, a malformed HTTP 200, or a lost ACK cannot clear it.
+  // A NULL cloud lookup must not cause this operation to be resent.
+  if(typeof item.last_error==='string'&&item.last_error.startsWith('SMD_OUTCOME_UNCONFIRMED:'))
+   return {suspended:true,reason:'UNCONFIRMED_CLOUD_OUTCOME',
+    operationId:item.operation_id,acked,blocked,retried,pilotOnly:true};
   // Order is defined by creation time+operation ID across ALL pending rows.
   // A previously dispatched request waiting for its retry window must
   // prevent subsequent unconfirmed commands from overtaking it.
@@ -151,6 +158,18 @@ export async function flushPilotStock({db,cloud,session,isActive=()=>true,limit=
     return {suspended:true,reason:'LOCAL_COMMAND_INVALID',
       operationId:item.operation_id,acked,blocked,retried,pilotOnly:true};
    }
+   // Write-ahead safety marker. If Windows crashes after Supabase commits
+   // but before ACK, the next process must reconcile instead of dispatching.
+   const dispatch=await db.query(
+    'UPDATE smd_cloud_stock_command_outbox SET last_error=$6 '+
+    'WHERE organisation_id=$1 AND local_user_id=$2 AND cloud_user_id=$3 '+
+    "AND device_id=$4 AND operation_id=$5 AND state='PENDING' "+
+    "AND next_attempt_at<=now() "+
+    "AND (last_error IS NULL OR last_error NOT LIKE 'SMD_OUTCOME_UNCONFIRMED:%')",
+    [...actor,item.operation_id,DISPATCH_UNCONFIRMED]);
+   if(dispatch.rowCount!==1)return {suspended:true,reason:'LOCAL_OUTBOX_CHANGED',
+    operationId:item.operation_id,acked,blocked,retried,pilotOnly:true};
+   if(!isActive())return {interrupted:true,acked,blocked,retried};
    const receipt=await cloud.stockCommand(session.organisationId,session.deviceId,
      item.operation_id,item.command);
    if(!isActive())return {interrupted:true,acked,blocked,retried};

@@ -1,3 +1,4 @@
+import {assertDisposableDatabaseUrl} from './helpers/test-database-url.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
@@ -5,6 +6,8 @@ import {toMillis} from '../src/validation.mjs';
 
 // No real-business or default database may be used for this opt-in integration suite.
 const url=process.env.SMD_TEST_DATABASE_URL;
+// Guard even when the integration suite is run directly, bypassing PowerShell.
+if(url)assertDisposableDatabaseUrl(url);
 if(!url){
   test('Bullion & karigar integration skipped without disposable database URL',
     {skip:'Apply migrations 001-004 to dedicated smd_erp_test first'},()=>{});

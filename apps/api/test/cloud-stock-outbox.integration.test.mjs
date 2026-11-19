@@ -1,8 +1,11 @@
+import {assertDisposableDatabaseUrl} from './helpers/test-database-url.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 
 const url=process.env.SMD_TEST_DATABASE_URL;
+// Guard even when the integration suite is run directly, bypassing PowerShell.
+if(url)assertDisposableDatabaseUrl(url);
 if(!url){
  test('Offline pilot queue database safety', {skip:'Requires migrated disposable smd_erp_test database with migration 008'},()=>{});
 }else{

@@ -171,3 +171,20 @@ Current status: foundation phase. A login and working internal inventory registe
 - [ ] Run `scripts/Verify-SMD-Local.ps1 -RequireDatabase` against a disposable LOCAL PostgreSQL `smd_erp_test` with migrations 001–008 and record all passing/failed/skipped counts
 - [ ] Run `scripts/Verify-SMD-Local.ps1 -RequireDatabase -BuildInstaller` on actual Windows 10/11; verify unsigned EXE installer setup/first-run/local account/logout/restart/uninstall
 - [ ] Never treat tests with skipped PostgreSQL suites as full ERP readiness; Supabase staging and actual two-device tests are separate
+
+## Stage 12 — Required local test and cloud write-ahead safety checks
+
+- [ ] Run all five API PostgreSQL integration suites on a disposable
+      loopback `smd_erp_test`; confirm the shared guard rejects remote
+      host overrides even when PowerShell is bypassed
+- [ ] Run `apps/api/test/test-database-url.test.mjs` with Node 22+
+- [ ] Run `cloud/tests/stock_operation_lookup_security.sql` in an isolated
+      staging Supabase project, confirming its search_path guard accepts
+      safe PostgreSQL proconfig encodings but no nonempty paths
+- [ ] Crash an actual Windows process after remote commit/before local ACK;
+      verify persisted local uncertainty and zero repeat commands until
+      authoritative read-only reconciliation
+- [ ] Verify an HTTP 200 invalid JSON response remains an ambiguous PENDING
+      cloud operation with a persistent dispatch barrier, across restart
+- [ ] Exercise two concurrent local sync processes with identical operation
+      IDs, plus genuine two-tenant RLS and exact metal-mass invariants

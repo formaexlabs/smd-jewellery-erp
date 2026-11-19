@@ -4,8 +4,14 @@
 
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const decodeJson=async response=>{
- const text=await response.text();
- try{return text?JSON.parse(text):null;}catch{throw new Error('Invalid cloud response');}
+ try{
+  const text=await response.text();
+  return text?JSON.parse(text):null;
+ }catch{
+  const error=new Error('Invalid cloud response');
+  error.code='UNDECODABLE_CLOUD_RESPONSE';
+  throw error;
+ }
 };
 export function validateCloudConfig({url,publishableKey}){
  let base;
@@ -141,11 +147,21 @@ export function createCloudClient(config,{fetchImpl=fetch,timeoutMs=12000}={}){
       !command||typeof command!=='object'||Array.isArray(command))
     throw new Error('Invalid cloud stock pilot command');
    const token=await ensure();
-   const result=await http('/rest/v1/rpc/smd_pilot_stock_command',{
-    method:'POST',token,body:{
-     p_organisation_id:organisationId,p_device_id:deviceId,
-     p_operation_id:operationId,p_command:command
-    }});
+   let result;
+   try{
+    result=await http('/rest/v1/rpc/smd_pilot_stock_command',{
+     method:'POST',token,body:{
+      p_organisation_id:organisationId,p_device_id:deviceId,
+      p_operation_id:operationId,p_command:command
+     }});
+   }catch(error){
+    // HTTP 200 may follow a durable commit even when the response body is
+    // unreadable. Never classify this as a network retry or rejection.
+    if(error?.code==='UNDECODABLE_CLOUD_RESPONSE')
+     throw Object.assign(new Error('Cloud stock command response is ambiguous'),
+      {code:'AMBIGUOUS_CLOUD_RECEIPT'});
+    throw error;
+   }
    if(!result||result.organisationId!==organisationId||
       result.operationId!==operationId||
       !UUID.test(result.eventId||'')||

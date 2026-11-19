@@ -375,7 +375,10 @@ test('client-tagged ambiguous receipt suspends without a retry or rejection writ
  assert.equal(result.operationId,op);
  assert.equal(result.blocked,0);
  assert.equal(result.retried,0);
- assert.ok(!fixture.queries.some(x=>x.sql.includes('UPDATE smd_cloud_stock_command_outbox')));
+ assert.ok(fixture.queries.some(x=>x.sql.startsWith('UPDATE smd_cloud_stock_command_outbox')&&
+  x.sql.includes('SET last_error=$6')));
+ assert.ok(!fixture.queries.some(x=>x.sql.includes("state='ACKED'")||
+   x.sql.includes("state='BLOCKED'")));
 });
 
 test('thirteenth committed operation is recovered after twelve unknown receipts',async()=>{
@@ -429,6 +432,8 @@ test('concurrent identical local ACK is safe when another worker won the update'
   if(sql.includes('SELECT m.active AS member_active'))
    return {rows:[{member_active:true,role:'STOCK_OPERATOR',
     user_active:true,email:local.email,cloud_email:local.email}]};
+  if(sql.startsWith('UPDATE smd_cloud_stock_command_outbox')&&sql.includes('SET last_error=$6'))
+   return {rowCount:1,rows:[]};
   if(sql.startsWith('UPDATE smd_cloud_stock_command_outbox'))
    return {rowCount:0,rows:[]};
   if(sql.startsWith('SELECT state,cloud_sequence FROM smd_cloud_stock_command_outbox'))
@@ -440,4 +445,70 @@ test('concurrent identical local ACK is safe when another worker won the update'
  assert.equal(result.acked,1);
  assert.equal(result.blocked,0);
  assert.equal(fixture.cloudCalls.length,1);
+});
+
+test('ambiguous HTTP success remains held across restart and NULL cloud lookup',async()=>{
+ let originalStatus='PENDING',lastError=null;
+ const sent=[],queries=[];
+ const db={query:async(sql,params)=>{
+  queries.push({sql,params});
+  if(sql.includes('SELECT operation_id,command,attempts,last_error'))
+   return {rows:originalStatus==='PENDING'?[{operation_id:op,command:receipt,
+    attempts:0,last_error:lastError,ready:true}]:[]};
+  if(sql.includes('SELECT m.active AS member_active'))
+   return {rows:[{member_active:true,role:'STOCK_OPERATOR',
+    user_active:true,email:local.email,cloud_email:local.email}]};
+  if(sql.startsWith('UPDATE smd_cloud_stock_command_outbox')&&
+     sql.includes('SET last_error=$6')){
+    lastError=params[5];
+    return {rowCount:1,rows:[]};
+  }
+  throw Error('Unexpected database operation: '+sql);
+ }};
+ const session={organisationId:org,localUserId:user,
+  cloudUserId:cloudUser,deviceId:device};
+ const cloud={stockCommand:async(...args)=>{
+  sent.push(args);
+  throw Object.assign(Error('Undecodable HTTP 200'),
+   {code:'AMBIGUOUS_CLOUD_RECEIPT'});
+ }};
+ const first=await flushPilotStock({db,cloud,session});
+ assert.equal(first.suspended,true);
+ assert.equal(first.reason,'AMBIGUOUS_CLOUD_RECEIPT');
+ assert.equal(sent.length,1);
+ assert.ok(lastError.startsWith('SMD_OUTCOME_UNCONFIRMED:'));
+ // A second coordinator / process loads the same durable outbox record.
+ const second=await flushPilotStock({db,cloud,session});
+ assert.equal(second.suspended,true);
+ assert.equal(second.reason,'UNCONFIRMED_CLOUD_OUTCOME');
+ assert.equal(sent.length,1,'Unknown acceptance must not auto-resubmit');
+ assert.equal(originalStatus,'PENDING');
+ assert.ok(!queries.some(x=>x.sql.includes("state='BLOCKED'")||
+   x.sql.includes("state='ACKED'")));
+});
+
+test('concurrent worker cannot dispatch when another process already marked uncertainty',async()=>{
+ const fixture=flushFixture();
+ fixture.db.query=async(sql,params)=>{
+  fixture.queries.push({sql,params});
+  if(sql.includes('SELECT operation_id,command,attempts'))
+   return {rows:[{operation_id:op,command:receipt,
+    attempts:0,ready:true,last_error:null}]};
+  if(sql.includes('SELECT m.active AS member_active'))
+   return {rows:[{member_active:true,role:'STOCK_OPERATOR',user_active:true,
+    email:local.email,cloud_email:local.email}]};
+  if(sql.startsWith('UPDATE smd_cloud_stock_command_outbox')&&
+     sql.includes('SET last_error=$6')){
+   assert.ok(sql.includes("last_error NOT LIKE 'SMD_OUTCOME_UNCONFIRMED:%'"));
+   assert.ok(sql.includes('next_attempt_at<=now()'));
+   return {rowCount:0,rows:[]};
+  }
+  throw Error('Concurrent worker unexpectedly reached '+sql);
+ };
+ const result=await flushPilotStock({
+  db:fixture.db,cloud:fixture.cloud,session:fixture.session});
+ assert.equal(result.suspended,true);
+ assert.equal(result.reason,'LOCAL_OUTBOX_CHANGED');
+ assert.equal(fixture.cloudCalls.length,0);
+ assert.ok(!fixture.queries.some(x=>x.sql.includes("state='ACKED'")));
 });

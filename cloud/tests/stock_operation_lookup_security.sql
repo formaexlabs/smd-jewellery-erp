@@ -17,7 +17,8 @@ BEGIN
  IF v_public IS DISTINCT FROM false THEN
   RAISE EXCEPTION 'Exposed stock lookup must be SECURITY INVOKER';
  END IF;
- IF NOT ('search_path='=ANY(coalesce(v_search_path,ARRAY[]::text[]))) THEN
+ IF NOT (coalesce(v_search_path,ARRAY[]::text[]) &&
+      ARRAY['search_path=','search_path=""']::text[]) THEN
   RAISE EXCEPTION 'Public wrapper must pin an empty search path';
  END IF;
  SELECT p.prosecdef,p.proconfig INTO STRICT v_private,v_search_path
@@ -26,7 +27,8 @@ BEGIN
  IF v_private IS DISTINCT FROM true THEN
   RAISE EXCEPTION 'Privileged stock lookup must remain private';
  END IF;
- IF NOT ('search_path='=ANY(coalesce(v_search_path,ARRAY[]::text[]))) THEN
+ IF NOT (coalesce(v_search_path,ARRAY[]::text[]) &&
+      ARRAY['search_path=','search_path=""']::text[]) THEN
   RAISE EXCEPTION 'Privileged lookup must pin an empty search path';
  END IF;
  IF has_function_privilege('anon',
