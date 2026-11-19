@@ -210,3 +210,13 @@ actual PostgreSQL integration or production enablement has been performed**.
 ### Stage 11 — Private cloud recovery function
 
 The staged `cloud/smd_stock_operation_lookup.sql` now uses an invoker-only API wrapper calling `smd_internal.read_stock_operation` (SECURITY DEFINER, fixed empty search path). It preserves the existing tenant, original actor/device, live-session and active-membership checks. The private lookup and public wrapper both have explicit EXECUTE grants for `authenticated` only; the raw operations table is not exposed. `cloud/tests/stock_operation_lookup_security.sql` adds *read-only* catalog/grant assertions to run **only after deployment on a disposable Supabase staging project**. This test has not been run against Supabase; do not apply the staging SQL to the existing SMD or Bankverto projects.
+
+## Windows verification entry point (draft rebuild)
+
+From a PowerShell terminal in the SMD repository on the draft branch, install dependencies with `npm.cmd install --no-audit --no-fund` if needed, then run:
+
+```powershell
+.\scripts\Verify-SMD-Local.ps1
+```
+
+This checks Node >=22.12, the expected draft branch, the API unit tests, desktop unit tests, newly added karigar selection tests and a React/Vite operator build. Database suites may **skip** unless `SMD_TEST_DATABASE_URL` is defined. For integration tests, migrate an expendable local PostgreSQL database named exactly `smd_erp_test` through 001–008 and run `.\scripts\Verify-SMD-Local.ps1 -RequireDatabase`; the script rejects remote or production DB URLs. A local unsigned installer is an optional separate step: `-RequireDatabase -BuildInstaller`. No script applies cloud migrations, signs software, or deploys to a customer. Supabase isolation, Windows install/uninstall, backups and two-device financial correctness remain independent release gates.

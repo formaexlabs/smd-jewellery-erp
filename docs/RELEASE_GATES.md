@@ -165,3 +165,9 @@ Current status: foundation phase. A login and working internal inventory registe
 
 - [ ] Execute `cloud/tests/stock_operation_lookup_security.sql` on a separate disposable staging project; verify INVOKER/DEFINER, anonymous denial, raw receipt grants and RLS catalog settings
 - [ ] Use genuine signed-in tenant A/B users to test RPC data isolation; static catalog checks are insufficient
+
+## Windows reproducible source build gate
+
+- [ ] Run `scripts/Verify-SMD-Local.ps1 -RequireDatabase` against a disposable LOCAL PostgreSQL `smd_erp_test` with migrations 001–008 and record all passing/failed/skipped counts
+- [ ] Run `scripts/Verify-SMD-Local.ps1 -RequireDatabase -BuildInstaller` on actual Windows 10/11; verify unsigned EXE installer setup/first-run/local account/logout/restart/uninstall
+- [ ] Never treat tests with skipped PostgreSQL suites as full ERP readiness; Supabase staging and actual two-device tests are separate
