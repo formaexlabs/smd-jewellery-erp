@@ -28,9 +28,12 @@ python -m unittest -v v2.tests.test_jangad_store
 # Generate a *fictional* stock snapshot from a disposable SQLite DB.
 python -m v2.operator.generate_demo
 
+# Run exact-value and multi-level jewellery sorting regressions after npm install.
+# Includes diamond clarity ordering, missing values, and Jangad priority.
 # Compile and start the read-only React workbench.
 Set-Location ".\v2\operator\web"
 npm install
+npm run test:sorting
 npm run build
 npm run dev
 ```
@@ -46,6 +49,14 @@ The generated `public/pilot-data.json` is ignored by Git. The generator refuses 
 The previous pilot's 44 Python cases and Windows frontend build belong to the earlier reviewed milestone. **This catalogue branch has not yet been independently built or visually accepted**; rerun the commands above and perform Windows keyboard and responsive evaluation before merging.
 
 The simulated catalogue now includes explicit fictional category, metal/purity, design and basic diamond summaries alongside the original gold fine-gram field, diamond ct, legal owner, holder and recorded cost. “In own custody” is **not** proof of a physical count or exact stock location. No actual gold purity, jewellery gross mass, HUID, lab certificate, photograph or tax invoice is certified. The labelled “Demo user” is a seeded test identifier, not a secure licence or role authentication.
+
+## Detailed sorting (current pilot scope)
+
+- The top of the Stock Register offers **one to three priority levels**, each with its own ascending/descending direction, ordered top-to-bottom. Operators can move levels up/down, delete levels, or reset to tag order. Clicking a table heading switches to a single-field sort for that heading.
+- Preset orders include metal purity and fine weight, gross/net weights, category/purity/gold, diamond carats/stone count, shape/colour/clarity, diamond origin, design code, location, outstanding Jangad, highest book cost, and missing photographs.
+- Sortable recorded fields: tag, design, jewellery category/type, collection, metal, purity, fine/net/gross grams, diamond carats and stone count, natural/lab-grown, shape, colour and clarity, certificate lab/number/presence, hallmark reference, owner, holder, location, custody, Jangad presence/reference, photo status and recorded book cost.
+- **Exact integer arithmetic** is used for quantities (four decimal places) and paise. Missing numbers sort last in both directions; zero remains zero. Recognized single-grade clarity labels use a declared order (FL, IF, VVS1/VVS2, VS1/VS2, SI1/SI2, I1/I2/I3). Mixed/unknown grades remain free text, are not assigned a fictitious quality grade, and sort after recognized grades.
+- This sorting currently applies only to the **bounded fictional offline snapshot**. Real production-scale search, sorting and pagination must execute under tenant-scoped SQLite queries so all matching items are covered and there are no partial-view claims. No grades or certificates are independently verified by these display-only sorts.
 
 ## Next release gates
 
