@@ -11,7 +11,7 @@ if(!url){
 }else{
   let parsed;
   try{parsed=new URL(url);}catch{throw new Error('Invalid test database URL');}
-  if(parsed.pathname!=='/smd_erp_test')throw new Error('Refusing non-disposable PostgreSQL test database');
+  if(!['postgres:','postgresql:'].includes(parsed.protocol)||parsed.pathname!=='/smd_erp_test')throw new Error('Refusing non-disposable PostgreSQL test database');
   process.env.DATABASE_URL=url;
   process.env.SMD_ALLOWED_ORIGIN='http://localhost:5173';
   process.env.SMD_TEST_MODE='1';
@@ -114,6 +114,63 @@ if(!url){
       const diamondGroup=summary.json().groups.find(x=>x.family==='NATURAL_DIAMOND');
       assert.equal(diamondGroup.carats,'14.625');
       assert.equal(diamondGroup.pieces,'110');
+
+      // Physically attach stones to a finished piece; the loose parcel must shrink
+      // by exactly the same quantity without changing any INR ledger.
+      const ringCode='RING-'+unique().slice(0,12).toUpperCase();
+      const ring=await call(owner,'POST','/v1/inventory/receive',{
+        tagCode:ringCode,description:'Finished gold ring, manually weighed',
+        category:'Rings',metal:'GOLD',purityPermille:'916.0',
+        grossWeightG:'11.000',deductionWeightG:'0.250',location:'Showroom A'
+      },unique());
+      assert.equal(ring.statusCode,201,ring.body);
+      const ringId=ring.json().item.id;
+      const child=(await page(owner)).find(x=>x.id===childId);
+      assert.ok(child);
+      const allocation={
+        packetId:childId,expectedItemVersion:1,expectedPacketVersion:child.row_version,
+        pieces:2,carats:'1.000',reason:'Mounted stones physically verified by operator'
+      };
+      const allocationKey=unique();
+      const attach=await call(owner,'POST','/v1/jewellery/'+ringId+'/bom/stones',allocation,allocationKey);
+      assert.equal(attach.statusCode,200,attach.body);
+      const attachAgain=await call(owner,'POST','/v1/jewellery/'+ringId+'/bom/stones',allocation,allocationKey);
+      assert.equal(attachAgain.statusCode,200);
+      assert.equal(attachAgain.json().allocationId,attach.json().allocationId);
+      assert.equal((await call(owner,'POST','/v1/jewellery/'+ringId+'/bom/stones',
+        {...allocation,reason:'Changed intention'},allocationKey)).statusCode,409);
+      const composition=await call(owner,'GET','/v1/jewellery/'+ringId+'/bom');
+      assert.equal(composition.statusCode,200,composition.body);
+      assert.equal(composition.json().allocations.length,1);
+      assert.equal(composition.json().aggregate.stone_pieces,'2');
+      assert.equal(composition.json().aggregate.stone_carats,'1.000');
+      assert.equal(composition.json().aggregate.stone_mass_g,'0.2000');
+      const remaining=(await page(owner)).find(x=>x.id===childId);
+      assert.equal(remaining.pieces,18);
+      assert.equal(remaining.carats,'2.125');
+      const overshoot=await call(owner,'POST','/v1/jewellery/'+ringId+'/bom/stones',{
+        ...allocation,expectedItemVersion:composition.json().item.row_version,
+        expectedPacketVersion:remaining.row_version,pieces:1,carats:'0.300',
+        reason:'Deliberate over-allocation test should fail'
+      },unique());
+      assert.equal(overshoot.statusCode,409,overshoot.body);
+      const voidLinked=await call(owner,'POST','/v1/inventory/'+ringId+'/void',{
+        expectedVersion:composition.json().item.row_version,
+        reason:'Cannot void piece while stones are attached'
+      },unique());
+      assert.equal(voidLinked.statusCode,409,voidLinked.body);
+      assert.equal((await call(other,'GET','/v1/jewellery/'+ringId+'/bom')).statusCode,404);
+      assert.equal((await call(other,'POST','/v1/jewellery/'+ringId+'/bom/stones',allocation,unique())).statusCode,404);
+      const stockSummary=await db.query(`SELECT
+        (SELECT COALESCE(sum(carats),0) FROM stone_packets WHERE organisation_id=$1 AND status='AVAILABLE')::text AS loose_carats,
+        (SELECT COALESCE(sum(carats),0) FROM jewellery_stone_allocations WHERE organisation_id=$1)::text AS linked_carats,
+        (SELECT COALESCE(sum(pieces),0) FROM stone_packets WHERE organisation_id=$1 AND status='AVAILABLE')::bigint AS loose_pieces,
+        (SELECT COALESCE(sum(pieces),0) FROM jewellery_stone_allocations WHERE organisation_id=$1)::bigint AS linked_pieces`,[owner.org]);
+      assert.equal(toMillis(stockSummary.rows[0].loose_carats)+toMillis(stockSummary.rows[0].linked_carats),toMillis('14.625'));
+      assert.equal(BigInt(stockSummary.rows[0].loose_pieces)+BigInt(stockSummary.rows[0].linked_pieces),110n);
+      assert.equal((await db.query(`SELECT count(*)::int AS n FROM jewellery_stone_allocations
+        WHERE organisation_id=$1 AND jewellery_item_id=$2`,[owner.org,ringId])).rows[0].n,1);
+      await assert.rejects(db.query('DELETE FROM jewellery_stone_allocations WHERE organisation_id=$1',[owner.org]),/immutable/i);
 
       const conservation=await db.query(`SELECT p.id,p.carats,p.pieces,
         coalesce(sum(e.carats_delta),0)::text AS event_carats,

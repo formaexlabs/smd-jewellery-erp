@@ -8,6 +8,7 @@ import { z } from 'zod';
 import { randomBytes, createHash } from 'node:crypto';
 import { receiveSchema, relocateSchema, voidSchema, loginSchema, validateWeights } from './validation.mjs';
 import { registerStoneRoutes } from './stone-routes.mjs';
+import { registerBOMRoutes } from './bom-routes.mjs';
 
 if (!process.env.DATABASE_URL || !process.env.SMD_ALLOWED_ORIGIN) {
   throw new Error('DATABASE_URL and SMD_ALLOWED_ORIGIN are required');
@@ -178,22 +179,31 @@ app.post('/v1/auth/change-password',{preHandler:authenticate,config:{rateLimit:{
 });
 
 app.get('/v1/inventory/summary',{preHandler:authenticate},async(req)=>{
-  const org=req.principal.organisation_id;
-  const totals=await db.query(`SELECT count(*)::int AS item_count,
-    COALESCE(sum(gross_weight_g) FILTER (WHERE metal='GOLD'),0)::text AS gold_gross_g,
-    COALESCE(sum(gross_weight_g) FILTER (WHERE metal='SILVER'),0)::text AS silver_gross_g,
-    COALESCE(sum(gross_weight_g) FILTER (WHERE metal='PLATINUM'),0)::text AS platinum_gross_g,
-    COALESCE(sum(fine_metal_weight_g) FILTER (WHERE metal='GOLD'),0)::text AS gold_fine_g,
-    COALESCE(sum(fine_metal_weight_g) FILTER (WHERE metal='SILVER'),0)::text AS silver_fine_g,
-    COALESCE(sum(fine_metal_weight_g) FILTER (WHERE metal='PLATINUM'),0)::text AS platinum_fine_g,
-    count(*) FILTER (WHERE metal='GOLD')::int AS gold_pieces,
-    count(*) FILTER (WHERE metal='SILVER')::int AS silver_pieces,
-    count(*) FILTER (WHERE metal='PLATINUM')::int AS platinum_pieces
-    FROM inventory_items WHERE organisation_id=$1 AND status='AVAILABLE'`,[org]);
-  const groups=await db.query(`SELECT category,count(*)::int AS pieces
+  // Both dashboard aggregates share a single PostgreSQL statement snapshot.
+  const result=await db.query(`WITH available AS MATERIALIZED (
+    SELECT category,metal,gross_weight_g,fine_metal_weight_g
     FROM inventory_items WHERE organisation_id=$1 AND status='AVAILABLE'
-    GROUP BY category ORDER BY pieces DESC,category LIMIT 8`,[org]);
-  return {totals:totals.rows[0],categories:groups.rows};
+  ), totals AS (
+    SELECT count(*)::int AS item_count,
+      COALESCE(sum(gross_weight_g) FILTER (WHERE metal='GOLD'),0)::text AS gold_gross_g,
+      COALESCE(sum(gross_weight_g) FILTER (WHERE metal='SILVER'),0)::text AS silver_gross_g,
+      COALESCE(sum(gross_weight_g) FILTER (WHERE metal='PLATINUM'),0)::text AS platinum_gross_g,
+      COALESCE(sum(fine_metal_weight_g) FILTER (WHERE metal='GOLD'),0)::text AS gold_fine_g,
+      COALESCE(sum(fine_metal_weight_g) FILTER (WHERE metal='SILVER'),0)::text AS silver_fine_g,
+      COALESCE(sum(fine_metal_weight_g) FILTER (WHERE metal='PLATINUM'),0)::text AS platinum_fine_g,
+      count(*) FILTER (WHERE metal='GOLD')::int AS gold_pieces,
+      count(*) FILTER (WHERE metal='SILVER')::int AS silver_pieces,
+      count(*) FILTER (WHERE metal='PLATINUM')::int AS platinum_pieces
+    FROM available
+  ), top_categories AS (
+    SELECT category,count(*)::int AS pieces
+    FROM available GROUP BY category ORDER BY pieces DESC,category LIMIT 8
+  )
+  SELECT to_jsonb(totals.*) AS totals,
+    (SELECT coalesce(jsonb_agg(to_jsonb(c.*) ORDER BY c.pieces DESC,c.category),'[]'::jsonb)
+     FROM top_categories c) AS categories
+  FROM totals`,[req.principal.organisation_id]);
+  return result.rows[0];
 });
 app.get('/v1/inventory',{preHandler:authenticate},async(req)=>{
   const params=z.strictObject({
@@ -227,11 +237,13 @@ app.get('/v1/inventory',{preHandler:authenticate},async(req)=>{
   values.push(params.limit+1);
   const result=await db.query(`SELECT id,tag_code,description,category,metal,purity_permille,
     gross_weight_g,deduction_weight_g,net_metal_weight_g,fine_metal_weight_g,
-    location,status,row_version,created_at FROM inventory_items
+    location,status,row_version,created_at,
+    to_char(created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cursor_created_at
+    FROM inventory_items
     WHERE ${where} ORDER BY created_at DESC,id DESC LIMIT $${values.length}`,values);
   const hasMore=result.rows.length>params.limit,items=result.rows.slice(0,params.limit),last=items.at(-1);
   return {items,nextCursor:hasMore&&last
-    ?Buffer.from(JSON.stringify({created_at:new Date(last.created_at).toISOString(),id:last.id})).toString('base64url')
+    ?Buffer.from(JSON.stringify({created_at:last.cursor_created_at,id:last.id})).toString('base64url')
     :null};
 });
 app.get('/v1/inventory/:id/history',{preHandler:authenticate},async(req)=>{
@@ -286,6 +298,10 @@ app.post('/v1/inventory/:id/void',{preHandler:authenticate},async(req)=>{
     if(!before)throw new HttpError(404,'Item not found');
     if(before.status!=='AVAILABLE'||before.row_version!==data.expectedVersion)
       throw new HttpError(409,'Item changed; reload before voiding');
+    const linked=await cx.query(`SELECT 1 FROM jewellery_stone_allocations
+      WHERE organisation_id=$1 AND jewellery_item_id=$2 LIMIT 1`,
+      [req.principal.organisation_id,id]);
+    if(linked.rowCount)throw new HttpError(409,'This jewellery piece has linked stones. Use a controlled material return process before voiding.');
     const changed=(await cx.query(`UPDATE inventory_items SET status='VOIDED',
       row_version=row_version+1,updated_at=now() WHERE organisation_id=$1 AND id=$2
       RETURNING id,tag_code,status,row_version`,[req.principal.organisation_id,id])).rows[0];
@@ -296,6 +312,7 @@ app.post('/v1/inventory/:id/void',{preHandler:authenticate},async(req)=>{
   }));
 });
 registerStoneRoutes(app,{db,tx,once,authenticate,canWrite,requestKey,HttpError});
+registerBOMRoutes(app,{db,tx,once,authenticate,canWrite,requestKey,HttpError});
 export {app,db};
 if(process.env.SMD_TEST_MODE!=='1'){
   const port=Number(process.env.SMD_API_PORT || '4300');

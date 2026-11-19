@@ -1,4 +1,4 @@
-import React, {useEffect,useRef,useState} from 'react';
+import React, {useCallback,useEffect,useRef,useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import {LayoutDashboard,Boxes,Gem,Factory,Truck,BookOpen,FileSpreadsheet,BarChart3,Settings,Search,Plus,ArrowUpRight,ArrowRight,LogOut,MapPin,PackageSearch,ShieldCheck,RefreshCw,X,ChevronDown,Clock3,Scale,LockKeyhole,Layers,ScanLine} from 'lucide-react';
 import './styles.css';
@@ -6,6 +6,8 @@ import './operator.css';
 import AdminPanel from './AdminPanel.jsx';
 import AccountPanel from './AccountPanel.jsx';
 import StonePackets from './StonePackets.jsx';
+import JewelleryBOM from './JewelleryBOM.jsx';
+import './ios-ui.css';
 
 const nav=[
   {label:'OVERVIEW',entries:[['overview','Dashboard',LayoutDashboard,true],['inventory','Jewellery inventory',Boxes,true],['bullion','Bullion & metals',Scale,false],['diamonds','Diamonds & stones',Gem,true]]},
@@ -25,13 +27,15 @@ function App(){
  const [busy,setBusy]=useState(false),[loading,setLoading]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
  const [modal,setModal]=useState(null),[form,setForm]=useState(blank),[selected,setSelected]=useState(null),[move,setMove]=useState({location:'',note:''}),[history,setHistory]=useState([]);
  const [statusFilter,setStatusFilter]=useState('AVAILABLE'),[nextCursor,setNextCursor]=useState(null),[voidReason,setVoidReason]=useState('');
- const listRequest=useRef(0),historyRequest=useRef(0),sessionEpoch=useRef(0),operationKey=useRef(null);
- async function api(path,opts={},auth=token){
+ const listRequest=useRef(0),historyRequest=useRef(0),sessionEpoch=useRef(0),operationKey=useRef(null),dialogEpoch=useRef(0);
+ const tokenRef=useRef(token);tokenRef.current=token;
+ const api=useCallback(async(path,opts={},authOverride)=>{
+  const auth=authOverride===undefined?tokenRef.current:authOverride;
   const response=await fetch(path,{...opts,headers:{...(opts.body?{'Content-Type':'application/json'}:{}),...(auth?{Authorization:'Bearer '+auth}:{}),...(opts.headers||{})},cache:'no-store'});
   const data=await response.json().catch(()=>({}));
   if(!response.ok)throw new Error(data.error || (data.details?.map(i=>i.message).join('; ')) || 'Request failed');
   return data;
- }
+ },[]);
  async function loadPage(auth=token,search=q,selection=category,status=statusFilter,cursor=null,epoch=sessionEpoch.current) {
   if(!auth)return;
   const request=++listRequest.current;
@@ -86,36 +90,36 @@ function App(){
   setToken(null);setPrincipal(null);setSummary(null);setItems([]);setNextCursor(null);
   setModal(null);setSelected(null);setHistory([]);setForm(blank);setMove({location:'',note:''});setVoidReason('');
   setQ('');setCategory('All categories');setStatusFilter('AVAILABLE');setNotice('');setError('');setLoading(false);
-  setPassword('');setEmail('');setActive('overview');operationKey.current=null;
+  setPassword('');setEmail('');setActive('overview');operationKey.current=null;setBusy(false);dialogEpoch.current++;
   if(outgoing){try{await api('/v1/auth/logout',{method:'POST'},outgoing);}catch{}}
  }
- function closeModal(){historyRequest.current++;setModal(null);setSelected(null);setHistory([]);setError('');}
+ function closeModal(){historyRequest.current++;dialogEpoch.current++;operationKey.current=null;setModal(null);setSelected(null);setHistory([]);setError('');}
  const isWriter=principal?.role==='ADMIN'||principal?.role==='STOCK_OPERATOR';
  const isAdmin=principal?.role==='ADMIN';
  const filtered=items;
  const totals=summary?.totals;
  async function receive(e){
   e.preventDefault();setBusy(true);setError('');
-  const epoch=sessionEpoch.current;
+  const epoch=sessionEpoch.current,dialog=dialogEpoch.current;
   try{
     await api('/v1/inventory/receive',{method:'POST',
       headers:{'Idempotency-Key':operationKey.current??=crypto.randomUUID()},
       body:JSON.stringify(form)});
     if(epoch!==sessionEpoch.current)return;
-    closeModal();setForm(blank);setNotice('Item received and recorded in stock history');
+    if(dialog===dialogEpoch.current){closeModal();setForm(blank);setNotice('Item received and recorded in stock history');}
     await reload(token,epoch);
   }catch(e){if(epoch===sessionEpoch.current)setError(e.message);}
   finally{if(epoch===sessionEpoch.current)setBusy(false);}
  }
  async function relocate(e){
   e.preventDefault();setBusy(true);setError('');
-  const epoch=sessionEpoch.current;
+  const epoch=sessionEpoch.current,dialog=dialogEpoch.current;
   try{
     await api('/v1/inventory/'+selected.id+'/relocate',{method:'POST',
       headers:{'Idempotency-Key':operationKey.current??=crypto.randomUUID()},
       body:JSON.stringify({...move,expectedVersion:selected.row_version})});
     if(epoch!==sessionEpoch.current)return;
-    closeModal();setNotice('Location updated with an immutable movement record');
+    if(dialog===dialogEpoch.current){closeModal();setNotice('Location updated with an immutable movement record');}
     await reload(token,epoch);
   }catch(e){if(epoch===sessionEpoch.current)setError(e.message);}
   finally{if(epoch===sessionEpoch.current)setBusy(false);}
@@ -128,17 +132,18 @@ function App(){
     if(request===historyRequest.current&&epoch===sessionEpoch.current)setHistory(result.events);
   }catch(e){if(request===historyRequest.current&&epoch===sessionEpoch.current)setError(e.message);}
  }
- function openMove(item){setSelected(item);setMove({location:'',note:''});operationKey.current=null;setError('');setModal('move');}
- function openVoid(item){setSelected(item);setVoidReason('');operationKey.current=null;setError('');setModal('void');}
+ function openBOM(item){dialogEpoch.current++;setSelected(item);setError('');setModal('bom');}
+ function openMove(item){dialogEpoch.current++;setSelected(item);setMove({location:'',note:''});operationKey.current=null;setError('');setModal('move');}
+ function openVoid(item){dialogEpoch.current++;setSelected(item);setVoidReason('');operationKey.current=null;setError('');setModal('void');}
  async function voidReceipt(e){
   e.preventDefault();setBusy(true);setError('');
-  const epoch=sessionEpoch.current;
+  const epoch=sessionEpoch.current,dialog=dialogEpoch.current;
   try{
     await api('/v1/inventory/'+selected.id+'/void',{method:'POST',
       headers:{'Idempotency-Key':operationKey.current??=crypto.randomUUID()},
       body:JSON.stringify({expectedVersion:selected.row_version,reason:voidReason})});
     if(epoch!==sessionEpoch.current)return;
-    closeModal();setNotice('Receipt voided. Audit history preserved.');
+    if(dialog===dialogEpoch.current){closeModal();setNotice('Receipt voided. Audit history preserved.');}
     await reload(token,epoch);
   }catch(e){if(epoch===sessionEpoch.current)setError(e.message);}
   finally{if(epoch===sessionEpoch.current)setBusy(false);}
@@ -164,7 +169,7 @@ function App(){
    {notice&&<div className="notice" role="status">{notice}<button onClick={()=>setNotice('')} aria-label="Dismiss"><X size={15}/></button></div>}
    {error&&!modal&&<div className="error" role="alert">{error}<button onClick={()=>setError('')} aria-label="Dismiss"><X size={15}/></button></div>}
    {active==='overview'?<>
-    <div className="page-heading"><div><span className="eyebrow">YOUR OPERATIONS, IN FOCUS</span><h1>Good day. Here's your overview<span className="heading-point">.</span></h1><p>A clear view of what's recorded in your jewellery inventory.</p></div>{isWriter&&<button className="btn primary" onClick={()=>{operationKey.current=null;setForm(blank);setError('');setModal('receive');}}><Plus size={17}/> Receive jewellery</button>}</div>
+    <div className="page-heading"><div><span className="eyebrow">YOUR OPERATIONS, IN FOCUS</span><h1>Good day. Here's your overview<span className="heading-point">.</span></h1><p>A clear view of what's recorded in your jewellery inventory.</p></div>{isWriter&&<button className="btn primary" onClick={()=>{dialogEpoch.current++;operationKey.current=null;setForm(blank);setError('');setModal('receive');}}><Plus size={17}/> Receive jewellery</button>}</div>
     <div className="summary-grid">
      <div className="metric-card"><div className="metric-top"><span>Total tagged pieces</span><Boxes size={19}/></div><div className="metric-value">{totals?.item_count??'—'}</div><div className="metric-note">Recorded inventory items</div></div>
      <div className="metric-card"><div className="metric-top"><span>Gross gold weight</span><Scale size={19}/></div><div className="metric-value">{totals?weights(totals.gold_gross_g):'—'}</div><div className="metric-note">Across all tracked pieces</div></div>
@@ -177,16 +182,16 @@ function App(){
     </div>
     <div className="integrity-strip"><ShieldCheck size={18}/><strong>Built for accountable operations.</strong><span>Weights are calculated by the database. Location changes create permanent, attributable events.</span></div>
    </>:active==='inventory'?<>
-    <div className="page-heading"><div><span className="eyebrow">INVENTORY MANAGEMENT</span><h1>Jewellery inventory<span className="heading-point">.</span></h1><p>Find every tagged piece and trace where it belongs.</p></div>{isWriter&&<button className="btn primary" onClick={()=>{operationKey.current=null;setForm(blank);setError('');setModal('receive');}}><Plus size={17}/> Receive jewellery</button>}</div>
+    <div className="page-heading"><div><span className="eyebrow">INVENTORY MANAGEMENT</span><h1>Jewellery inventory<span className="heading-point">.</span></h1><p>Find every tagged piece and trace where it belongs.</p></div>{isWriter&&<button className="btn primary" onClick={()=>{dialogEpoch.current++;operationKey.current=null;setForm(blank);setError('');setModal('receive');}}><Plus size={17}/> Receive jewellery</button>}</div>
     <div className="inventory-stats"><span><strong>{totals?.item_count??0}</strong> total tags</span><div/><span><strong>{totals?.gold_pieces??0}</strong> gold</span><div/><span><strong>{totals?.silver_pieces??0}</strong> silver</span><div/><span><strong>{totals?.platinum_pieces??0}</strong> platinum</span></div>
     <div className="panel inventory-panel"><div className="table-tools"><div className="search-field"><Search size={18}/><input aria-label="Search inventory" value={q} onChange={e=>setQ(e.target.value)} placeholder="Search tags, pieces, locations..."/></div><select aria-label="Filter by category" value={category} onChange={e=>setCategory(e.target.value)}><option>All categories</option>{[...new Set([...categories,...items.map(x=>x.category)])].map(x=><option key={x}>{x}</option>)}</select><select aria-label="Filter by stock status" value={statusFilter} onChange={e=>setStatusFilter(e.target.value)}><option value="AVAILABLE">Available stock</option><option value="VOIDED">Voided receipts</option></select><button className="btn subtle" onClick={()=>reload()}><RefreshCw size={15}/> Refresh</button></div>
-    <div className="table-scroller"><table><thead><tr><th>TAG / DESIGN</th><th>CATEGORY</th><th>METAL & PURITY</th><th>GROSS</th><th>NET METAL</th><th>FINE METAL</th><th>LOCATION</th><th>STATUS</th><th></th></tr></thead><tbody>{filtered.map(i=><tr key={i.id}><td><div className="tag-cell"><span className="tag-symbol"><Gem size={17}/></span><div><strong>{i.description}</strong><small>{i.tag_code}</small></div></div></td><td>{i.category}</td><td>{i.metal.toLowerCase()} · {i.purity_permille}‰</td><td>{weights(i.gross_weight_g)}</td><td>{weights(i.net_metal_weight_g)}</td><td className="emphasis-cell">{weights(i.fine_metal_weight_g)}</td><td><span className="location"><MapPin size={13}/>{i.location}</span></td><td><span className={'status '+(i.status==='VOIDED'?'voided':'')}><span/> {i.status==='VOIDED'?'Voided':'In stock'}</span></td><td><div className="row-actions">{isWriter&&i.status==='AVAILABLE'&&<IconButton title="Relocate item" onClick={()=>openMove(i)}><ArrowRight size={17}/></IconButton>}{isAdmin&&i.status==='AVAILABLE'&&<IconButton title="Void incorrect receipt" onClick={()=>openVoid(i)}><X size={17}/></IconButton>}<IconButton title="View stock history" onClick={()=>openHistory(i)}><Clock3 size={17}/></IconButton></div></td></tr>)}</tbody></table></div>{!filtered.length&&<Empty title={q||category!=='All categories'?'No matching pieces':'Your stock register is ready'} detail={q||category!=='All categories'?'Try a different search or category filter.':'Receive jewellery to begin recording your real stock.'}/>}<div className="table-foot"><span>{loading?'Loading stock…':'Showing '+filtered.length+' matching records loaded'}</span>{nextCursor?<button className="btn subtle" disabled={loading} onClick={()=>loadPage(token,q,category,statusFilter,nextCursor)}>Load more <ArrowRight size={15}/></button>:<span>End of results · No sample data</span>}</div></div>
+    <div className="table-scroller"><table><thead><tr><th>TAG / DESIGN</th><th>CATEGORY</th><th>METAL & PURITY</th><th>GROSS</th><th>NET METAL</th><th>FINE METAL</th><th>LOCATION</th><th>STATUS</th><th></th></tr></thead><tbody>{filtered.map(i=><tr key={i.id}><td><div className="tag-cell"><span className="tag-symbol"><Gem size={17}/></span><div><strong>{i.description}</strong><small>{i.tag_code}</small></div></div></td><td>{i.category}</td><td>{i.metal.toLowerCase()} · {i.purity_permille}‰</td><td>{weights(i.gross_weight_g)}</td><td>{weights(i.net_metal_weight_g)}</td><td className="emphasis-cell">{weights(i.fine_metal_weight_g)}</td><td><span className="location"><MapPin size={13}/>{i.location}</span></td><td><span className={'status '+(i.status==='VOIDED'?'voided':'')}><span/> {i.status==='VOIDED'?'Voided':'In stock'}</span></td><td><div className="row-actions"><IconButton title="Jewellery composition & stone allocations" onClick={()=>openBOM(i)}><Layers size={17}/></IconButton>{isWriter&&i.status==='AVAILABLE'&&<IconButton title="Relocate item" onClick={()=>openMove(i)}><ArrowRight size={17}/></IconButton>}{isAdmin&&i.status==='AVAILABLE'&&<IconButton title="Void incorrect receipt" onClick={()=>openVoid(i)}><X size={17}/></IconButton>}<IconButton title="View stock history" onClick={()=>openHistory(i)}><Clock3 size={17}/></IconButton></div></td></tr>)}</tbody></table></div>{!filtered.length&&<Empty title={q||category!=='All categories'?'No matching pieces':'Your stock register is ready'} detail={q||category!=='All categories'?'Try a different search or category filter.':'Receive jewellery to begin recording your real stock.'}/>}<div className="table-foot"><span>{loading?'Loading stock…':'Showing '+filtered.length+' matching records loaded'}</span>{nextCursor?<button className="btn subtle" disabled={loading} onClick={()=>loadPage(token,q,category,statusFilter,nextCursor)}>Load more <ArrowRight size={15}/></button>:<span>End of results · No sample data</span>}</div></div>
    </>:active==='diamonds'?<StonePackets api={api} canWrite={isWriter} onNotice={setNotice}/>:active==='settings'&&isAdmin?<AdminPanel api={api} onNotice={setNotice}/>:<AccountPanel api={api} email={principal?.email} role={principal?.role} onNotice={setNotice}/>}
    </main>
   </div>
-  {modal&&<div className="overlay" onMouseDown={e=>{if(e.target===e.currentTarget)closeModal();}}><section className="dialog" role="dialog" aria-modal="true" aria-label={modal==='receive'?'Receive jewellery':modal==='move'?'Relocate jewellery':modal==='void'?'Void receipt':'Stock history'}><div className="dialog-head"><div><span className="eyebrow">SMD OPERATIONS</span><h2>{modal==='receive'?'Receive jewellery':modal==='move'?'Move to another location':modal==='void'?'Void incorrect receipt':'Stock movement history'}</h2></div><IconButton title="Close" onClick={closeModal}><X size={20}/></IconButton></div>
+  {modal&&<div className="overlay" onMouseDown={e=>{if(e.target===e.currentTarget)closeModal();}}><section className="dialog" role="dialog" aria-modal="true" aria-label={modal==='receive'?'Receive jewellery':modal==='move'?'Relocate jewellery':modal==='void'?'Void receipt':modal==='bom'?'Jewellery composition':'Stock history'}><div className="dialog-head"><div><span className="eyebrow">SMD OPERATIONS</span><h2>{modal==='receive'?'Receive jewellery':modal==='move'?'Move to another location':modal==='void'?'Void incorrect receipt':modal==='bom'?'Jewellery composition':'Stock movement history'}</h2></div><IconButton title="Close" onClick={closeModal}><X size={20}/></IconButton></div>
    {error&&<div className="error" role="alert">{error}</div>}
-   {modal==='receive'?<form className="dialog-form" onSubmit={receive}><div className="field-grid"><label>Tag code<input required maxLength={64} value={form.tagCode} onChange={e=>setField('tagCode',e.target.value)} placeholder="SMD-RNG-0001"/></label><label>Category<select value={form.category} onChange={e=>setField('category',e.target.value)}>{categories.map(c=><option key={c}>{c}</option>)}</select></label></div><label>Piece description<input required maxLength={200} value={form.description} onChange={e=>setField('description',e.target.value)} placeholder="22K handcrafted gold ring"/></label><div className="field-grid"><label>Metal<select value={form.metal} onChange={e=>setField('metal',e.target.value)}><option value="GOLD">Gold</option><option value="SILVER">Silver</option><option value="PLATINUM">Platinum</option></select></label><label>Purity (‰)<input required value={form.purityPermille} onChange={e=>setField('purityPermille',e.target.value)} placeholder="916.0"/></label></div><div className="field-grid"><label>Gross weight (g)<input required inputMode="decimal" value={form.grossWeightG} onChange={e=>setField('grossWeightG',e.target.value)} placeholder="12.345"/></label><label>Non-metal deductions (g)<input required inputMode="decimal" value={form.deductionWeightG} onChange={e=>setField('deductionWeightG',e.target.value)} placeholder="0.000"/></label></div><label>Current location<input required maxLength={120} value={form.location} onChange={e=>setField('location',e.target.value)} placeholder="Vault A / Tray 04"/></label><div className="form-hint"><ShieldCheck size={16}/> Net and fine metal weights are calculated by the database from your measurements.</div><div className="dialog-buttons"><button type="button" className="btn subtle" onClick={closeModal}>Cancel</button><button className="btn primary" disabled={busy}>{busy?'Recording…':'Record stock receipt'}<ArrowRight size={16}/></button></div></form>:modal==='move'?<form className="dialog-form" onSubmit={relocate}><div className="item-context"><Gem size={22}/><div><strong>{selected.description}</strong><span>{selected.tag_code} · Current: {selected.location}</span></div></div><label>New physical location<input required maxLength={120} value={move.location} onChange={e=>{operationKey.current=null;setMove(p=>({...p,location:e.target.value}));}} placeholder="Showroom / Tray 06"/></label><label>Reason for movement<textarea required rows={3} minLength={4} maxLength={300} value={move.note} onChange={e=>{operationKey.current=null;setMove(p=>({...p,note:e.target.value}));}} placeholder="Moved for display reorganisation"/></label><div className="form-hint"><ShieldCheck size={16}/> An immutable movement event will record your operator identity and reason.</div><div className="dialog-buttons"><button className="btn subtle" type="button" onClick={closeModal}>Cancel</button><button className="btn primary" disabled={busy}>Confirm move <ArrowRight size={16}/></button></div></form>:modal==='void'?<form className="dialog-form" onSubmit={voidReceipt}><div className="item-context"><Gem size={22}/><div><strong>{selected.description}</strong><span>{selected.tag_code} · {selected.location}</span></div></div><p className="warning-copy">This removes the receipt from available physical stock, but does not delete its history. Use only for an incorrect receipt; it does not record a sale or return.</p><label>Reason for voiding<textarea required minLength={12} maxLength={300} rows={3} value={voidReason} onChange={e=>{operationKey.current=null;setVoidReason(e.target.value);}} placeholder="Explain why this physical receipt was recorded in error"/></label><div className="dialog-buttons"><button type="button" className="btn subtle" onClick={()=>setModal(null)}>Cancel</button><button className="btn danger" disabled={busy}>{busy?'Voiding…':'Void receipt'}</button></div></form>:<div className="dialog-form"><div className="item-context"><Gem size={22}/><div><strong>{selected?.description}</strong><span>{selected?.tag_code}</span></div></div>{history.length?<div className="history-list">{history.map((h,i)=><div className="history-entry" key={i}><div className="history-node"/><div><strong>{h.type==='RECEIVED'?'Stock received':h.type==='VOIDED'?'Receipt voided':'Relocated'} · {h.location_after}</strong><p>{h.note}</p><small>{h.operator} · {new Date(h.occurred_at).toLocaleString('en-IN')}</small></div></div>)}</div>:<Empty title="No movements loaded" detail="The stock history will appear here once retrieved."/>}</div>}
+   {modal==='bom'?<JewelleryBOM api={api} itemId={selected.id} canWrite={isWriter} onNotice={setNotice} onRefresh={()=>reload(token)}/>:modal==='receive'?<form className="dialog-form" onSubmit={receive}><div className="field-grid"><label>Tag code<input required maxLength={64} value={form.tagCode} onChange={e=>setField('tagCode',e.target.value)} placeholder="SMD-RNG-0001"/></label><label>Category<select value={form.category} onChange={e=>setField('category',e.target.value)}>{categories.map(c=><option key={c}>{c}</option>)}</select></label></div><label>Piece description<input required maxLength={200} value={form.description} onChange={e=>setField('description',e.target.value)} placeholder="22K handcrafted gold ring"/></label><div className="field-grid"><label>Metal<select value={form.metal} onChange={e=>setField('metal',e.target.value)}><option value="GOLD">Gold</option><option value="SILVER">Silver</option><option value="PLATINUM">Platinum</option></select></label><label>Purity (‰)<input required value={form.purityPermille} onChange={e=>setField('purityPermille',e.target.value)} placeholder="916.0"/></label></div><div className="field-grid"><label>Gross weight (g)<input required inputMode="decimal" value={form.grossWeightG} onChange={e=>setField('grossWeightG',e.target.value)} placeholder="12.345"/></label><label>Non-metal deductions (g)<input required inputMode="decimal" value={form.deductionWeightG} onChange={e=>setField('deductionWeightG',e.target.value)} placeholder="0.000"/></label></div><label>Current location<input required maxLength={120} value={form.location} onChange={e=>setField('location',e.target.value)} placeholder="Vault A / Tray 04"/></label><div className="form-hint"><ShieldCheck size={16}/> Net and fine metal weights are calculated by the database from your measurements.</div><div className="dialog-buttons"><button type="button" className="btn subtle" onClick={closeModal}>Cancel</button><button className="btn primary" disabled={busy}>{busy?'Recording…':'Record stock receipt'}<ArrowRight size={16}/></button></div></form>:modal==='move'?<form className="dialog-form" onSubmit={relocate}><div className="item-context"><Gem size={22}/><div><strong>{selected.description}</strong><span>{selected.tag_code} · Current: {selected.location}</span></div></div><label>New physical location<input required maxLength={120} value={move.location} onChange={e=>{operationKey.current=null;setMove(p=>({...p,location:e.target.value}));}} placeholder="Showroom / Tray 06"/></label><label>Reason for movement<textarea required rows={3} minLength={4} maxLength={300} value={move.note} onChange={e=>{operationKey.current=null;setMove(p=>({...p,note:e.target.value}));}} placeholder="Moved for display reorganisation"/></label><div className="form-hint"><ShieldCheck size={16}/> An immutable movement event will record your operator identity and reason.</div><div className="dialog-buttons"><button className="btn subtle" type="button" onClick={closeModal}>Cancel</button><button className="btn primary" disabled={busy}>Confirm move <ArrowRight size={16}/></button></div></form>:modal==='void'?<form className="dialog-form" onSubmit={voidReceipt}><div className="item-context"><Gem size={22}/><div><strong>{selected.description}</strong><span>{selected.tag_code} · {selected.location}</span></div></div><p className="warning-copy">This removes the receipt from available physical stock, but does not delete its history. Use only for an incorrect receipt; it does not record a sale or return.</p><label>Reason for voiding<textarea required minLength={12} maxLength={300} rows={3} value={voidReason} onChange={e=>{operationKey.current=null;setVoidReason(e.target.value);}} placeholder="Explain why this physical receipt was recorded in error"/></label><div className="dialog-buttons"><button type="button" className="btn subtle" onClick={()=>setModal(null)}>Cancel</button><button className="btn danger" disabled={busy}>{busy?'Voiding…':'Void receipt'}</button></div></form>:<div className="dialog-form"><div className="item-context"><Gem size={22}/><div><strong>{selected?.description}</strong><span>{selected?.tag_code}</span></div></div>{history.length?<div className="history-list">{history.map((h,i)=><div className="history-entry" key={i}><div className="history-node"/><div><strong>{h.type==='RECEIVED'?'Stock received':h.type==='VOIDED'?'Receipt voided':'Relocated'} · {h.location_after}</strong><p>{h.note}</p><small>{h.operator} · {new Date(h.occurred_at).toLocaleString('en-IN')}</small></div></div>)}</div>:<Empty title="No movements loaded" detail="The stock history will appear here once retrieved."/>}</div>}
    </section></div>}
  </div>;
 }

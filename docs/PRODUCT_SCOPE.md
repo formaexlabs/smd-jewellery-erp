@@ -38,3 +38,7 @@ Password sign-in, admin-managed staff provisioning, role change, revocation with
 ## Phase 2 — stones
 
 Loose-stone records keep integer pieces and fixed-point three-decimal carats in separate conserved columns. Each packet receipt, relocation, split and same-grade merge is transactional, idempotent and backed by append-only events with a shared operation ID. Unvalued stock is not yet suitable for books of account, and jewellery BOM consumption remains unimplemented.
+
+## Phase 3 — measured jewellery BOM
+
+The tag's measured metal gross/deduction/net/fine values are authoritative for its *physical measurement*, but do not claim provenance of bullion source lots or any purchase cost. Stones may be allocated from an available packet to a tagged piece with exact piece count and milllicarat conservation, recorded atomically under item/packet row locks and immutable events. All allocated stone carat mass is checked against the tag's non-metal deduction (1 ct = 0.2 g). A piece with attached stones cannot be voided without a future audited reverse movement. These links establish traceability of physical stone custody, not financial accounting.

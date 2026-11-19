@@ -17,3 +17,9 @@ Current status: foundation phase. A login and working internal inventory registe
 
 - [ ] Stones: PostgreSQL integration demonstrates atomic receipt, partial split, same-grade merge, relocation, tenant isolation, repeated-request idempotency, stale-version rejection and event conservation
 - [ ] Stone cost valuation, certified stone lifecycle and jewellery BOM issuance reconciled with genuine accounting before a production release
+
+- [ ] Jewellery BOM: prove conserved loose and attached stones in a disposable PostgreSQL environment, including conflicting allocations, whole certified stones and constrained deductions
+- [ ] Implement and verify auditable material return/deallocation, replacing no postings silently
+- [ ] Verify the finished jewellery's metal-source lot genealogy and multi-metal BOM, separately from measured net/fine values
+- [ ] iOS-style UI: verify contrast, keyboard focus, mobile bottom navigation, dialog accessibility, pointer and touch interactions on representative phones and Windows
+- [ ] Run a real frontend build; static syntax checks alone are insufficient for JSX

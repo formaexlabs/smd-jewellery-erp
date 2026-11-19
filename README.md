@@ -42,3 +42,19 @@ Create a **separate disposable database named exactly `smd_erp_test`** and apply
 Apply `apps/api/db/002_stone_packets.sql` after `apps/api/db/001_foundation.sql` on a **new dedicated database**. The stone packet register tracks natural or lab-grown diamonds, coloured stones, and simulants. It supports authenticated packet receipts, exact 0.001ct weight, integer pieces, audited relocation, split and merge with conservation and source retention. Certified single stones cannot be split or merged.
 
 This module is **unvalued** and does not post purchases, invoice revenue, karigar issues or jewellery BOM allocations. It must not be used for live financial stock before the accounting and valuation stages are finished.
+
+## Phase 3: tagged-jewellery composition / stone BOM
+
+The **Jewellery composition** action on each tag opens its measured gross, deduction, net and fine metal weights together with an audited list of sourced stone packets. Allocating stones is a real physical stock transfer: the loose packet quantity decreases and a permanent BOM allocation is added to the tagged piece in a single database transaction. The API validates piece versions, packet versions, exact carats and a maximum stone mass of the tag's recorded non-metal deductions; the same packet cannot be double-used through concurrent requests.
+
+In a fresh development database, apply all three migrations in order:
+1. `apps/api/db/001_foundation.sql`
+2. `apps/api/db/002_stone_packets.sql`
+3. `apps/api/db/003_jewellery_bom.sql`
+
+The second migration was revised within this **unreleased draft branch** to support fully allocated packets. If you previously ran an earlier draft schema on a disposable development database, recreate that database and apply all three latest migration files rather than editing live data.
+
+**Limitations:** a physical stone allocation is not a purchase, sale, ledger entry, or manufacturing production voucher. A complete return/deallocation workflow and gold/bullion-source traceability are not implemented. Corrections to linked pieces are deliberately blocked until a controlled reverse-movement design has been audited.
+
+## Interface direction
+The operator UI uses a Cupertino/iOS-inspired design system: soft translucent toolbars, elevated surfaces, rounded sheets, familiar segmented mobile navigation, and comfortable touch targets, with the approved transparent SMD navy-and-gold logo. It preserves dense business tables and avoids decorative fake dashboards. No Apple proprietary fonts or graphical assets are bundled.

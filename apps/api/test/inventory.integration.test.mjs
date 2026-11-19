@@ -9,7 +9,7 @@ if(!url){
 }else{
   let dbName;
   try{dbName=new URL(url).pathname.slice(1);}catch{throw new Error('SMD_TEST_DATABASE_URL must be a PostgreSQL URL');}
-  if(dbName!=='smd_erp_test')throw new Error('Refusing integration tests: URL must point to database named exactly smd_erp_test');
+  if(dbName!=='smd_erp_test'||!['postgres:','postgresql:'].includes(new URL(url).protocol))throw new Error('Refusing integration tests: URL must point to database named exactly smd_erp_test');
   process.env.DATABASE_URL=url;
   process.env.SMD_ALLOWED_ORIGIN='http://localhost:5173';
   process.env.SMD_TEST_MODE='1';
@@ -107,6 +107,10 @@ if(!url){
       assert.equal(changePassword.statusCode,200,changePassword.body);
       const passwordEvent=await db.query("SELECT count(*)::int AS n FROM operator_events WHERE organisation_id=$1",[admin.org]);
       assert.ok(passwordEvent.rows[0].n>=3);
+      const passwordAudit=await db.query(`SELECT count(*)::int AS n FROM operator_events
+        WHERE organisation_id=$1 AND actor_user_id=$2 AND target_user_id=$2
+          AND action='PASSWORD_CHANGED'`,[admin.org,admin.user]);
+      assert.equal(passwordAudit.rows[0].n,1);
       await assert.rejects(db.query('DELETE FROM operator_events WHERE organisation_id=$1',[admin.org]),/immutable/i);
     }finally{
       await app.close();await db.end();

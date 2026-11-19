@@ -15,14 +15,15 @@ CREATE TABLE stone_packets (
   pieces integer NOT NULL CHECK (pieces BETWEEN 0 AND 10000000),
   carats numeric(18,3) NOT NULL CHECK (carats BETWEEN 0 AND 999999999999),
   location varchar(120) NOT NULL CHECK (length(trim(location)) >= 2),
-  status text NOT NULL DEFAULT 'AVAILABLE' CHECK (status IN ('AVAILABLE','MERGED')),
+  status text NOT NULL DEFAULT 'AVAILABLE' CHECK (status IN ('AVAILABLE','MERGED','ALLOCATED')),
   row_version integer NOT NULL DEFAULT 1 CHECK (row_version > 0),
   created_by uuid NOT NULL REFERENCES users(id),
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
   CHECK ((status='AVAILABLE' AND pieces > 0 AND carats > 0)
-      OR (status='MERGED' AND pieces=0 AND carats=0)),
-  CHECK (certificate_number IS NULL OR (status='AVAILABLE' AND pieces=1)),
+      OR (status IN ('MERGED','ALLOCATED') AND pieces=0 AND carats=0)),
+  CHECK (certificate_number IS NULL OR (status='AVAILABLE' AND pieces=1)
+      OR (status='ALLOCATED' AND pieces=0 AND carats=0)),
   UNIQUE(organisation_id,packet_code),
   UNIQUE(organisation_id,id),
   FOREIGN KEY (organisation_id,created_by) REFERENCES memberships(organisation_id,user_id)
@@ -37,7 +38,7 @@ CREATE TABLE stone_packet_events (
   packet_id uuid NOT NULL,
   operation_id uuid NOT NULL,
   event_type text NOT NULL CHECK(event_type IN
-    ('RECEIVED','SPLIT_OUT','SPLIT_IN','MERGE_OUT','MERGE_IN','RELOCATED')),
+    ('RECEIVED','SPLIT_OUT','SPLIT_IN','MERGE_OUT','MERGE_IN','RELOCATED','BOM_OUT')),
   pieces_delta integer NOT NULL,
   carats_delta numeric(18,3) NOT NULL,
   location_before varchar(120),
@@ -49,7 +50,7 @@ CREATE TABLE stone_packet_events (
   FOREIGN KEY(organisation_id,actor_id) REFERENCES memberships(organisation_id,user_id),
   CHECK(
     ((event_type IN ('RECEIVED','SPLIT_IN','MERGE_IN')) AND pieces_delta>0 AND carats_delta>0)
-    OR ((event_type IN ('SPLIT_OUT','MERGE_OUT')) AND pieces_delta<0 AND carats_delta<0)
+    OR ((event_type IN ('SPLIT_OUT','MERGE_OUT','BOM_OUT')) AND pieces_delta<0 AND carats_delta<0)
     OR (event_type='RELOCATED' AND pieces_delta=0 AND carats_delta=0)
   )
 );

@@ -6,33 +6,34 @@ const grams=z.string().regex(/^(?:0|[1-9][0-9]{0,11})(?:\.[0-9]{1,3})?$/);
 const code=z.string().trim().toUpperCase().regex(/^[A-Z0-9][A-Z0-9._/-]{1,63}$/);
 const pieces=z.number().int().min(1).max(10000000);
 const required=z.string().trim().min(2).max(120);
-const optional=z.string().trim().min(1).max(100).nullable().optional();
+const optionalMax=max=>z.string().trim().min(1).max(max).nullable().optional();
+const carats=grams.refine(v=>toMillis(v)>0n && toMillis(v)<=999999999999000n,'Carats must be positive and within the supported range');
 const reason=z.string().trim().min(4).max(300);
 const receipt=z.strictObject({
   packetCode:code,
   family:z.enum(['NATURAL_DIAMOND','LAB_GROWN_DIAMOND','GEMSTONE','SIMULANT']),
   stoneType:z.string().trim().min(2).max(60),
   shape:z.string().trim().min(2).max(40),
-  sieveSize:optional,
-  colorGrade:optional,
-  clarityGrade:optional,
-  cutGrade:optional,
-  certificateNumber:optional,
+  sieveSize:optionalMax(40),
+  colorGrade:optionalMax(30),
+  clarityGrade:optionalMax(30),
+  cutGrade:optionalMax(30),
+  certificateNumber:optionalMax(100),
   pieces,
-  carats:grams.refine(v=>toMillis(v)>0n,'Carat weight must be positive'),
+  carats,
   location:required
 });
 const split=z.strictObject({
   expectedVersion:z.number().int().min(1),
   newPacketCode:code,
   pieces,
-  carats:grams.refine(v=>toMillis(v)>0n,'Carat weight must be positive'),
+  carats,
   reason
 });
 const merge=z.strictObject({
-  targetId:z.uuid(),
+  targetId:z.uuid().transform(v=>v.toLowerCase()),
   targetVersion:z.number().int().positive(),
-  sourceId:z.uuid(),
+  sourceId:z.uuid().transform(v=>v.toLowerCase()),
   sourceVersion:z.number().int().positive(),
   reason
 }).refine(v=>v.targetId!==v.sourceId,'Choose two distinct packets');
@@ -44,17 +45,19 @@ const relocate=z.strictObject({
 const query=z.strictObject({
   q:z.string().trim().max(120).optional(),
   family:z.enum(['NATURAL_DIAMOND','LAB_GROWN_DIAMOND','GEMSTONE','SIMULANT']).optional(),
+  status:z.enum(['AVAILABLE','MERGED','ALLOCATED']).default('AVAILABLE'),
   limit:z.coerce.number().int().min(1).max(100).default(50),
   cursor:z.string().max(220).optional()
 });
 const fields=`id,packet_code,family,stone_type,shape,sieve_size,color_grade,
-  clarity_grade,cut_grade,certificate_number,pieces,carats,location,status,row_version,created_at`;
+  clarity_grade,cut_grade,certificate_number,pieces,carats,location,status,row_version,created_at,
+  to_char(created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cursor_created_at`;
 
 export function registerStoneRoutes(app,{db,tx,once,authenticate,canWrite,requestKey,HttpError}) {
   const org=req=>req.principal.organisation_id;
   const actor=req=>req.principal.user_id;
   const needWriter=req=>canWrite(req);
-  const asUuid=value=>z.uuid().parse(value);
+  const asUuid=value=>z.uuid().parse(value).toLowerCase();
   async function event(cx,req,{packetId,operationId,eventType,piecesDelta,caratsDelta,before=null,after,why}){
     await cx.query(`INSERT INTO stone_packet_events
       (organisation_id,packet_id,operation_id,event_type,pieces_delta,carats_delta,
@@ -72,8 +75,8 @@ export function registerStoneRoutes(app,{db,tx,once,authenticate,canWrite,reques
   });
   app.get('/v1/stones/packets',{preHandler:authenticate},async(req)=>{
     const p=query.parse(req.query);
-    const values=[org(req)];
-    let where="organisation_id=$1 AND status='AVAILABLE'";
+    const values=[org(req),p.status];
+    let where='organisation_id=$1 AND status=$2';
     if(p.q){
       const pattern='%'+p.q.replace(/[!%_]/g,c=>'!'+c)+'%';
       values.push(pattern);
@@ -96,7 +99,7 @@ export function registerStoneRoutes(app,{db,tx,once,authenticate,canWrite,reques
       ORDER BY created_at DESC,id DESC LIMIT $${values.length}`,values)).rows;
     const hasMore=rows.length>p.limit,items=rows.slice(0,p.limit),last=items.at(-1);
     return {items,nextCursor:hasMore&&last
-      ?Buffer.from(JSON.stringify({created_at:new Date(last.created_at).toISOString(),id:last.id})).toString('base64url')
+      ?Buffer.from(JSON.stringify({created_at:last.cursor_created_at,id:last.id})).toString('base64url')
       :null};
   });
   app.get('/v1/stones/packets/:id/history',{preHandler:authenticate},async(req)=>{

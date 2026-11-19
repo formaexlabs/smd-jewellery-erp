@@ -26,13 +26,13 @@ function getPayload(input){
  const optional=['sieveSize','colorGrade','clarityGrade','cutGrade','certificateNumber'];
  return Object.fromEntries(Object.entries(input).map(([k,v])=>[k,k==='pieces'?Number(v):optional.includes(k)?(v.trim()||null):v]));
 }
-function usePacketSearch(api,search,family){
+function usePacketSearch(api,search,family,status){
  const [items,setItems]=useState([]),[nextCursor,setNextCursor]=useState(null),[busy,setBusy]=useState(false),[error,setError]=useState('');
  const sequence=useRef(0);
  async function load(cursor=null){
   const id=++sequence.current;
   setBusy(true);setError('');
-  const params=new URLSearchParams({limit:'50'});
+  const params=new URLSearchParams({limit:'50',status});
   if(search.trim())params.set('q',search.trim());
   if(family)params.set('family',family);
   if(cursor)params.set('cursor',cursor);
@@ -47,18 +47,18 @@ function usePacketSearch(api,search,family){
  useEffect(()=>{
   const timer=setTimeout(()=>load(),250);
   return ()=>{clearTimeout(timer);sequence.current++;};
- },[search,family,api]);
+ },[search,family,status,api]);
  return {items,nextCursor,busy,error,load};
 }
 export default function StonePackets({api,canWrite,onNotice}){
- const [search,setSearch]=useState(''),[family,setFamily]=useState('');
- const {items,nextCursor,busy:loading,error:listError,load}=usePacketSearch(api,search,family);
+ const [search,setSearch]=useState(''),[family,setFamily]=useState(''),[status,setStatus]=useState('AVAILABLE');
+ const {items,nextCursor,busy:loading,error:listError,load}=usePacketSearch(api,search,family,status);
  const [summary,setSummary]=useState([]),[modal,setModal]=useState(null),[selected,setSelected]=useState(null);
  const [form,setForm]=useState(initial),[splitForm,setSplitForm]=useState({newPacketCode:'',pieces:'',carats:'',reason:''});
  const [moveForm,setMoveForm]=useState({location:'',reason:''}),[mergeForm,setMergeForm]=useState({search:'',sourceId:'',reason:''});
  const [mergeChoices,setMergeChoices]=useState([]),[history,setHistory]=useState([]);
  const [error,setError]=useState(''),[saving,setSaving]=useState(false);
- const actionKey=useRef(null),historyRequest=useRef(0),mergeRequest=useRef(0),alive=useRef(true);
+ const actionKey=useRef(null),historyRequest=useRef(0),mergeRequest=useRef(0),dialogGeneration=useRef(0),alive=useRef(true);
  useEffect(()=>{alive.current=true;return ()=>{alive.current=false;historyRequest.current++;mergeRequest.current++;};},[]);
  async function refresh(){
   try{const data=await api('/v1/stones/summary');if(alive.current)setSummary(data.groups);}catch(e){if(alive.current)setError(e.message);}
@@ -71,9 +71,9 @@ export default function StonePackets({api,canWrite,onNotice}){
    return {key,name,count,carats:totalCarats(groups)};
  }),[summary]);
  function changeForm(key,value){actionKey.current=null;setForm(x=>({...x,[key]:value}));}
- function close(){historyRequest.current++;mergeRequest.current++;actionKey.current=null;setModal(null);setSelected(null);setHistory([]);setError('');}
+ function close(){dialogGeneration.current++;historyRequest.current++;mergeRequest.current++;actionKey.current=null;setModal(null);setSelected(null);setHistory([]);setError('');}
  function open(type,packet=null){
-  historyRequest.current++;mergeRequest.current++;actionKey.current=null;
+  dialogGeneration.current++;historyRequest.current++;mergeRequest.current++;actionKey.current=null;
   setModal(type);setSelected(packet);setError('');setHistory([]);
   if(type==='receive')setForm(initial);
   if(type==='split')setSplitForm({newPacketCode:'',pieces:'',carats:'',reason:''});
@@ -105,6 +105,7 @@ export default function StonePackets({api,canWrite,onNotice}){
  async function submit(e){
   e.preventDefault();if(saving)return;
   setSaving(true);setError('');
+  const dialog=dialogGeneration.current;
   const key=actionKey.current??(actionKey.current=crypto.randomUUID());
   let path,body;
   if(modal==='receive'){path='/v1/stones/packets';body=getPayload(form);}
@@ -120,8 +121,12 @@ export default function StonePackets({api,canWrite,onNotice}){
   try{
    await api(path,{method:'POST',headers:{'Idempotency-Key':key},body:JSON.stringify(body)});
    if(!alive.current)return;
-   close();onNotice('Stone packet movement recorded with an immutable audit trail.');await refresh();
-  }catch(e){if(alive.current)setError(e.message);}finally{if(alive.current)setSaving(false);}
+   if(dialog===dialogGeneration.current){
+     close();onNotice('Stone packet movement recorded with an immutable audit trail.');
+   }
+   await refresh();
+  }catch(e){if(alive.current&&dialog===dialogGeneration.current)setError(e.message);}
+  finally{if(alive.current)setSaving(false);}
  }
  return <div className="stones-page">
   <div className="page-heading"><div><span className="eyebrow">STONE INVENTORY</span><h1>Diamonds & gemstones<span className="heading-point">.</span></h1><p>Track loose parcels by pieces, carat weight, classification and custody.</p></div>{canWrite&&<button className="btn primary" onClick={()=>open('receive')}><Plus size={17}/> Receive packet</button>}</div>
@@ -129,11 +134,11 @@ export default function StonePackets({api,canWrite,onNotice}){
    {stats.map(t=><div key={t.key} className="metric-card"><div className="metric-top"><span>{t.name}</span><Gem size={18}/></div><div className="metric-value">{t.carats}<small> ct</small></div><div className="metric-note">{t.count} live packets</div></div>)}
   </div>
   <div className="panel stones-register">
-   <div className="table-tools"><div className="search-field"><Search size={18}/><input aria-label="Search stone packets" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Packet code, stone or location"/></div><select value={family} onChange={e=>setFamily(e.target.value)} aria-label="Filter by stone family"><option value="">All stone types</option>{families.map(([k,v])=><option key={k} value={k}>{v}</option>)}</select><button className="btn subtle" onClick={refresh} disabled={loading}><RefreshCw size={15}/> Refresh</button></div>
+   <div className="table-tools"><div className="search-field"><Search size={18}/><input aria-label="Search stone packets" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Packet code, stone or location"/></div><select value={family} onChange={e=>setFamily(e.target.value)} aria-label="Filter by stone family"><option value="">All stone types</option>{families.map(([k,v])=><option key={k} value={k}>{v}</option>)}</select><select value={status} onChange={e=>setStatus(e.target.value)} aria-label="Packet custody status"><option value="AVAILABLE">Available</option><option value="MERGED">Merged history</option><option value="ALLOCATED">Allocated history</option></select><button className="btn subtle" onClick={refresh} disabled={loading}><RefreshCw size={15}/> Refresh</button></div>
    {(listError||error&&!modal)&&<div className="error" role="alert">{listError||error}</div>}
    <div className="table-scroller"><table><thead><tr><th>PACKET</th><th>CLASSIFICATION</th><th>QUALITY</th><th>PIECES</th><th>CARATS</th><th>LOCATION</th><th>OPERATIONS</th></tr></thead><tbody>
-    {items.map(packet=><tr key={packet.id}><td><div className="tag-cell"><span className="tag-symbol"><Gem size={16}/></span><div><strong>{packet.packet_code}</strong><small>{packet.stone_type} · {familyName(packet.family)}</small></div></div></td><td>{packet.shape}{packet.sieve_size?' · '+packet.sieve_size:''}</td><td>{[packet.color_grade,packet.clarity_grade,packet.cut_grade].filter(Boolean).join(' / ')||'Unspecified'}{packet.certificate_number&&<small className="stone-certificate">Certificate: {packet.certificate_number}</small>}</td><td>{packet.pieces}</td><td className="emphasis-cell">{packet.carats} ct</td><td><span className="location"><MapPin size={13}/>{packet.location}</span></td>
-    <td><div className="stone-actions">{canWrite&&<><button title="Split packet" onClick={()=>open('split',packet)} disabled={!!packet.certificate_number}><Split size={16}/></button><button title="Merge another packet into this packet" onClick={()=>open('merge',packet)} disabled={!!packet.certificate_number}><GitMerge size={16}/></button><button title="Relocate packet" onClick={()=>open('relocate',packet)}><ArrowRight size={16}/></button></>}<button title="View history" onClick={()=>open('history',packet)}><History size={16}/></button></div></td></tr>)}
+    {items.map(packet=><tr key={packet.id}><td><div className="tag-cell"><span className="tag-symbol"><Gem size={16}/></span><div><strong>{packet.packet_code}</strong><small>{packet.stone_type} · {familyName(packet.family)}{packet.status!=='AVAILABLE'?' · '+packet.status.toLowerCase():''}</small></div></div></td><td>{packet.shape}{packet.sieve_size?' · '+packet.sieve_size:''}</td><td>{[packet.color_grade,packet.clarity_grade,packet.cut_grade].filter(Boolean).join(' / ')||'Unspecified'}{packet.certificate_number&&<small className="stone-certificate">Certificate: {packet.certificate_number}</small>}</td><td>{packet.pieces}</td><td className="emphasis-cell">{packet.carats} ct</td><td><span className="location"><MapPin size={13}/>{packet.location}</span></td>
+    <td><div className="stone-actions">{canWrite&&packet.status==='AVAILABLE'&&<><button title="Split packet" onClick={()=>open('split',packet)} disabled={!!packet.certificate_number}><Split size={16}/></button><button title="Merge another packet into this packet" onClick={()=>open('merge',packet)} disabled={!!packet.certificate_number}><GitMerge size={16}/></button><button title="Relocate packet" onClick={()=>open('relocate',packet)}><ArrowRight size={16}/></button></>}<button title="View history" onClick={()=>open('history',packet)}><History size={16}/></button></div></td></tr>)}
    </tbody></table></div>
    {!items.length&&!loading&&<div className="empty"><div className="empty-icon"><Gem size={24}/></div><strong>{search||family?'No matching packets':'Your stone register is empty'}</strong><p>{search||family?'Adjust search or filters.':'Receive a real stone packet to start tracking it.'}</p></div>}
    <div className="table-foot"><span>{loading?'Loading…':items.length+' packets shown'}</span>{nextCursor?<button className="btn subtle" disabled={loading} onClick={()=>load(nextCursor)}>Load more <ArrowRight size={15}/></button>:<span>End of results · Real records only</span>}</div>
@@ -171,3 +176,4 @@ export default function StonePackets({api,canWrite,onNotice}){
     </form>}
    </section></div>}
  </div>;
+}
