@@ -4,7 +4,7 @@ import {CORE_TABLES,CORE_IMMUTABLE_TRIGGERS,verifyCoreLocalSchema}
  from '../src/schema-preflight.mjs';
 
 function fixture({missingTable=null,disabledTrigger=null,replacedTrigger=null,
- missingConstraint=null,omitQCStatus=false}={}){
+ missingConstraint=null,omitQCStatus=false,wrongTriggerType=null}={}){
  const queries=[];
  const db={query:async(sql,args=[])=>{
   queries.push({sql,args});
@@ -13,6 +13,7 @@ function fixture({missingTable=null,disabledTrigger=null,replacedTrigger=null,
   if(sql.includes('pg_catalog.pg_trigger'))
    return {rows:CORE_IMMUTABLE_TRIGGERS.map(([table_name,trigger_name])=>({
     table_name,trigger_name,enabled:trigger_name===disabledTrigger?'D':'O',
+    trigger_type:trigger_name===wrongTriggerType?19:27,
     function_name:trigger_name===replacedTrigger?'noop':'smd_block_posted_changes',
     function_schema:'public'
    }))};
@@ -50,7 +51,8 @@ test('incomplete core migrations block the operator from starting',async()=>{
 test('disabled or redirected immutable history triggers fail closed',async()=>{
  for(const flags of [
   {disabledTrigger:'manufacturing_qc_events_immutable'},
-  {replacedTrigger:'bullion_events_immutable'}
+  {replacedTrigger:'bullion_events_immutable'},
+  {wrongTriggerType:'inventory_events_immutable'}
  ]){
   const {db}=fixture(flags);
   await assert.rejects(verifyCoreLocalSchema(db),/immutability triggers/);
