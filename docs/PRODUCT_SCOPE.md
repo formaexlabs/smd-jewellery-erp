@@ -47,7 +47,7 @@ The tag's measured metal gross/deduction/net/fine values are authoritative for i
 
 Separate `bullion_lots` carry original and available grams with exact decimal assay. Immutable `bullion_events` record each warehouse receipt, job issue, unchanged raw-metal return and transfer into a measured jewellery item. `bullion_jewellery_allocations` are immutable source-lot links that debit available bullion and must never exceed the tag's net metal. Mixed-purity transformation is deliberately blocked; this foundation only allows same-metal, same-assay source linking.
 
-`karigars`, `karigar_jobs`, `karigar_issues` and `karigar_returns` create an auditable raw-metal custody chain. Returns are capped by an issue's outstanding weight under transaction locks. A job can only transition to `RECONCILED` after full raw-metal return, with a recorded reason. There is *no* manufactured-item return, wastage approval, assay change, dust recovery, profit/cost allocation or INR/metal-obligation posting. A future manufacturing work-order contract must connect these without reversing or reinterpreting historical custody events.
+`karigars`, `karigar_jobs`, `karigar_issues` and `karigar_returns` create an auditable raw-metal custody chain. Returns are capped by an issue's outstanding weight under transaction locks. A job can transition to `RECONCILED` only when each issued gram is accounted for through raw-metal return or measured production and no finished output remains on QC hold. This is supported by audited production vouchers, but does not settle labour pricing, assay transformations, dust recovery, profit/cost allocation or INR/metal-obligation posting.
 
 ## Phase 5 — conversion of karigar WIP into QC-held finished jewellery
 

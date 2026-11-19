@@ -123,6 +123,11 @@ if(!url){
    assert.equal((await must(admin,'GET','/v1/inventory/summary')).totals.item_count,1);
    const afterQC=await must(admin,'GET','/v1/karigar/jobs/'+job.jobId+'/reconciliation');
    assert.equal(afterQC.outputs[0].qc_status,'AVAILABLE');
+   const forbiddenVoid=await call(admin,'POST','/v1/inventory/'+produced.outputItemId+'/void',{
+     expectedVersion:2,
+     reason:'Manufactured item cannot be voided without compensating voucher'
+   },uid());
+   assert.equal(forbiddenVoid.statusCode,409,forbiddenVoid.body);
 
    // A manufactured tag already spent its source through the karigar issue.
    const available=(await must(admin,'GET','/v1/bullion/lots?limit=100')).items

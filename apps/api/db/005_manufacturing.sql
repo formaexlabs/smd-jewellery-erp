@@ -68,6 +68,8 @@ ALTER TABLE karigar_production_vouchers
   REFERENCES karigar_issues(organisation_id,id,job_id);
 ALTER TABLE karigar_production_vouchers
   ADD CONSTRAINT production_output_reference UNIQUE(organisation_id,id,output_item_id);
+ALTER TABLE karigar_production_vouchers
+  ADD CONSTRAINT production_scrap_reference UNIQUE(organisation_id,id,scrap_id);
 CREATE INDEX production_issue_idx ON karigar_production_vouchers(organisation_id,issue_id,posted_at DESC,id DESC);
 CREATE INDEX production_job_idx ON karigar_production_vouchers(organisation_id,job_id,posted_at DESC,id DESC);
 
@@ -75,8 +77,8 @@ CREATE INDEX production_job_idx ON karigar_production_vouchers(organisation_id,j
 -- FK resolves at transaction COMMIT. No history row is modified afterward.
 ALTER TABLE manufacturing_scrap
   ADD CONSTRAINT manufacturing_scrap_source_fk
-    FOREIGN KEY(organisation_id,source_voucher_id)
-    REFERENCES karigar_production_vouchers(organisation_id,id)
+    FOREIGN KEY(organisation_id,source_voucher_id,id)
+    REFERENCES karigar_production_vouchers(organisation_id,id,scrap_id)
     DEFERRABLE INITIALLY DEFERRED;
 CREATE UNIQUE INDEX manufacturing_scrap_voucher_unique
   ON manufacturing_scrap(organisation_id,source_voucher_id) WHERE source_voucher_id IS NOT NULL;

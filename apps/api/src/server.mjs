@@ -341,9 +341,12 @@ app.post('/v1/inventory/:id/void',{preHandler:authenticate},async(req)=>{
     ) OR EXISTS (
       SELECT 1 FROM bullion_jewellery_allocations
         WHERE organisation_id=$1 AND jewellery_item_id=$2
+    ) OR EXISTS (
+      SELECT 1 FROM karigar_production_vouchers
+        WHERE organisation_id=$1 AND output_item_id=$2
     ) AS has_materials`,[req.principal.organisation_id,id]);
     if(linked.rows[0].has_materials)
-      throw new HttpError(409,'This jewellery piece has linked metal or stones. Use a controlled material return process before voiding.');
+      throw new HttpError(409,'This jewellery piece has allocated materials or manufacturing provenance. Use an audited reversal workflow before voiding.');
     const changed=(await cx.query(`UPDATE inventory_items SET status='VOIDED',
       row_version=row_version+1,updated_at=now() WHERE organisation_id=$1 AND id=$2
       RETURNING id,tag_code,status,row_version`,[req.principal.organisation_id,id])).rows[0];

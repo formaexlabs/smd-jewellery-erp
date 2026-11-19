@@ -50,3 +50,6 @@ Current status: foundation phase. A login and working internal inventory registe
 - [ ] Decide whether to support on-premise multi-terminal LAN access; current host deliberately rejects remote database connections
 - [ ] Test Windows printers, thermal labels, barcode/HUID scanners, display scaling, keyboard shortcuts, touch targets and accessibility
 - [ ] Never promote any hosted Vercel preview as the released SMD ERP application
+
+- [ ] Reject any ordinary receipt void of a QC-released manufactured item with an immutable production voucher
+- [ ] Reject direct SQL scrap receipts that do not match the referenced production voucher's exact scrap_id
