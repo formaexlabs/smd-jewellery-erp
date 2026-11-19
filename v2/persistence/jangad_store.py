@@ -17,6 +17,8 @@ import re
 import sqlite3
 from typing import Callable, Iterable
 
+from v2.catalogue.schema import CATALOGUE_SCHEMA
+
 
 class StockConflict(ValueError):
     """Rejected request, stale review, or unbalanced stock custody."""
@@ -156,6 +158,7 @@ class JangadPilotStore:
             with closing(sqlite3.connect(str(dest))) as db:
                 db.execute("PRAGMA foreign_keys=ON")
                 db.executescript(_SCHEMA)
+                db.executescript(CATALOGUE_SCHEMA)
                 db.execute("INSERT INTO meta(key,value) VALUES('marker',?)", (_MARKER,))
                 db.commit()
             return cls(dest)
