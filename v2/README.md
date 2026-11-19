@@ -20,6 +20,7 @@ V2 is deliberately isolated from the original ERP. No current SQLite records, AP
 - [DESIGN.md](DESIGN.md): design tokens, layout, density, motion, interaction and plain-language copy
 - [ARCHITECTURE.md](ARCHITECTURE.md): modular architecture, data ownership, AI, security and tests
 - [MIGRATION.md](MIGRATION.md): staged replacement and no-loss migration strategy
+- [operator/README.md](operator/README.md): first SQLite-backed read-only stock/Jangad React workbench and safe Windows evaluation
 - `core/`: pure deterministic domain contract experiments (do not use in live processing)
 - `tests/`: isolated contract tests, including nineteen parcel/accounting/material cases
 - `core/trade_contracts.py`: **pure experiments** for diamond parcel splits/merges, independent-unit journal drafts and accountable material stages. No database integration or posting.
