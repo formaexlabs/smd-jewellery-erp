@@ -249,3 +249,29 @@ rejection. No pending request changes actual local jewellery stock.
 The developer tests have not yet run against a real PostgreSQL instance,
 Supabase staging database or installed Windows EXE. The cloud pilot remains
 disabled in packaged builds and the PR remains draft.
+
+
+## P0 hardening and P1 shadow integrity audit (19 November 2026)
+
+The first administrator is now created under a transaction-scoped advisory
+lock. Windows first-run checks all 22 core database tables, 12 active immutable
+history triggers and manufacturing status constraints before opening the
+operator workspace. A dispatched cloud pilot command that loses its HTTP
+response or local ACK retains a durable outcome-unconfirmed barrier; it is
+never automatically resent merely because of a timeout.
+
+The **development-only** Cloud Sync workbench includes an administrator
+button that audits the separate `smd_cloud_stock_inbox` and
+`smd_cloud_stock_projection` in one repeatable-read, read-only snapshot.
+It checks consecutive commit sequences, per-item history versions, and
+each latest exact-weight snapshot against the projected row. **This is
+not genuine business-stock synchronization.** An empty or passing shadow
+audit says nothing about real jewellery, bullion, or financial balances.
+
+The isolated two-business staging check now refuses empty fixture tables:
+both owners must first see known positive records in all six readable
+cloud tables and their own committed original stock receipt. See
+`docs/STAGING_ACCEPTANCE.md`, `docs/P0_FOUNDATION_PASS_2026-11-19.md`
+and `docs/P1_SYNC_PASS_2026-11-19.md`. The Supabase session-revocation
+checks and staging SQL are staged on the draft branch only; no cloud
+migrations, customer database records or production settings were changed.
