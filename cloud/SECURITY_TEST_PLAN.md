@@ -206,3 +206,7 @@ admin and other-business authenticated accounts.
   matching cloud sequence is accepted, a different one must fail closed.
 - Confirm no local real `inventory_items`, financial balances or bullion
   movements are changed by recovery.
+
+### Privileged read-only recovery function boundary
+
+Run `cloud/tests/stock_operation_lookup_security.sql` against the isolated staging project after both pilot migrations. It checks that the public recovery RPC is SECURITY INVOKER and the SECURITY DEFINER implementation remains private, that anon lacks execution, authenticated has the narrow function grants, the raw operation table has no client SELECT, and pilot stock tables have RLS. Then complete the live user/device/tenant/session tests separately; catalog tests alone cannot prove row isolation.

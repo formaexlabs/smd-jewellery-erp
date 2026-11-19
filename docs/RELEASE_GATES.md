@@ -162,3 +162,6 @@ Current status: foundation phase. A login and working internal inventory registe
 - [ ] Review leaked-password protection for SMD Supabase Auth
 - [ ] Design per-tenant legacy RLS and test policies BEFORE any access-grant migration
 - [ ] Verify Windows installer/renderer never contains service-role keys or direct production database credentials
+
+- [ ] Execute `cloud/tests/stock_operation_lookup_security.sql` on a separate disposable staging project; verify INVOKER/DEFINER, anonymous denial, raw receipt grants and RLS catalog settings
+- [ ] Use genuine signed-in tenant A/B users to test RPC data isolation; static catalog checks are insufficient

@@ -206,3 +206,7 @@ ten-second poll. Viewing more rejected requests does not cancel an audit
 read or start overlapping reads. All these changes remain staged on the
 unmerged PR: **no live Supabase migration, true Windows installer build,
 actual PostgreSQL integration or production enablement has been performed**.
+
+### Stage 11 — Private cloud recovery function
+
+The staged `cloud/smd_stock_operation_lookup.sql` now uses an invoker-only API wrapper calling `smd_internal.read_stock_operation` (SECURITY DEFINER, fixed empty search path). It preserves the existing tenant, original actor/device, live-session and active-membership checks. The private lookup and public wrapper both have explicit EXECUTE grants for `authenticated` only; the raw operations table is not exposed. `cloud/tests/stock_operation_lookup_security.sql` adds *read-only* catalog/grant assertions to run **only after deployment on a disposable Supabase staging project**. This test has not been run against Supabase; do not apply the staging SQL to the existing SMD or Bankverto projects.

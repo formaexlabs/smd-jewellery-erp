@@ -5,7 +5,8 @@
 -- No table GRANT SELECT is added. In particular, end users cannot inspect
 -- another operator's operation receipt via the Data API.
 BEGIN;
-CREATE FUNCTION public.smd_pilot_stock_operation_status(
+-- Privileged reader is private, not directly exposed by the Data API.
+CREATE FUNCTION smd_internal.read_stock_operation(
  p_organisation_id uuid,p_device_id uuid,p_operation_id uuid
 ) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=''
 AS $$
@@ -60,10 +61,23 @@ BEGIN
 END;
 $$;
 
+-- Public RPC is an invoker wrapper, with all privileged SQL private.
+CREATE FUNCTION public.smd_pilot_stock_operation_status(
+ p_organisation_id uuid,p_device_id uuid,p_operation_id uuid
+) RETURNS jsonb LANGUAGE sql SECURITY INVOKER SET search_path=''
+AS $$
+ SELECT smd_internal.read_stock_operation(
+  p_organisation_id,p_device_id,p_operation_id
+ );
+$$;
+REVOKE ALL ON FUNCTION smd_internal.read_stock_operation(uuid,uuid,uuid)
+ FROM PUBLIC,anon,authenticated;
 REVOKE ALL ON FUNCTION public.smd_pilot_stock_operation_status(uuid,uuid,uuid)
  FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION smd_internal.read_stock_operation(uuid,uuid,uuid)
+ TO authenticated;
 GRANT EXECUTE ON FUNCTION public.smd_pilot_stock_operation_status(uuid,uuid,uuid)
  TO authenticated;
 COMMENT ON FUNCTION public.smd_pilot_stock_operation_status(uuid,uuid,uuid) IS
- 'Read-only, actor+device+organisation scoped lookup of original pilot stock commit. NULL never proves rejection.';
+ 'Invoker-only API; private helper validates original actor, tenant, device and live session; NULL never proves rejection.';
 COMMIT;
