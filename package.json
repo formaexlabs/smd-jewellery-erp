@@ -1,0 +1,15 @@
+{
+  "name": "smd-jewellery-erp",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "workspaces": ["apps/api", "apps/operator"],
+  "scripts": {
+    "dev:api": "npm run dev --workspace @smd/api",
+    "dev:web": "npm run dev --workspace @smd/operator",
+    "build": "npm run build --workspace @smd/operator",
+    "test": "npm run test --workspace @smd/api",
+    "bootstrap:admin": "npm run bootstrap:admin --workspace @smd/api"
+  }
+}

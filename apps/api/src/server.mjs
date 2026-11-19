@@ -1,0 +1,156 @@
+import 'dotenv/config';
+import Fastify from 'fastify';
+import cors from '@fastify/cors';
+import rateLimit from '@fastify/rate-limit';
+import pg from 'pg';
+import argon2 from 'argon2';
+import { z } from 'zod';
+import { randomBytes, createHash } from 'node:crypto';
+import { receiveSchema, relocateSchema, loginSchema, validateWeights } from './validation.mjs';
+
+if (!process.env.DATABASE_URL || !process.env.SMD_ALLOWED_ORIGIN) {
+  throw new Error('DATABASE_URL and SMD_ALLOWED_ORIGIN are required');
+}
+const db = new pg.Pool({connectionString:process.env.DATABASE_URL,max:15,statement_timeout:12000});
+const app = Fastify({logger:{redact:['req.headers.authorization','req.body.password']},bodyLimit:65536,trustProxy:false});
+await app.register(cors,{origin:process.env.SMD_ALLOWED_ORIGIN,credentials:false});
+await app.register(rateLimit,{max:120,timeWindow:'1 minute'});
+const dummyHash = await argon2.hash('invalid-credentials-placeholder',{type:argon2.argon2id});
+
+class HttpError extends Error { constructor(status,message){super(message);this.status=status;} }
+async function tx(fn) {
+  const cx=await db.connect();
+  try { await cx.query('BEGIN'); const result=await fn(cx); await cx.query('COMMIT'); return result; }
+  catch(e) { await cx.query('ROLLBACK'); throw e; }
+  finally {cx.release();}
+}
+function requestKey(req) {
+  const value=req.headers['idempotency-key'];
+  if (typeof value!=='string' || !/^[a-zA-Z0-9_-]{12,128}$/.test(value)) throw new HttpError(400,'Idempotency-Key (12-128 characters) required');
+  return value;
+}
+async function once(cx,principal,key,payload,fn) {
+  const requestHash=createHash('sha256').update(JSON.stringify(payload)).digest('hex');
+  const args=[principal.organisation_id,principal.user_id,key,requestHash];
+  const inserted=await cx.query("INSERT INTO operation_receipts(organisation_id,actor_id,request_key,request_sha256,response) VALUES ($1,$2,$3,$4,'{}'::jsonb) ON CONFLICT DO NOTHING RETURNING request_key",args);
+  if (!inserted.rowCount) {
+    const prior=await cx.query('SELECT request_sha256,response FROM operation_receipts WHERE organisation_id=$1 AND actor_id=$2 AND request_key=$3',args.slice(0,3));
+    if (prior.rows[0]?.request_sha256!==requestHash) throw new HttpError(409,'Idempotency key was already used for another operation');
+    return prior.rows[0].response;
+  }
+  const response=await fn();
+  await cx.query('UPDATE operation_receipts SET response=$5::jsonb WHERE organisation_id=$1 AND actor_id=$2 AND request_key=$3 AND request_sha256=$4',[...args,JSON.stringify(response)]);
+  return response;
+}
+async function authenticate(req) {
+  const auth=req.headers.authorization ?? '';
+  const match=/^Bearer ([a-f0-9]{64})$/.exec(auth);
+  if (!match) throw new HttpError(401,'Authentication required');
+  const hash=createHash('sha256').update(match[1]).digest('hex');
+  const result=await db.query(`SELECT s.user_id,s.organisation_id,u.email,m.role FROM sessions s
+    JOIN users u ON u.id=s.user_id
+    JOIN memberships m ON m.user_id=s.user_id AND m.organisation_id=s.organisation_id
+    WHERE s.token_hash=$1 AND s.expires_at > now() AND u.active=true`,[hash]);
+  if (!result.rowCount) throw new HttpError(401,'Session expired or invalid');
+  req.principal=result.rows[0];
+}
+function canWrite(req) {
+  if (!['ADMIN','STOCK_OPERATOR'].includes(req.principal.role)) throw new HttpError(403,'Inventory write access required');
+}
+app.setErrorHandler((error,req,reply)=>{
+  if (error instanceof z.ZodError) return reply.code(400).send({error:'Invalid fields',details:error.issues.map(i=>({field:i.path.join('.'),message:i.message}))});
+  if (error instanceof HttpError) return reply.code(error.status).send({error:error.message});
+  if (error.code==='23505') return reply.code(409).send({error:'Duplicate item or conflicting reference'});
+  if (error.code==='23514') return reply.code(400).send({error:'Quantity or status violates a database constraint'});
+  req.log.error(error);
+  return reply.code(500).send({error:'Internal error'});
+});
+app.get('/v1/health',async()=>({status:'running'}));
+app.post('/v1/auth/login',{config:{rateLimit:{max:5,timeWindow:'1 minute'}}},async(req,reply)=>{
+  const input=loginSchema.parse(req.body);
+  const user=await db.query(`SELECT u.id,u.password_hash,m.organisation_id FROM users u
+    JOIN memberships m ON m.user_id=u.id WHERE u.email=$1 AND u.active=true ORDER BY m.organisation_id LIMIT 1`,[input.email]);
+  const valid=await argon2.verify(user.rows[0]?.password_hash ?? dummyHash,input.password).catch(()=>false);
+  if (!user.rowCount || !valid) throw new HttpError(401,'Invalid credentials');
+  const token=randomBytes(32).toString('hex');
+  const tokenHash=createHash('sha256').update(token).digest('hex');
+  await db.query("INSERT INTO sessions(token_hash,user_id,organisation_id,expires_at) VALUES ($1,$2,$3,now()+interval '8 hours')",[tokenHash,user.rows[0].id,user.rows[0].organisation_id]);
+  reply.header('Cache-Control','no-store');
+  return {token,expiresInSeconds:28800};
+});
+app.get('/v1/auth/me',{preHandler:authenticate},async(req)=>({email:req.principal.email,role:req.principal.role}));
+app.post('/v1/auth/logout',{preHandler:authenticate},async(req)=>{
+  const token=req.headers.authorization.slice(7);
+  await db.query('DELETE FROM sessions WHERE token_hash=$1',[createHash('sha256').update(token).digest('hex')]);
+  return {ok:true};
+});
+
+app.get('/v1/inventory/summary',{preHandler:authenticate},async(req)=>{
+  const org=req.principal.organisation_id;
+  const totals=await db.query(`SELECT count(*)::int AS item_count,
+    COALESCE(sum(gross_weight_g),0)::text AS gross_weight_g,
+    COALESCE(sum(fine_metal_weight_g),0)::text AS fine_weight_g,
+    count(*) FILTER (WHERE metal='GOLD')::int AS gold_pieces,
+    count(*) FILTER (WHERE metal='SILVER')::int AS silver_pieces,
+    count(*) FILTER (WHERE metal='PLATINUM')::int AS platinum_pieces
+    FROM inventory_items WHERE organisation_id=$1`,[org]);
+  const groups=await db.query(`SELECT category,count(*)::int AS pieces,
+    sum(fine_metal_weight_g)::text AS fine_weight_g
+    FROM inventory_items WHERE organisation_id=$1 GROUP BY category ORDER BY pieces DESC,category LIMIT 8`,[org]);
+  return {totals:totals.rows[0],categories:groups.rows};
+});
+app.get('/v1/inventory',{preHandler:authenticate},async(req)=>{
+  const params=z.object({q:z.string().max(120).optional(),category:z.string().max(64).optional(),limit:z.coerce.number().int().min(1).max(100).default(50)}).parse(req.query);
+  const values=[req.principal.organisation_id];
+  let where='organisation_id=$1';
+  if (params.q?.trim()) {values.push('%'+params.q.trim().replace(/[\\%_]/g,'\\$&')+'%');where+=' AND (tag_code ILIKE $'+values.length+" ESCAPE '\\' OR description ILIKE $"+values.length+" ESCAPE '\\')";}
+  if (params.category) {values.push(params.category);where+=' AND category=$'+values.length;}
+  values.push(params.limit);
+  const result=await db.query('SELECT id,tag_code,description,category,metal,purity_permille,gross_weight_g,deduction_weight_g,net_metal_weight_g,fine_metal_weight_g,location,status,row_version,created_at FROM inventory_items WHERE '+where+' ORDER BY created_at DESC,id DESC LIMIT $'+values.length,values);
+  return {items:result.rows,limit:params.limit};
+});
+app.get('/v1/inventory/:id/history',{preHandler:authenticate},async(req)=>{
+  const id=z.uuid().parse(req.params.id);
+  const result=await db.query(`SELECT e.type,e.location_before,e.location_after,e.note,e.occurred_at,u.email AS operator
+  FROM inventory_events e JOIN users u ON u.id=e.actor_id
+  WHERE e.organisation_id=$1 AND e.item_id=$2 ORDER BY e.occurred_at DESC LIMIT 100`,[req.principal.organisation_id,id]);
+  return {events:result.rows};
+});
+app.post('/v1/inventory/receive',{preHandler:authenticate},async(req,reply)=>{
+  canWrite(req);
+  const data=receiveSchema.parse(req.body);
+  try { validateWeights(data); } catch(e) { throw new HttpError(400,e.message); }
+  const key=requestKey(req);
+  const result=await tx(cx=>once(cx,req.principal,key,{op:'RECEIVE',...data},async()=>{
+    const item=await cx.query(`INSERT INTO inventory_items
+      (organisation_id,tag_code,description,category,metal,purity_permille,gross_weight_g,deduction_weight_g,location,created_by)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+      RETURNING id,tag_code,row_version`,[req.principal.organisation_id,data.tagCode,data.description,data.category,data.metal,data.purityPermille,data.grossWeightG,data.deductionWeightG,data.location,req.principal.user_id]);
+    await cx.query(`INSERT INTO inventory_events(organisation_id,item_id,type,location_after,note,actor_id)
+      VALUES ($1,$2,'RECEIVED',$3,'Opening item receipt',$4)`,[req.principal.organisation_id,item.rows[0].id,data.location,req.principal.user_id]);
+    return {item:item.rows[0]};
+  }));
+  reply.code(201);return result;
+});
+app.post('/v1/inventory/:id/relocate',{preHandler:authenticate},async(req)=>{
+  canWrite(req);
+  const id=z.uuid().parse(req.params.id);
+  const data=relocateSchema.parse(req.body);
+  const key=requestKey(req);
+  return tx(cx=>once(cx,req.principal,key,{op:'RELOCATE',id,...data},async()=>{
+    const current=await cx.query('SELECT id,location,row_version,status FROM inventory_items WHERE organisation_id=$1 AND id=$2 FOR UPDATE',[req.principal.organisation_id,id]);
+    if (!current.rowCount) throw new HttpError(404,'Stock item not found');
+    const prior=current.rows[0];
+    if (prior.row_version!==data.expectedVersion) throw new HttpError(409,'Stock changed; reload and try again');
+    if (prior.status!=='AVAILABLE') throw new HttpError(409,'This item cannot be relocated in its current state');
+    if (prior.location===data.location) throw new HttpError(400,'Destination must differ from the current location');
+    const updated=await cx.query(`UPDATE inventory_items SET location=$1,row_version=row_version+1,updated_at=now()
+      WHERE organisation_id=$2 AND id=$3 RETURNING id,tag_code,location,row_version`,[data.location,req.principal.organisation_id,id]);
+    await cx.query(`INSERT INTO inventory_events(organisation_id,item_id,type,location_before,location_after,note,actor_id)
+      VALUES ($1,$2,'RELOCATED',$3,$4,$5,$6)`,[req.principal.organisation_id,id,prior.location,data.location,data.note,req.principal.user_id]);
+    return {item:updated.rows[0]};
+  }));
+});
+const port=Number(process.env.SMD_API_PORT || '4300');
+if (!Number.isInteger(port)||port<1||port>65535) throw new Error('Invalid API port');
+try {await app.listen({port,host:'127.0.0.1'});} catch(e){app.log.error(e);process.exit(1);}

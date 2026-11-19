@@ -1,0 +1,33 @@
+# SMD Jewellery ERP: governing product contract
+
+## Product
+A modern, high-density, reliable ERP for Zaveri Bazar jewellers, wholesalers, bullion and stone dealers, manufacturers and karigars. Prior iterations are obsolete; the approved transparent SMD logo alone survives as an asset.
+
+## Modules to deliver
+1. Physical inventory: serialized jewellery, bullion weight lots, diamond/gemstone packets, fully traceable physical custody and 3/4-decimal quantities with explicit rounding.
+2. Jewellery BOM: metal gross/less deductions/net/pure weight; diamond carats, pcs, 4Cs, certificate links and HUID applicability.
+3. Multi-faceted stock sorting: tray, category, purity, gross/fine weight, carats, certificate, karigar, age, status.
+4. Operations: tag split/merge, packet split/merge, receipts/returns, weighing, melting/refining, barcodes/RFID and stock audits.
+5. Karigar manufacturing: raw metal/stone issue, stages, reconciliation, ghat, scrap/dust recovery, actual costs.
+6. Jangad: custody issue, extensions, partial return, full/partial invoice conversion; never treat an approval as an automatic sale.
+7. Genuine accounting: rupee double-entry journal, explicit physical fine-metal ledger and metal-denominated party obligations, bhav cutting, reconciliations and audited reversals.
+8. Retail/wholesale: purchases, sales, returns, taxation, old-gold exchange, print/counter flows.
+9. Bulk Excel migration with column mapping, editable validation and all-or-nothing opening stock/party balances.
+10. Indian statutory rules as versioned, reviewable policies; no hard-coded claims that every jewellery or metal line has identical GST/HUID rules.
+11. Roles, per-operator audit, concurrency, backups, offline/reconnect recovery, secure Windows packaging, hardware compatibility.
+12. AI only for assisted extraction/search/anomaly suggestions; never invent financial postings or silently change immutable quantities.
+
+## Transactional contract
+- No floating point arithmetic for persisted weight, carats or money. All quantities have explicit units and accepted precision.
+- Physical fine weight is net metal weight × purity; contractual ghat is separately tracked and must not be added to physical fine weight.
+- Every quantity/status mutation produces an immutable movement with actor, time, reason and transaction key.
+- A single piece or packet must not be allocated twice; update under database lock and version.
+- A Jangad issue changes custody, NOT title or revenue. An invoice transition must be atomic with stock and accounting.
+- Every posted monetary voucher balances; physical inventory reconciles against event history.
+- Missing required accounting/legal controls block posting rather than writing misleading records.
+
+## UI character
+Warm porcelain surfaces; deep midnight-navy / teal; very restrained champagne-metal accent; accessible clear typography and dense, legible tables. Advanced workflows appear contextually instead of being hidden or mixed into basic daily tasks. No fake KPIs or decorative mock stock data.
+
+## Delivery strategy
+Implement one coherent vertical slice with database invariants, access control, API, UI and tests, then expand. Current slice: jewellery receipt and internal location relocation only. This module must not pretend to sell, invoice, or perform Jangad yet.
