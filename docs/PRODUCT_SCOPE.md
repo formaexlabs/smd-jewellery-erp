@@ -34,3 +34,7 @@ Implement one coherent vertical slice with database invariants, access control, 
 
 ## Operator governance (implemented foundation)
 Password sign-in, admin-managed staff provisioning, role change, revocation with session invalidation, self password rotation, and append-only operator security events. Each user belongs to one organisation for now to keep login selection unambiguous. A dedicated controlled release is still required before real company use.
+
+## Phase 2 — stones
+
+Loose-stone records keep integer pieces and fixed-point three-decimal carats in separate conserved columns. Each packet receipt, relocation, split and same-grade merge is transactional, idempotent and backed by append-only events with a shared operation ID. Unvalued stock is not yet suitable for books of account, and jewellery BOM consumption remains unimplemented.

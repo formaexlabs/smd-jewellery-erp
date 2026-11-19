@@ -58,28 +58,30 @@ CREATE TABLE inventory_items (
   net_metal_weight_g numeric(18,3) GENERATED ALWAYS AS (gross_weight_g - deduction_weight_g) STORED,
   fine_metal_weight_g numeric(18,3) GENERATED ALWAYS AS (round((gross_weight_g - deduction_weight_g) * purity_permille / 1000, 3)) STORED,
   location varchar(120) NOT NULL,
-  status text NOT NULL DEFAULT 'AVAILABLE' CHECK (status IN ('AVAILABLE')),
+  status text NOT NULL DEFAULT 'AVAILABLE' CHECK (status IN ('AVAILABLE','VOIDED')),
   row_version integer NOT NULL DEFAULT 1 CHECK (row_version >= 1),
   created_by uuid NOT NULL REFERENCES users(id),
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
+  FOREIGN KEY (organisation_id,created_by) REFERENCES memberships(organisation_id,user_id),
   CHECK (deduction_weight_g <= gross_weight_g),
   UNIQUE (organisation_id, tag_code),
   UNIQUE (organisation_id, id)
 );
 CREATE INDEX inventory_org_location_idx ON inventory_items(organisation_id,location);
 CREATE INDEX inventory_org_category_idx ON inventory_items(organisation_id,category);
-CREATE INDEX inventory_org_date_idx ON inventory_items(organisation_id,created_at DESC);
+CREATE INDEX inventory_org_date_idx ON inventory_items(organisation_id,status,created_at DESC,id DESC);
 
 CREATE TABLE inventory_events (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   organisation_id uuid NOT NULL,
   item_id uuid NOT NULL,
-  type text NOT NULL CHECK (type IN ('RECEIVED','RELOCATED')),
+  type text NOT NULL CHECK (type IN ('RECEIVED','RELOCATED','VOIDED')),
   location_before text,
   location_after text NOT NULL,
   note varchar(300) NOT NULL,
   actor_id uuid NOT NULL REFERENCES users(id),
+  FOREIGN KEY (organisation_id,actor_id) REFERENCES memberships(organisation_id,user_id),
   occurred_at timestamptz NOT NULL DEFAULT now(),
   FOREIGN KEY (organisation_id,item_id) REFERENCES inventory_items(organisation_id,id)
 );

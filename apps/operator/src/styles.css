@@ -11,3 +11,6 @@
 .mobile-tabs button{display:inline-flex;align-items:center;gap:8px;white-space:nowrap;border:1px solid #e6ebe5;border-radius:9px;padding:10px 14px;background:#fff;color:#60766a;font-size:12px;font-weight:650}
 .mobile-tabs button.active{color:#155b42;background:#e8f1ec;border-color:#cfe3d4}
 }
+
+.mobile-signout{display:none}
+@media(max-width:830px){.mobile-signout{display:inline-grid}}

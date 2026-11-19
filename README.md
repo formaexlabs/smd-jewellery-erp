@@ -6,7 +6,7 @@ The approved transparent SMD navy-and-gold wordmark is the single reused applica
 
 **Current deliverable:** secured organisation-scoped jewellery stock receipt, stock register, location transfer, append-only stock movement history, and a modern operator UI that displays only real database data. There is no demo data, simulated billing, imaginary metal balances, or false production-ready designation.
 
-**Not implemented yet:** bullion lots, diamond packets, jangad, manufacturing, monetary and fine-metal ledgers, invoice/GST, Excel migration, offline replication, RFID and installer. These will require their own transactionally complete modules before customer release.
+**Not implemented yet:** bullion lots, valued diamond/stone accounting, jewellery BOM attachment, jangad, manufacturing, monetary and fine-metal ledgers, invoice/GST, Excel migration, offline replication, RFID and installer. These will require their own transactionally complete modules before customer release.
 
 ## Prerequisites
 - Node.js 22+ and npm
@@ -28,7 +28,7 @@ This is **an initial production-oriented foundation, not production-ready busine
 
 ## PostgreSQL integration tests (isolated database only)
 
-Create a **separate disposable database named exactly `smd_erp_test`** and apply `apps/api/db/001_foundation.sql` to that database. Set `SMD_TEST_DATABASE_URL` to a connection string whose database name is `smd_erp_test`, then run `npm test`. Tests deliberately retain records in that disposable database so append-only audit invariants remain intact. Destroy and recreate the entire test database between suites as desired. **Never point tests at a customer or production database.** If `SMD_TEST_DATABASE_URL` is absent the database suite reports a skip rather than implying success.
+Create a **separate disposable database named exactly `smd_erp_test`** and apply `apps/api/db/001_foundation.sql` and then `apps/api/db/002_stone_packets.sql` to that database. Set `SMD_TEST_DATABASE_URL` to a connection string whose database name is `smd_erp_test`, then run `npm test`. Tests deliberately retain records in that disposable database so append-only audit invariants remain intact. Destroy and recreate the entire test database between suites as desired. **Never point tests at a customer or production database.** If `SMD_TEST_DATABASE_URL` is absent the database suite reports a skip rather than implying success.
 
 ## Operator access (first release)
 - The first administrator is created once through `npm run bootstrap:admin`.
@@ -36,3 +36,9 @@ Create a **separate disposable database named exactly `smd_erp_test`** and apply
 - Each operator can use **My account** to change their own password. Other sessions are revoked when that password changes.
 - Administrators can deactivate/reactivate users. Deactivation also invalidates existing sessions; the final active administrator cannot be deactivated or demoted.
 - This early release allows one organisation per user email. Multi-organisation sign-in and any invitation workflow will require their own security design.
+
+## New loose-stone packet workbench
+
+Apply `apps/api/db/002_stone_packets.sql` after `apps/api/db/001_foundation.sql` on a **new dedicated database**. The stone packet register tracks natural or lab-grown diamonds, coloured stones, and simulants. It supports authenticated packet receipts, exact 0.001ct weight, integer pieces, audited relocation, split and merge with conservation and source retention. Certified single stones cannot be split or merged.
+
+This module is **unvalued** and does not post purchases, invoice revenue, karigar issues or jewellery BOM allocations. It must not be used for live financial stock before the accounting and valuation stages are finished.

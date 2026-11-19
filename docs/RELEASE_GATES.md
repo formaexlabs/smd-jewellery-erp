@@ -14,3 +14,6 @@
 - [ ] Named production reviewer signs an end-to-end UAT run using reconciliation examples
 
 Current status: foundation phase. A login and working internal inventory register are **not** sufficient to clear any broader release claim.
+
+- [ ] Stones: PostgreSQL integration demonstrates atomic receipt, partial split, same-grade merge, relocation, tenant isolation, repeated-request idempotency, stale-version rejection and event conservation
+- [ ] Stone cost valuation, certified stone lifecycle and jewellery BOM issuance reconciled with genuine accounting before a production release

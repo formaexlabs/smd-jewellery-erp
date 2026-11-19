@@ -6,7 +6,8 @@ import pg from 'pg';
 import argon2 from 'argon2';
 import { z } from 'zod';
 import { randomBytes, createHash } from 'node:crypto';
-import { receiveSchema, relocateSchema, loginSchema, validateWeights } from './validation.mjs';
+import { receiveSchema, relocateSchema, voidSchema, loginSchema, validateWeights } from './validation.mjs';
+import { registerStoneRoutes } from './stone-routes.mjs';
 
 if (!process.env.DATABASE_URL || !process.env.SMD_ALLOWED_ORIGIN) {
   throw new Error('DATABASE_URL and SMD_ALLOWED_ORIGIN are required');
@@ -62,6 +63,11 @@ app.setErrorHandler((error,req,reply)=>{
   if (error instanceof HttpError) return reply.code(error.status).send({error:error.message});
   if (error.code==='23505') return reply.code(409).send({error:'Duplicate item or conflicting reference'});
   if (error.code==='23514') return reply.code(400).send({error:'Quantity or status violates a database constraint'});
+  if (Number.isInteger(error.statusCode) && error.statusCode >= 400 && error.statusCode < 500) {
+    const message=error.statusCode===429?'Too many requests':
+      error.statusCode===413?'Request body too large':'Request rejected';
+    return reply.code(error.statusCode).send({error:message});
+  }
   req.log.error(error);
   return reply.code(500).send({error:'Internal error'});
 });
@@ -174,26 +180,59 @@ app.post('/v1/auth/change-password',{preHandler:authenticate,config:{rateLimit:{
 app.get('/v1/inventory/summary',{preHandler:authenticate},async(req)=>{
   const org=req.principal.organisation_id;
   const totals=await db.query(`SELECT count(*)::int AS item_count,
-    COALESCE(sum(gross_weight_g),0)::text AS gross_weight_g,
-    COALESCE(sum(fine_metal_weight_g),0)::text AS fine_weight_g,
+    COALESCE(sum(gross_weight_g) FILTER (WHERE metal='GOLD'),0)::text AS gold_gross_g,
+    COALESCE(sum(gross_weight_g) FILTER (WHERE metal='SILVER'),0)::text AS silver_gross_g,
+    COALESCE(sum(gross_weight_g) FILTER (WHERE metal='PLATINUM'),0)::text AS platinum_gross_g,
+    COALESCE(sum(fine_metal_weight_g) FILTER (WHERE metal='GOLD'),0)::text AS gold_fine_g,
+    COALESCE(sum(fine_metal_weight_g) FILTER (WHERE metal='SILVER'),0)::text AS silver_fine_g,
+    COALESCE(sum(fine_metal_weight_g) FILTER (WHERE metal='PLATINUM'),0)::text AS platinum_fine_g,
     count(*) FILTER (WHERE metal='GOLD')::int AS gold_pieces,
     count(*) FILTER (WHERE metal='SILVER')::int AS silver_pieces,
     count(*) FILTER (WHERE metal='PLATINUM')::int AS platinum_pieces
-    FROM inventory_items WHERE organisation_id=$1`,[org]);
-  const groups=await db.query(`SELECT category,count(*)::int AS pieces,
-    sum(fine_metal_weight_g)::text AS fine_weight_g
-    FROM inventory_items WHERE organisation_id=$1 GROUP BY category ORDER BY pieces DESC,category LIMIT 8`,[org]);
+    FROM inventory_items WHERE organisation_id=$1 AND status='AVAILABLE'`,[org]);
+  const groups=await db.query(`SELECT category,count(*)::int AS pieces
+    FROM inventory_items WHERE organisation_id=$1 AND status='AVAILABLE'
+    GROUP BY category ORDER BY pieces DESC,category LIMIT 8`,[org]);
   return {totals:totals.rows[0],categories:groups.rows};
 });
 app.get('/v1/inventory',{preHandler:authenticate},async(req)=>{
-  const params=z.object({q:z.string().max(120).optional(),category:z.string().max(64).optional(),limit:z.coerce.number().int().min(1).max(100).default(50)}).parse(req.query);
-  const values=[req.principal.organisation_id];
-  let where='organisation_id=$1';
-  if (params.q?.trim()) {values.push('%'+params.q.trim().replace(/[\\%_]/g,'\\$&')+'%');where+=' AND (tag_code ILIKE $'+values.length+" ESCAPE '\\' OR description ILIKE $"+values.length+" ESCAPE '\\')";}
-  if (params.category) {values.push(params.category);where+=' AND category=$'+values.length;}
-  values.push(params.limit);
-  const result=await db.query('SELECT id,tag_code,description,category,metal,purity_permille,gross_weight_g,deduction_weight_g,net_metal_weight_g,fine_metal_weight_g,location,status,row_version,created_at FROM inventory_items WHERE '+where+' ORDER BY created_at DESC,id DESC LIMIT $'+values.length,values);
-  return {items:result.rows,limit:params.limit};
+  const params=z.strictObject({
+    q:z.string().trim().max(120).optional(),
+    category:z.string().trim().max(64).optional(),
+    metal:z.enum(['GOLD','SILVER','PLATINUM']).optional(),
+    status:z.enum(['AVAILABLE','VOIDED']).default('AVAILABLE'),
+    limit:z.coerce.number().int().min(1).max(100).default(50),
+    cursor:z.string().max(220).optional()
+  }).parse(req.query);
+  const values=[req.principal.organisation_id,params.status];
+  let where='organisation_id=$1 AND status=$2';
+  if(params.q){
+    const term='%'+params.q.replace(/[!%_]/g,c=>'!'+c)+'%';
+    values.push(term);
+    const i=values.length;
+    where+=` AND (tag_code ILIKE $${i} ESCAPE '!' OR description ILIKE $${i} ESCAPE '!' OR location ILIKE $${i} ESCAPE '!')`;
+  }
+  if(params.category){values.push(params.category);where+=' AND category=$'+values.length;}
+  if(params.metal){values.push(params.metal);where+=' AND metal=$'+values.length;}
+  if(params.cursor){
+    let parsed;
+    try{
+      if(!/^[a-zA-Z0-9_-]+$/.test(params.cursor))throw Error('Invalid cursor');
+      parsed=z.strictObject({created_at:z.iso.datetime({offset:true}),id:z.uuid()})
+        .parse(JSON.parse(Buffer.from(params.cursor,'base64url').toString('utf8')));
+    }catch{throw new HttpError(400,'Invalid inventory cursor');}
+    values.push(parsed.created_at,parsed.id);
+    where+=` AND (created_at,id)<($${values.length-1}::timestamptz,$${values.length}::uuid)`;
+  }
+  values.push(params.limit+1);
+  const result=await db.query(`SELECT id,tag_code,description,category,metal,purity_permille,
+    gross_weight_g,deduction_weight_g,net_metal_weight_g,fine_metal_weight_g,
+    location,status,row_version,created_at FROM inventory_items
+    WHERE ${where} ORDER BY created_at DESC,id DESC LIMIT $${values.length}`,values);
+  const hasMore=result.rows.length>params.limit,items=result.rows.slice(0,params.limit),last=items.at(-1);
+  return {items,nextCursor:hasMore&&last
+    ?Buffer.from(JSON.stringify({created_at:new Date(last.created_at).toISOString(),id:last.id})).toString('base64url')
+    :null};
 });
 app.get('/v1/inventory/:id/history',{preHandler:authenticate},async(req)=>{
   const id=z.uuid().parse(req.params.id);
@@ -213,7 +252,7 @@ app.post('/v1/inventory/receive',{preHandler:authenticate},async(req,reply)=>{
       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
       RETURNING id,tag_code,row_version`,[req.principal.organisation_id,data.tagCode,data.description,data.category,data.metal,data.purityPermille,data.grossWeightG,data.deductionWeightG,data.location,req.principal.user_id]);
     await cx.query(`INSERT INTO inventory_events(organisation_id,item_id,type,location_after,note,actor_id)
-      VALUES ($1,$2,'RECEIVED',$3,'Opening item receipt',$4)`,[req.principal.organisation_id,item.rows[0].id,data.location,req.principal.user_id]);
+      VALUES ($1,$2,'RECEIVED',$3,'Manual physical stock receipt',$4)`,[req.principal.organisation_id,item.rows[0].id,data.location,req.principal.user_id]);
     return {item:item.rows[0]};
   }));
   reply.code(201);return result;
@@ -237,6 +276,26 @@ app.post('/v1/inventory/:id/relocate',{preHandler:authenticate},async(req)=>{
     return {item:updated.rows[0]};
   }));
 });
+// A void corrects an erroneous, unvalued physical receipt; it is not a sale, return or accounting reversal.
+app.post('/v1/inventory/:id/void',{preHandler:authenticate},async(req)=>{
+  if(req.principal.role!=='ADMIN')throw new HttpError(403,'Administrator access required');
+  const id=z.uuid().parse(req.params.id),data=voidSchema.parse(req.body),key=requestKey(req);
+  return tx(cx=>once(cx,req.principal,key,{op:'VOID',id,...data},async()=>{
+    const before=(await cx.query(`SELECT id,location,status,row_version FROM inventory_items
+      WHERE organisation_id=$1 AND id=$2 FOR UPDATE`,[req.principal.organisation_id,id])).rows[0];
+    if(!before)throw new HttpError(404,'Item not found');
+    if(before.status!=='AVAILABLE'||before.row_version!==data.expectedVersion)
+      throw new HttpError(409,'Item changed; reload before voiding');
+    const changed=(await cx.query(`UPDATE inventory_items SET status='VOIDED',
+      row_version=row_version+1,updated_at=now() WHERE organisation_id=$1 AND id=$2
+      RETURNING id,tag_code,status,row_version`,[req.principal.organisation_id,id])).rows[0];
+    await cx.query(`INSERT INTO inventory_events(organisation_id,item_id,type,
+      location_before,location_after,note,actor_id) VALUES($1,$2,'VOIDED',$3,$3,$4,$5)`,
+      [req.principal.organisation_id,id,before.location,data.reason,req.principal.user_id]);
+    return {item:changed};
+  }));
+});
+registerStoneRoutes(app,{db,tx,once,authenticate,canWrite,requestKey,HttpError});
 export {app,db};
 if(process.env.SMD_TEST_MODE!=='1'){
   const port=Number(process.env.SMD_API_PORT || '4300');

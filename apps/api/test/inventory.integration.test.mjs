@@ -65,7 +65,10 @@ if(!url){
       const reversal=await request(admin,'POST','/v1/inventory/'+item.id+'/void',{expectedVersion:version,reason:'Duplicated physical stock receipt in test'},distinct());
       assert.equal(reversal.statusCode,200,reversal.body);
       const voidListing=await request(admin,'GET','/v1/inventory?status=VOIDED&q='+encodeURIComponent(payload.tagCode));
-      assert.ok(voidListing.json().items.some(i=>i.id===item.id));
+      assert.ok(voidListing.json().items.some(i=>i.id===item.id&&i.status==='VOIDED'));
+      const activeAfterVoid=await request(admin,'GET','/v1/inventory?status=AVAILABLE&q='+encodeURIComponent(payload.tagCode));
+      assert.equal(activeAfterVoid.statusCode,200);
+      assert.equal(activeAfterVoid.json().items.some(i=>i.id===item.id),false);
       const history=await request(admin,'GET','/v1/inventory/'+item.id+'/history');
       assert.equal(history.statusCode,200);
       assert.deepEqual(new Set(history.json().events.map(x=>x.type)),new Set(['RECEIVED','RELOCATED','VOIDED']));
