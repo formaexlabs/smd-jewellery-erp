@@ -1,31 +1,21 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { StockRow } from '../types';
 import { formatPaise } from '../types';
-import { DEFAULT_FILTERS, facets, filterStock, sortStock, validRange } from '../inventoryQuery';
-import type { StockFilters, StockSort } from '../inventoryQuery';
+import { DEFAULT_FILTERS, DEFAULT_SORT_RULES, facets, filterStock, sortStockDetailed, validRange } from '../inventoryQuery';
+import type { StockFilters, SortRule } from '../inventoryQuery';
 import { StockPhotoPreview } from './StockPhotoPreview';
+import { StockSortBuilder } from './StockSortBuilder';
 
 type Props = {
   stock: StockRow[];
   selectedTag: string | null;
   onSelect: (tag: string | null) => void;
 };
-const SORT_OPTIONS: { value: StockSort; label: string }[] = [
-  { value: 'tag', label: 'Tag' }, { value: 'cost', label: 'Book cost' },
-  { value: 'gold', label: 'Fine gold (g)' }, { value: 'gross', label: 'Gross weight (g)' },
-  { value: 'diamond', label: 'Diamond (ct)' }, { value: 'stoneCount', label: 'Stone count' },
-  { value: 'category', label: 'Category' }, { value: 'metal', label: 'Metal' },
-  { value: 'purity', label: 'Purity' }, { value: 'collection', label: 'Collection' },
-  { value: 'shape', label: 'Stone shape' }, { value: 'colour', label: 'Stone colour' },
-  { value: 'clarity', label: 'Stone clarity' },
-  { value: 'holder', label: 'Current holder' }, { value: 'location', label: 'Location' },
-];
 const label = (value: string | null | undefined) => value ? value.replaceAll('_', ' ') : 'Not recorded';
 
 export function StockRegister({ stock, selectedTag, onSelect }: Props) {
   const [filters, setFilters] = useState<StockFilters>(DEFAULT_FILTERS);
-  const [sort, setSort] = useState<StockSort>('tag');
-  const [descending, setDescending] = useState(false);
+  const [sortRules, setSortRules] = useState<SortRule[]>(DEFAULT_SORT_RULES);
   const [page, setPage] = useState(0);
   const [density, setDensity] = useState<'comfortable' | 'compact'>('compact');
   const searchInput = useRef<HTMLInputElement>(null);
@@ -50,8 +40,8 @@ export function StockRegister({ stock, selectedTag, onSelect }: Props) {
     setPage(0);
   };
   const filtered = useMemo(
-    () => sortStock(filterStock(stock, filters), sort, descending),
-    [stock, filters, sort, descending],
+    () => sortStockDetailed(filterStock(stock, filters), sortRules),
+    [stock, filters, sortRules],
   );
   const pageSize = 40;
   const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
@@ -111,17 +101,11 @@ export function StockRegister({ stock, selectedTag, onSelect }: Props) {
           <option value="away">With another party</option>
         </select>
       </label>
-      <label className="control"><span>Sort by</span>
-        <select value={sort} onChange={e => { setSort(e.target.value as StockSort); setPage(0); }}>
-          {SORT_OPTIONS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
-        </select>
-      </label>
-      <button className="button subtle" type="button" onClick={() => setDescending(x => !x)}
-        aria-label={descending ? 'Sort ascending' : 'Sort descending'}>{descending ? '↓ Desc' : '↑ Asc'}</button>
       <button className="button subtle" type="button" onClick={() => setDensity(x => x === 'compact' ? 'comfortable' : 'compact')}>
         {density === 'compact' ? 'Comfortable rows' : 'Compact rows'}</button>
     </div>
 
+    <StockSortBuilder rules={sortRules} onChange={next => { setSortRules(next); setPage(0); }}/>
     <details className="advanced-filters">
       <summary>Gold & diamond filters <span className="filter-summary">Category · metal · purity · carats · photo</span></summary>
       <div className="advanced-grid">
