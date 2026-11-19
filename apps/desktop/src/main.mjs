@@ -5,6 +5,7 @@ import {fileURLToPath,pathToFileURL} from 'node:url';
 import {validateLocalDatabaseUrl,validateDesktopRequest,isLocalAuthTransitionPath} from './config.mjs';
 import {createCloudClient} from './cloud-client.mjs';
 import {createSyncCoordinator} from './sync-coordinator.mjs';
+import {verifyCoreLocalSchema} from './schema-preflight.mjs';
 
 const here=path.dirname(fileURLToPath(import.meta.url));
 const dev=!app.isPackaged&&process.env.SMD_DESKTOP_DEV==='1';
@@ -40,16 +41,12 @@ async function saveUrl(value){
  }finally{await fs.rm(temp,{force:true}).catch(()=>{})}
 }
 async function verifyLocalSchema(url){
- // Verify before importing the server module. A failed setup can be retried.
+ // Check ALL core tables and immutable business history, not merely presence
+ // of the organisation and manufacturing modules.
  const {default:pg}=await import('pg');
  const pool=new pg.Pool({connectionString:url,max:1,connectionTimeoutMillis:4000,statement_timeout:5000});
  try{
-  const r=await pool.query(`SELECT
-    to_regclass('public.organisations') IS NOT NULL AS orgs,
-    to_regclass('public.karigar_production_vouchers') IS NOT NULL AS manufacturing,
-    to_regclass('public.manufacturing_qc_events') IS NOT NULL AS qc`);
-  if(!r.rows[0]?.orgs||!r.rows[0]?.manufacturing||!r.rows[0]?.qc)
-    throw Error('The local database needs SMD migrations 001–005. No changes were made.');
+  await verifyCoreLocalSchema(pool);
  }finally{await pool.end()}
 }
 async function startLocalService(url){
