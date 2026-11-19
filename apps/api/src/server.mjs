@@ -12,6 +12,7 @@ import { registerBOMRoutes } from './bom-routes.mjs';
 import { registerBullionRoutes } from './bullion-routes.mjs';
 import { registerKarigarRoutes } from './karigar-routes.mjs';
 import { registerManufacturingRoutes } from './manufacturing-routes.mjs';
+import {auditShadowStock} from './shadow-stock-integrity.mjs';
 
 if (!process.env.DATABASE_URL || !process.env.SMD_ALLOWED_ORIGIN) {
   throw new Error('DATABASE_URL and SMD_ALLOWED_ORIGIN are required');
@@ -125,6 +126,16 @@ app.get('/v1/sync/inbox',{preHandler:authenticate},async req=>{
   return {items};
 });
 // Pilot records are NOT active local stock and cannot be sold/issued here.
+// Development-only, authenticated and read-only consistency verification.
+// It checks the separately projected PILOT cloud stock, not actual inventory.
+app.get('/v1/sync/pilot-integrity',{preHandler:authenticate},async(req)=>{
+  if(process.env.SMD_EMBEDDED_MODE!=='1'||
+     process.env.SMD_ENABLE_CLOUD_STOCK_PILOT!=='1')
+    throw new HttpError(404,'Cloud stock pilot is disabled');
+  if(req.principal.role!=='ADMIN')
+    throw new HttpError(403,'Only an administrator may audit pilot integrity');
+  return auditShadowStock({db,organisationId:req.principal.organisation_id});
+});
 app.get('/v1/sync/pilot-stock',{preHandler:authenticate},async req=>{
   const q=z.strictObject({limit:z.coerce.number().int().min(1).max(50).default(20)}).parse(req.query);
   const items=(await db.query(
