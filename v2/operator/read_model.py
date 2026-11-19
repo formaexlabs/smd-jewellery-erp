@@ -15,9 +15,9 @@ from v2.persistence.jangad_store import JangadPilotStore, StockConflict, _id
 
 
 _SORTS = {
-    "tag": "s.tag",
-    "holder": "s.holder_id, s.tag",
-    "cost": "s.recorded_cost_paise, s.tag",
+    "tag": ("s.tag",),
+    "holder": ("s.holder_id", "s.tag"),
+    "cost": ("s.recorded_cost_paise", "s.tag"),
 }
 _STATUSES = {"DRAFT", "ISSUED", "PARTIAL", "CLOSED"}
 
@@ -67,7 +67,7 @@ class InventoryReadModel:
             "tag": row["tag"], "owner_id": row["owner_id"],
             "holder_id": row["holder_id"],
             "custody": "IN_OWNERS_CUSTODY" if row["owner_id"] == row["holder_id"] else "WITH_PARTY",
-            "recorded_cost_paise": row["recorded_cost_paise"],
+            "recorded_cost_paise": str(row["recorded_cost_paise"]),
             "fine_gold_g": row["fine_gold_g"], "diamond_ct": row["diamond_ct"],
             "gross_g": None, "article_type": None, "purity": None,
             "photo": {"status": "NOT_RECORDED"}, "location": None,
@@ -103,7 +103,8 @@ class InventoryReadModel:
             where.append("s.owner_id=s.holder_id" if custody == "IN_OWNERS_CUSTODY"
                          else "s.owner_id<>s.holder_id")
         predicate = " AND ".join(where)
-        order = _SORTS[sort_by] + (" DESC" if descending else " ASC")
+        direction = "DESC" if descending else "ASC"
+        order = ", ".join(column + " " + direction for column in _SORTS[sort_by])
         with self._snapshot(tenant_id, operator_id) as db:
             total = db.execute(f"SELECT COUNT(*) FROM stock s WHERE {predicate}", parameters).fetchone()[0]
             rows = db.execute(
@@ -193,7 +194,7 @@ class InventoryReadModel:
             return {
                 **dict(row), "lines": [dict(line) for line in lines],
                 "outstanding_tags": [line["tag"] for line in lines if line["issued"] and not line["returned"]],
-                "recorded_owned_cost_paise": total_cost_paise,
+                "recorded_owned_cost_paise": str(total_cost_paise),
                 "commercial_charge_paise": 0,
                 "stock_effect": "Custody only; ownership, recorded cost, and money ledger unchanged",
                 "review_only": True,
