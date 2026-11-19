@@ -1,0 +1,4 @@
+node_modules/
+dist/
+public/pilot-data.json
+*.tsbuildinfo
