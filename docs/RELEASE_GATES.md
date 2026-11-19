@@ -188,3 +188,26 @@ Current status: foundation phase. A login and working internal inventory registe
       cloud operation with a persistent dispatch barrier, across restart
 - [ ] Exercise two concurrent local sync processes with identical operation
       IDs, plus genuine two-tenant RLS and exact metal-mass invariants
+
+## P0/P1 follow-up gates after draft hardening (19 November 2026)
+
+- [ ] Run `apps/api/test/bootstrap-lock.integration.test.mjs` against
+  local disposable PostgreSQL and prove two concurrent first-admin setups
+  cannot both succeed
+- [ ] Execute `cloud/tests/sync_session_security.sql` in isolated SMD
+  staging, then verify real Supabase Auth logout/revocation denies device
+  registration and audit append with previously valid JWTs
+- [ ] Seed **both** SMD staging businesses with real positive records in
+  all six RLS-readable tables and known original stock operations. Run
+  `npm run test:staging:guards` locally and
+  `npm run verify:staging:readonly` with genuine fixture accounts;
+  empty tables, missing RPC or 404 MUST fail, not count as secure
+- [ ] Run `apps/api/test/shadow-stock-integrity.test.mjs` against a Node
+  test runner and a disposable PostgreSQL populated with representative
+  local projection/event rows, and force real transaction rollback
+- [ ] Verify the development-only, admin-only cloud shadow check in
+  installed Electron, including session switching, cursor advancement
+  and error handling; no pilot event may affect real stock ledgers
+- [ ] Implement canonical cloud commands and deterministic real local
+  operational projections for **every** physical and financial domain,
+  with strict offline-pending and multi-PC concurrency controls
