@@ -9,6 +9,8 @@ import { randomBytes, createHash } from 'node:crypto';
 import { receiveSchema, relocateSchema, voidSchema, loginSchema, validateWeights } from './validation.mjs';
 import { registerStoneRoutes } from './stone-routes.mjs';
 import { registerBOMRoutes } from './bom-routes.mjs';
+import { registerBullionRoutes } from './bullion-routes.mjs';
+import { registerKarigarRoutes } from './karigar-routes.mjs';
 
 if (!process.env.DATABASE_URL || !process.env.SMD_ALLOWED_ORIGIN) {
   throw new Error('DATABASE_URL and SMD_ALLOWED_ORIGIN are required');
@@ -31,7 +33,19 @@ function requestKey(req) {
   if (typeof value!=='string' || !/^[a-zA-Z0-9_-]{12,128}$/.test(value)) throw new HttpError(400,'Idempotency-Key (12-128 characters) required');
   return value;
 }
-async function once(cx,principal,key,payload,fn) {
+async function once(cx,principal,key,payload,fn,requiredRole=null) {
+  // Protect all idempotent stock writes against mid-flight permission revocation.
+  // Admin role changes lock this organisation FOR UPDATE.
+  await cx.query('SELECT id FROM organisations WHERE id=$1 FOR SHARE',[principal.organisation_id]);
+  const membership=await cx.query(`SELECT m.role,m.active,u.active AS user_active
+    FROM memberships m JOIN users u ON u.id=m.user_id
+    WHERE m.organisation_id=$1 AND m.user_id=$2`,
+    [principal.organisation_id,principal.user_id]);
+  const identity=membership.rows[0];
+  if(!identity||!identity.active||!identity.user_active||
+     !['ADMIN','STOCK_OPERATOR'].includes(identity.role)||
+     (requiredRole&&identity.role!==requiredRole))
+    throw new HttpError(403,'Current operator permissions do not allow this operation');
   const requestHash=createHash('sha256').update(JSON.stringify(payload)).digest('hex');
   const args=[principal.organisation_id,principal.user_id,key,requestHash];
   const inserted=await cx.query("INSERT INTO operation_receipts(organisation_id,actor_id,request_key,request_sha256,response) VALUES ($1,$2,$3,$4,'{}'::jsonb) ON CONFLICT DO NOTHING RETURNING request_key",args);
@@ -81,7 +95,19 @@ app.post('/v1/auth/login',{config:{rateLimit:{max:5,timeWindow:'1 minute'}}},asy
   if (!user.rowCount || !valid) throw new HttpError(401,'Invalid credentials');
   const token=randomBytes(32).toString('hex');
   const tokenHash=createHash('sha256').update(token).digest('hex');
-  await db.query("INSERT INTO sessions(token_hash,user_id,organisation_id,expires_at) VALUES ($1,$2,$3,now()+interval '8 hours')",[tokenHash,user.rows[0].id,user.rows[0].organisation_id]);
+  await tx(async cx=>{
+    // Password rotation takes the same user lock. Verify the hash again while
+    // holding this lock before issuing a new session.
+    const latest=await cx.query(`SELECT u.password_hash,u.active,m.active AS member_active
+      FROM users u JOIN memberships m ON m.user_id=u.id
+      WHERE u.id=$1 AND m.organisation_id=$2 FOR UPDATE OF u,m`,
+      [user.rows[0].id,user.rows[0].organisation_id]);
+    if(!latest.rowCount||!latest.rows[0].active||!latest.rows[0].member_active||
+       latest.rows[0].password_hash!==user.rows[0].password_hash)
+      throw new HttpError(401,'Invalid credentials');
+    await cx.query("INSERT INTO sessions(token_hash,user_id,organisation_id,expires_at) VALUES ($1,$2,$3,now()+interval '8 hours')",
+      [tokenHash,user.rows[0].id,user.rows[0].organisation_id]);
+  });
   reply.header('Cache-Control','no-store');
   return {token,expiresInSeconds:28800};
 });
@@ -123,6 +149,12 @@ app.post('/v1/admin/operators',{preHandler:authenticate,config:{rateLimit:{max:1
   const data=newOperatorSchema.parse(req.body);
   const hash=await argon2.hash(data.password,{type:argon2.argon2id});
   const result=await tx(async cx=>{
+    // Serialize operator creation with role and deactivation mutations.
+    await cx.query('SELECT id FROM organisations WHERE id=$1 FOR UPDATE',[req.principal.organisation_id]);
+    const actor=await cx.query(`SELECT 1 FROM memberships
+      WHERE organisation_id=$1 AND user_id=$2 AND active=true AND role='ADMIN' FOR UPDATE`,
+      [req.principal.organisation_id,req.principal.user_id]);
+    if(!actor.rowCount)throw new HttpError(403,'Administrator access revoked');
     const user=await cx.query('INSERT INTO users(email,password_hash) VALUES ($1,$2) RETURNING id,email',[data.email,hash]);
     const id=user.rows[0].id;
     await cx.query('INSERT INTO memberships(organisation_id,user_id,role) VALUES ($1,$2,$3)',[req.principal.organisation_id,id,data.role]);
@@ -141,6 +173,10 @@ app.patch('/v1/admin/operators/:id',{preHandler:authenticate},async(req)=>{
   return tx(async cx=>{
     // Serialise changes to administrator membership so two concurrent demotions cannot remove the last admin.
     await cx.query('SELECT id FROM organisations WHERE id=$1 FOR UPDATE',[req.principal.organisation_id]);
+    const actor=await cx.query(`SELECT 1 FROM memberships
+      WHERE organisation_id=$1 AND user_id=$2 AND active=true AND role='ADMIN' FOR UPDATE`,
+      [req.principal.organisation_id,req.principal.user_id]);
+    if(!actor.rowCount)throw new HttpError(403,'Administrator access revoked');
     const existing=await cx.query('SELECT role,active FROM memberships WHERE organisation_id=$1 AND user_id=$2 FOR UPDATE',[req.principal.organisation_id,target]);
     if(!existing.rowCount)throw new HttpError(404,'Operator not found');
     const prior=existing.rows[0], nextRole=data.role??prior.role, nextActive=data.active??prior.active;
@@ -298,10 +334,15 @@ app.post('/v1/inventory/:id/void',{preHandler:authenticate},async(req)=>{
     if(!before)throw new HttpError(404,'Item not found');
     if(before.status!=='AVAILABLE'||before.row_version!==data.expectedVersion)
       throw new HttpError(409,'Item changed; reload before voiding');
-    const linked=await cx.query(`SELECT 1 FROM jewellery_stone_allocations
-      WHERE organisation_id=$1 AND jewellery_item_id=$2 LIMIT 1`,
-      [req.principal.organisation_id,id]);
-    if(linked.rowCount)throw new HttpError(409,'This jewellery piece has linked stones. Use a controlled material return process before voiding.');
+    const linked=await cx.query(`SELECT EXISTS (
+      SELECT 1 FROM jewellery_stone_allocations
+        WHERE organisation_id=$1 AND jewellery_item_id=$2
+    ) OR EXISTS (
+      SELECT 1 FROM bullion_jewellery_allocations
+        WHERE organisation_id=$1 AND jewellery_item_id=$2
+    ) AS has_materials`,[req.principal.organisation_id,id]);
+    if(linked.rows[0].has_materials)
+      throw new HttpError(409,'This jewellery piece has linked metal or stones. Use a controlled material return process before voiding.');
     const changed=(await cx.query(`UPDATE inventory_items SET status='VOIDED',
       row_version=row_version+1,updated_at=now() WHERE organisation_id=$1 AND id=$2
       RETURNING id,tag_code,status,row_version`,[req.principal.organisation_id,id])).rows[0];
@@ -309,10 +350,12 @@ app.post('/v1/inventory/:id/void',{preHandler:authenticate},async(req)=>{
       location_before,location_after,note,actor_id) VALUES($1,$2,'VOIDED',$3,$3,$4,$5)`,
       [req.principal.organisation_id,id,before.location,data.reason,req.principal.user_id]);
     return {item:changed};
-  }));
+  },'ADMIN'));
 });
 registerStoneRoutes(app,{db,tx,once,authenticate,canWrite,requestKey,HttpError});
 registerBOMRoutes(app,{db,tx,once,authenticate,canWrite,requestKey,HttpError});
+registerBullionRoutes(app,{db,tx,once,authenticate,canWrite,requestKey,HttpError});
+registerKarigarRoutes(app,{db,tx,once,authenticate,canWrite,requestKey,HttpError});
 export {app,db};
 if(process.env.SMD_TEST_MODE!=='1'){
   const port=Number(process.env.SMD_API_PORT || '4300');

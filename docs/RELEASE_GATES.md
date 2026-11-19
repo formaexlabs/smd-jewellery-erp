@@ -23,3 +23,10 @@ Current status: foundation phase. A login and working internal inventory registe
 - [ ] Verify the finished jewellery's metal-source lot genealogy and multi-metal BOM, separately from measured net/fine values
 - [ ] iOS-style UI: verify contrast, keyboard focus, mobile bottom navigation, dialog accessibility, pointer and touch interactions on representative phones and Windows
 - [ ] Run a real frontend build; static syntax checks alone are insufficient for JSX
+
+- [ ] Run all migrations 001-004 on a disposable PostgreSQL 16+ instance and execute materials.integration.test.mjs for conservation, issue/return concurrency, idempotency and organisation isolation
+- [ ] Reconcile a fully traceable jewellery tag's source net metal and fine weight across lots and compare physical weights against independent assay evidence
+- [ ] Add real karigar-produced finished stock, multi-stage WIP, partial production returns, wastage/ghat approvals, scrap/dust recoveries and enforce exact metal conservation during conversion
+- [ ] Introduce controlled compensating returns for both stone and bullion BOM attachments; do not edit immutable audit history
+- [ ] Validate stock ownership, double-issue prevention and customer-operation permission changes under concurrent database transactions
+- [ ] User-test the iOS-inspired bullion/karigar screens on Windows and touch devices, including keyboard, reader, focus containment and responsive stock tables

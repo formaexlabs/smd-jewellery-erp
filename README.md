@@ -4,31 +4,31 @@ This is a **clean rebuild** of SMD Jewellery ERP following the Zaveri Bazar / SJ
 
 The approved transparent SMD navy-and-gold wordmark is the single reused application asset: `apps/operator/public/smd-logo.png`.
 
-**Current deliverable:** secured organisation-scoped jewellery stock receipt, stock register, location transfer, append-only stock movement history, and a modern operator UI that displays only real database data. There is no demo data, simulated billing, imaginary metal balances, or false production-ready designation.
+**Current foundation:** organisation-scoped jewellery and loose-stone registers; audited stone and bullion source allocations; a physical bullion-lot register; and karigar custody jobs with exact-weight issues, returns and outstanding-material reconciliation. An iOS-inspired operator UI uses only real database data. There is no demo data, simulated billing, imaginary metal balances, or false production-ready designation.
 
-**Not implemented yet:** bullion lots, valued diamond/stone accounting, jewellery BOM attachment, jangad, manufacturing, monetary and fine-metal ledgers, invoice/GST, Excel migration, offline replication, RFID and installer. These will require their own transactionally complete modules before customer release.
+**Not implemented yet:** financial valuations, end-to-end manufacturing and finished-goods/ghat reconciliation, material reversal and scrap/refining, Jangad, monetary and fine-metal *obligation* ledgers, invoice/GST, Excel migration, offline replication, RFID and installer. These will require their own transactionally complete modules before customer release.
 
 ## Prerequisites
-- Node.js 22+ and npm
+- Node.js 22.12+ and npm
 - PostgreSQL 16+ with a separately provisioned database and application login
 - Manual SQL migration and bootstrap (never use production data for development)
 
 ## Run in a NEW, EMPTY development database
-1. `npm install`
-2. `psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f apps/api/db/001_foundation.sql`
-3. Copy `.env.example` to `apps/api/.env` and populate `DATABASE_URL` and `SMD_ALLOWED_ORIGIN`.
+1. `npm install` on Node.js 22.12+.
+2. Create a **new, empty** dedicated PostgreSQL development database. Export its `DATABASE_URL` in the shell before running `psql`. Apply **all four** SQL migrations below, in order, with `psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f <migration>` (replace `<migration>` with the path). Never target an existing production or legacy ERP database.
+3. Copy `.env.example` to `apps/api/.env` and set the same `DATABASE_URL` plus `SMD_ALLOWED_ORIGIN`.
 4. Set `SMD_ADMIN_EMAIL`, `SMD_ADMIN_PASSWORD` (minimum 12 characters), `SMD_ORG_NAME` in your local environment; run `npm run bootstrap:admin`. Then clear the password environment variable.
 5. In two terminals run `npm run dev:api` and `npm run dev:web`. Open http://localhost:5173.
 6. Run `npm test` and `npm run build`. The PostgreSQL integration tests only run when explicitly configured as below.
 
-A normal user cannot self-register, bypass login or create data without the required role. No remote services are provisioned automatically by this repository.
+There is no public self-registration. The backend checks roles and organisation ownership, and revalidates active write permissions within idempotent stock transactions. No remote services are provisioned automatically by this repository.
 
 ## Safety and release
 This is **an initial production-oriented foundation, not production-ready business software**. See `docs/RELEASE_GATES.md`. It is intentionally not packaged into an EXE or deployed to customers. Do not migrate real books, open balances or inventory into this build.
 
 ## PostgreSQL integration tests (isolated database only)
 
-Create a **separate disposable database named exactly `smd_erp_test`** and apply `apps/api/db/001_foundation.sql` and then `apps/api/db/002_stone_packets.sql` to that database. Set `SMD_TEST_DATABASE_URL` to a connection string whose database name is `smd_erp_test`, then run `npm test`. Tests deliberately retain records in that disposable database so append-only audit invariants remain intact. Destroy and recreate the entire test database between suites as desired. **Never point tests at a customer or production database.** If `SMD_TEST_DATABASE_URL` is absent the database suite reports a skip rather than implying success.
+Create a **separate disposable database named exactly `smd_erp_test`** and apply `apps/api/db/001_foundation.sql` and then `apps/api/db/002_stone_packets.sql` to that database. Set `SMD_TEST_DATABASE_URL` to a connection string whose database name is `smd_erp_test`, then run `npm test`. Tests deliberately retain records in that disposable database so append-only audit invariants remain intact. Destroy and recreate the entire test database between suites as desired. **Never point tests at a customer or production database.** If `SMD_TEST_DATABASE_URL` is absent the database suite reports a skip rather than implying success. The test database must have migrations `001` through `004` applied; use the database name `smd_erp_test` and a PostgreSQL URL, never a customer database.
 
 ## Operator access (first release)
 - The first administrator is created once through `npm run bootstrap:admin`.
@@ -41,20 +41,36 @@ Create a **separate disposable database named exactly `smd_erp_test`** and apply
 
 Apply `apps/api/db/002_stone_packets.sql` after `apps/api/db/001_foundation.sql` on a **new dedicated database**. The stone packet register tracks natural or lab-grown diamonds, coloured stones, and simulants. It supports authenticated packet receipts, exact 0.001ct weight, integer pieces, audited relocation, split and merge with conservation and source retention. Certified single stones cannot be split or merged.
 
-This module is **unvalued** and does not post purchases, invoice revenue, karigar issues or jewellery BOM allocations. It must not be used for live financial stock before the accounting and valuation stages are finished.
+This module is **unvalued** and does not post purchases or invoice revenue. Subsequent isolated bullion and karigar custody routes are separately documented below. It must not be used for live financial stock before the accounting and valuation stages are finished.
 
 ## Phase 3: tagged-jewellery composition / stone BOM
 
 The **Jewellery composition** action on each tag opens its measured gross, deduction, net and fine metal weights together with an audited list of sourced stone packets. Allocating stones is a real physical stock transfer: the loose packet quantity decreases and a permanent BOM allocation is added to the tagged piece in a single database transaction. The API validates piece versions, packet versions, exact carats and a maximum stone mass of the tag's recorded non-metal deductions; the same packet cannot be double-used through concurrent requests.
 
-In a fresh development database, apply all three migrations in order:
+In a fresh development database, apply all four migrations in order:
 1. `apps/api/db/001_foundation.sql`
 2. `apps/api/db/002_stone_packets.sql`
 3. `apps/api/db/003_jewellery_bom.sql`
+4. `apps/api/db/004_bullion_karigar.sql`
 
 The second migration was revised within this **unreleased draft branch** to support fully allocated packets. If you previously ran an earlier draft schema on a disposable development database, recreate that database and apply all three latest migration files rather than editing live data.
 
-**Limitations:** a physical stone allocation is not a purchase, sale, ledger entry, or manufacturing production voucher. A complete return/deallocation workflow and gold/bullion-source traceability are not implemented. Corrections to linked pieces are deliberately blocked until a controlled reverse-movement design has been audited.
+**Limitations:** a physical stone allocation is not a purchase, sale, ledger entry, or manufacturing production voucher. Gold/bullion-source links are implemented for measured, same-purity metal; reversing a posted allocation and tracking conversion from karigar work into finished goods are not implemented. Corrections to linked pieces are deliberately blocked until a controlled reverse-movement design has been audited.
 
 ## Interface direction
 The operator UI uses a Cupertino/iOS-inspired design system: soft translucent toolbars, elevated surfaces, rounded sheets, familiar segmented mobile navigation, and comfortable touch targets, with the approved transparent SMD navy-and-gold logo. It preserves dense business tables and avoids decorative fake dashboards. No Apple proprietary fonts or graphical assets are bundled.
+
+## Phase 4 — bullion provenance and karigar custody
+
+**Bullion & metals** records verified source lots by metal, assay, gross weight and physical location. A metal-lot link inside **Jewellery composition** removes that quantity from *available bullion* and records a permanent source-genealogy link to the tagged jewellery piece. The API requires matching metal and measured purity and prevents allocations above the piece's measured net metal weight. Jewellery with linked material cannot be voided through the simple receipt-correction route.
+
+**Karigar custody** registers craft units and custody jobs, issues exact gross quantities from available source lots, records partial returns of **unchanged same-assay** raw metal, and displays by-metal outstanding weights. Issuing reduces warehouse availability; verified returns restore the same source lot. A job can be marked `RECONCILED` only when every recorded issue has been returned in full. This closes a *raw material custody* job, **not a finished-goods manufacturing order**.
+
+**Conservation** is checked across exclusive physical states: `available bullion + issued but outstanding at karigar + metal attached to jewellery = original received source weight`, per lot, with an immutable movement trail. This contract requires actual PostgreSQL integration execution and a qualified operational review before use with real stock. Material movements are not rupee ledger postings and do not settle karigar labour, ghat, metal swaps, melting/refining, scrap, loss, shortages, or manufacturing-to-finished-stock conversions.
+
+### Important release limitations
+- No customer data migration, production deployment, installer, or existing database changes are performed here.
+- All modules remain in a draft PR and are not yet an audited released ERP.
+- Source/stone deallocation, transformation and return processes require separate compensating transactions and approvals; deleting or editing recorded events is forbidden.
+- Physical reports are grouped by metal. Do not mix gold, silver and platinum fine weight into one financial balance.
+- A real Vite build, multi-user tests against PostgreSQL and hardware/UAT remain outstanding.

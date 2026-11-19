@@ -1,6 +1,7 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {Gem,Scale,Layers,Search,ShieldCheck,ArrowRight,Box,CheckCircle2} from 'lucide-react';
 import './jewellery-bom.css';
+import MetalProvenance from './MetalProvenance.jsx';
 
 const empty={packetId:'',pieces:'',carats:'',reason:''};
 function ItemMetric({label,value,hint,Icon}){
@@ -69,7 +70,8 @@ export default function JewelleryBOM({api,itemId,canWrite,onRefresh,onNotice}){
    <ItemMetric label="Fine metal" value={bom.item.fine_metal_weight_g+' g'} hint="Purity adjusted" Icon={Gem}/>
    <ItemMetric label="Linked stones" value={bom.aggregate.stone_carats+' ct'} hint={bom.aggregate.stone_mass_g+' g · '+bom.aggregate.stone_pieces+' pcs'} Icon={Box}/>
   </div>
-  <p className="bom-guidance"><ShieldCheck size={16}/> Total linked stone mass must stay within the recorded {bom.item.deduction_weight_g} g non-metal deduction. These measurements do not post cash, bullion or manufacturing journals.</p>
+  <p className="bom-guidance"><ShieldCheck size={16}/> Linked stone mass must stay within the recorded {bom.item.deduction_weight_g} g non-metal deduction. Source-metal links and stone allocations record physical movements, not purchase value, sales or manufacturing journals.</p>
+  <MetalProvenance api={api} bom={bom} canWrite={canWrite} onUpdate={async()=>{const updated=await api('/v1/jewellery/'+itemId+'/bom');if(alive.current)setBom(updated);await onRefresh?.();}}/>
   <div className="bom-section-header"><div><span className="eyebrow">PHYSICAL MATERIAL LINKS</span><h3>Allocated stones</h3></div><span className="bom-count">{selectedStones.length} allocation{selectedStones.length===1?'':'s'}</span></div>
   {selectedStones.length?<div className="bom-allocations">{selectedStones.map(a=><div key={a.id} className="bom-allocation">
     <div className="bom-allocation-icon"><Gem size={18}/></div>

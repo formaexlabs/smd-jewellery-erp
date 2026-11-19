@@ -278,3 +278,6 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px soli
 @media(prefers-reduced-motion:reduce){
  *,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;transition-duration:.01ms!important}
 }
+
+/* Mobile navigation for all active ERP workbenches: scrollable instead of hidden. */
+@media(max-width:830px){.mobile-tabs{overflow-x:auto;scrollbar-width:none;justify-content:flex-start}.mobile-tabs::-webkit-scrollbar{display:none}.mobile-tabs button{flex:0 0 72px;min-width:72px}}

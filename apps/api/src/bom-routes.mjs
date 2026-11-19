@@ -43,8 +43,18 @@ export function registerBOMRoutes(app,{db,tx,once,authenticate,canWrite,requestK
         (COALESCE(sum(carats),0)*0.2)::text AS stone_mass_g
         FROM jewellery_stone_allocations
         WHERE organisation_id=$1 AND jewellery_item_id=$2`,[org(req),id])).rows[0];
+      const metalSources=(await cx.query(`SELECT a.id,a.weight_g,a.reason,a.occurred_at,
+        b.lot_code,b.metal,b.purity_permille,b.id AS lot_id,u.email AS operator
+        FROM bullion_jewellery_allocations a
+        JOIN bullion_lots b ON b.organisation_id=a.organisation_id AND b.id=a.lot_id
+        JOIN users u ON u.id=a.actor_id
+        WHERE a.organisation_id=$1 AND a.jewellery_item_id=$2
+        ORDER BY a.occurred_at ASC,a.id ASC`,[org(req),id])).rows;
+      const metalTotals=(await cx.query(`SELECT COALESCE(sum(weight_g),0)::text AS allocated_weight_g
+        FROM bullion_jewellery_allocations
+        WHERE organisation_id=$1 AND jewellery_item_id=$2`,[org(req),id])).rows[0];
       await cx.query('COMMIT');
-      return {item,allocations,aggregate};
+      return {item,allocations,aggregate,metalSources,metalTotals};
     }catch(e){await cx.query('ROLLBACK');throw e;}
     finally{cx.release();}
   });
