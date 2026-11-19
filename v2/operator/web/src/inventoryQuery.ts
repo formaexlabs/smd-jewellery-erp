@@ -1,6 +1,8 @@
 import type { StockRow } from './types';
 
-export type StockSort = 'tag' | 'cost' | 'gold' | 'diamond' | 'category' | 'purity' | 'holder' | 'location';
+export type StockSort = 'tag' | 'cost' | 'gold' | 'gross' | 'diamond' | 'stoneCount'
+  | 'category' | 'metal' | 'purity' | 'holder' | 'location' | 'collection'
+  | 'shape' | 'colour' | 'clarity';
 export type StockFilters = {
   query: string;
   custody: 'all' | 'own' | 'away';
@@ -87,8 +89,16 @@ function sortValue(item: StockRow, field: StockSort): string | bigint | null {
   if (field === 'diamond') return decimalUnits(item.diamond_ct);
   if (field === 'holder') return item.holder_id;
   const p = item.profile;
-  return field === 'category' ? p?.category ?? null
-    : field === 'purity' ? p?.purity ?? null : p?.location ?? null;
+  if (field === 'gross') return decimalUnits(p?.gross_weight_g);
+  if (field === 'stoneCount') return p?.stone_count == null ? null : BigInt(p.stone_count);
+  if (field === 'category') return p?.category ?? null;
+  if (field === 'metal') return p?.metal ?? null;
+  if (field === 'purity') return p?.purity ?? null;
+  if (field === 'location') return p?.location ?? null;
+  if (field === 'collection') return p?.collection ?? null;
+  if (field === 'shape') return p?.stone_shape ?? null;
+  if (field === 'colour') return p?.stone_colour ?? null;
+  return p?.stone_clarity ?? null;
 }
 export function sortStock(items: StockRow[], field: StockSort, descending: boolean): StockRow[] {
   return [...items].sort((a, b) => {
