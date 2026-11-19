@@ -1,4 +1,4 @@
-# SMD v2 Inventory Workbench — SQLite-backed read-only vertical slice
+# SMD v2 Jewellery Catalogue Workbench — SQLite-backed read-only vertical slice
 
 **Status: isolated prototype connected to the SQLite PILOT, NOT an installed ERP or an authenticated stock interface.** This directory is not imported by legacy `app.py`, `desktop.py`, `static/`, installer scripts or the production backend. No real customer inventory is supported.
 
@@ -6,8 +6,9 @@
 
 - `read_model.py`: stock query with exact tags, holder and custody filters, stable sorting, pagination, selected article and custody timeline, voucher headers/lines, and full bounded read snapshot. Every query rechecks the v2 pilot marker and seeded operator/tenant access, opens SQLite with `mode=ro` and `PRAGMA query_only`, binds values and never runs an UPDATE/INSERT/DELETE.
 - `generate_demo.py`: creates a brand-new SQLite database in a disposable temporary directory, inserts 60 synthetic pieces, issues 12, records seven returned (five outstanding), creates a separate four-tag draft and runs the original audited custody engine. It then writes a **new-only** static JSON snapshot exclusively to `web/public/pilot-data.json`. No real profiles, photos, cloud APIs or invoices are read.
-- `web/`: React 19 / TypeScript / Vite original SMD-themed desktop interface. **Two primary workspaces** remain: Inventory Management and Accounting. Inventory: working stock grid, search, filters, stable row selection, operator-selectable row density and selected-article Overview/Movements/Sources; Jangad: real source voucher lines, status and outstanding tags, exact owner cost and ₹0-charge effects. Accounting: read-only financial *consequence* register, explicitly saying general ledgers are not connected.
-- Field transparency: gold/fine weights/diamond carats are shown **only when recorded**. The current SQLite pilot has **no gross weight, stone certification, photo storage, GPS, product design/type, hallmark, physical location or timestamps**. The interface says “Not recorded” instead of inventing those values. Voucher `source_ref` is plain text, not signed proof.
+- `v2/catalogue/schema.py`: isolated optional `catalogue_profiles` facts per tag, with constrained metal/jewellery classes and a private primary/detail photo metadata manifest. Existing owner/custody/book-cost columns remain authoritative. There is no authenticated uploader, media-serving API or customer migration.
+- `web/`: React 19 / TypeScript / Vite inventory desk. **Two primary workspaces** remain: Inventory Management and Accounting. Inventory now has a photo-before-tag thumbnail column, compact article summaries, quick views and deeper optional facets (metal, category, purity, gross/fine grams, diamond carats, origin, shape, colour, clarity, collection, lab and location), plus an inspector with Gold/Diamonds/Photos/Movements/Sources. Monetary and weight sorting uses exact scaled integer comparisons; missing facts sort last. Jangad and Accounting are unchanged read-only review screens.
+- Field transparency: the fictional generator now records *explicit fictional* product classifications, design/collection IDs, metal/purity and optional diamond summary grades. It does **not** fabricate photos, gross/net weights, verified certification, hallmarks, actual storage location or timestamps. Photo previews show “No photo” unless a future first-party authenticated image route supplies an authorized image; the private manifest is **never** sent in this static JSON. Voucher `source_ref` is plain text, not signed proof. Diamond summaries are **not** per-stone certificates.
 - The JSON export serializes rupee amounts as **exact paise strings**, and the UI uses `BigInt`, not floating-point math, to format book costs.
 - No mutation buttons or live AI. This UI does not issue stock, receive return, upload photos, post accounts, verify subscriptions or talk to Cloudflare.
 
@@ -17,11 +18,11 @@ Run under a normal non-administrator PowerShell, from the repository checkout:
 
 ```powershell
 git fetch origin
-git switch feat/v2-readonly-inventory-workbench
-git pull --ff-only origin feat/v2-readonly-inventory-workbench
+git switch feat/v2-jewellery-catalogue-workbench
+git pull --ff-only origin feat/v2-jewellery-catalogue-workbench
 
 # Tests use disposable SQLite records only; no real business data.
-python -m unittest -v v2.tests.test_inventory_read_model v2.tests.test_operator_snapshot
+python -m unittest -v v2.tests.test_inventory_read_model v2.tests.test_operator_snapshot v2.tests.test_jewellery_catalogue
 python -m unittest -v v2.tests.test_jangad_store
 
 # Generate a *fictional* stock snapshot from a disposable SQLite DB.
@@ -36,21 +37,21 @@ npm run dev
 
 Open `http://127.0.0.1:4176` from the same computer; stop the dev server using Ctrl+C. **Do not forward the port, expose Vite on your LAN or import customer records.** The served static JSON has **no authentication** and is unsuitable for confidential stock.
 
-The generated `public/pilot-data.json` is ignored by Git. The generator refuses to overwrite it. To create a fresh synthetic snapshot, manually remove **only that exact generated file** and rerun the command; do not delete anything in the old SMD data folder.
+The generated `public/pilot-data.json` is ignored by Git. The generator refuses to overwrite it. **If an older fictional snapshot is already present**, inspect that file and manually remove **only `v2/operator/web/public/pilot-data.json`**, then rerun the generator. This is required to see the new catalogue facets. Do not delete other files or anything in the installed SMD data folder.
 
 **No unattended package installs, writes to production SQLite, Windows installer updates or deployment are performed by this PR.**
 
 ## Back-end acceptance and limits
 
-The existing SQLite transactional pilot passed 29 tests on the operator's Windows PC, with 153 legacy Python tests, 80 locked routes and 10 existing UI groups still passing. These outcomes belong to the previous milestone. The new read-model and React code must separately pass the commands above.
+The previous pilot's 44 Python cases and Windows frontend build belong to the earlier reviewed milestone. **This catalogue branch has not yet been independently built or visually accepted**; rerun the commands above and perform Windows keyboard and responsive evaluation before merging.
 
-The simulated stock only offers a gold fine-gram field, diamond ct, legal owner, holder and recorded cost. “In own custody” is **not** proof of a physical count or exact stock location. No actual gold purity, jewellery gross mass, HUID, lab certificate, photograph or tax invoice is certified. The labelled “Demo user” is a seeded test identifier, not a secure licence or role authentication.
+The simulated catalogue now includes explicit fictional category, metal/purity, design and basic diamond summaries alongside the original gold fine-gram field, diamond ct, legal owner, holder and recorded cost. “In own custody” is **not** proof of a physical count or exact stock location. No actual gold purity, jewellery gross mass, HUID, lab certificate, photograph or tax invoice is certified. The labelled “Demo user” is a seeded test identifier, not a secure licence or role authentication.
 
 ## Next release gates
 
 1. Independent source-document evidence with authorized physical handover and no invented dates.
 2. Real secure desktop identity and tenant-scoped API server before allowing customer reads or writes; typed local command/query boundary and safe offline licence policy.
-3. Versioned SKU/component/photo records, binary image validation, metadata minimization, encrypted private storage and verified photo-inclusive backups.
+3. True versioned, per-stone identity and parcel records with component-level gemstone conservation. Authenticated multi-photo capture, MIME and binary verification, private encrypted media, preview derivation, and photo-inclusive restore testing. The current manifest is a metadata-only foundation, not a photo-storage feature.
 4. Prove read-view consistency against event replay/stock journal, with real 50 issue / 45 return and concurrent failures, then wire approved Jangad mutation commands behind explicit review and role checks.
 5. Gold and diamond ledger and manufacturing reconciliation, Accounting acceptance, hardware plus Windows WebView2 integration and signed customer distribution.
 6. Real operator visual test at 1440/1280/900/390 and Windows 200% scaling, keyboard and assistive technology.
