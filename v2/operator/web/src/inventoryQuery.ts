@@ -9,16 +9,25 @@ export type StockFilters = {
   jewelleryType: string;
   purity: string;
   stoneOrigin: string;
+  stoneShape: string;
+  stoneColour: string;
+  stoneClarity: string;
+  certificateLab: string;
+  collection: string;
+  location: string;
   photo: 'all' | 'missing' | 'available';
   minGold: string;
   maxGold: string;
+  minGross: string;
+  maxGross: string;
   minDiamond: string;
   maxDiamond: string;
 };
 export const DEFAULT_FILTERS: StockFilters = {
   query: '', custody: 'all', metal: '', category: '', jewelleryType: '',
-  purity: '', stoneOrigin: '', photo: 'all',
-  minGold: '', maxGold: '', minDiamond: '', maxDiamond: '',
+  purity: '', stoneOrigin: '', stoneShape: '', stoneColour: '',
+  stoneClarity: '', certificateLab: '', collection: '', location: '', photo: 'all',
+  minGold: '', maxGold: '', minGross: '', maxGross: '', minDiamond: '', maxDiamond: '',
 };
 
 // Scaled integer comparisons preserve four-decimal gram/carat precision.
@@ -46,7 +55,8 @@ function matchFacet(known: string | null | undefined, chosen: string): boolean {
 }
 export function filterStock(items: StockRow[], filter: StockFilters): StockRow[] {
   // Invalid or inverted ranges must not silently show unfiltered records.
-  if (!validRange(filter.minGold, filter.maxGold) || !validRange(filter.minDiamond, filter.maxDiamond)) return [];
+  if (!validRange(filter.minGold, filter.maxGold) || !validRange(filter.minGross, filter.maxGross)
+    || !validRange(filter.minDiamond, filter.maxDiamond)) return [];
   const needle = filter.query.trim().toLocaleUpperCase('en-IN');
   return items.filter(item => {
     if (filter.custody === 'own' && item.custody !== 'IN_OWNERS_CUSTODY') return false;
@@ -56,8 +66,12 @@ export function filterStock(items: StockRow[], filter: StockFilters): StockRow[]
     const p = item.profile;
     if (!matchFacet(p?.metal, filter.metal) || !matchFacet(p?.category, filter.category)
       || !matchFacet(p?.jewellery_type, filter.jewelleryType)
-      || !matchFacet(p?.purity, filter.purity) || !matchFacet(p?.stone_origin, filter.stoneOrigin)) return false;
+      || !matchFacet(p?.purity, filter.purity) || !matchFacet(p?.stone_origin, filter.stoneOrigin)
+      || !matchFacet(p?.stone_shape, filter.stoneShape) || !matchFacet(p?.stone_colour, filter.stoneColour)
+      || !matchFacet(p?.stone_clarity, filter.stoneClarity) || !matchFacet(p?.certificate_lab, filter.certificateLab)
+      || !matchFacet(p?.collection, filter.collection) || !matchFacet(p?.location, filter.location)) return false;
     if (!inRange(item.fine_gold_g, filter.minGold, filter.maxGold)
+      || !inRange(p?.gross_weight_g ?? null, filter.minGross, filter.maxGross)
       || !inRange(item.diamond_ct, filter.minDiamond, filter.maxDiamond)) return false;
     return !needle || [
       item.tag, item.owner_id, item.holder_id, item.outstanding_voucher,
@@ -91,6 +105,7 @@ export function sortStock(items: StockRow[], field: StockSort, descending: boole
     return diff === 0 ? a.tag.localeCompare(b.tag, 'en-IN') : descending ? -diff : diff;
   });
 }
-export function facets(items: StockRow[], key: 'metal' | 'category' | 'jewellery_type' | 'purity' | 'stone_origin'): string[] {
+export function facets(items: StockRow[], key: 'metal' | 'category' | 'jewellery_type' | 'purity' | 'stone_origin'
+  | 'stone_shape' | 'stone_colour' | 'stone_clarity' | 'certificate_lab' | 'collection' | 'location'): string[] {
   return [...new Set(items.map(item => item.profile?.[key]).filter((value): value is string => Boolean(value)))].sort();
 }
