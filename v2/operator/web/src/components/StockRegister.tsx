@@ -167,7 +167,7 @@ export function StockRegister({ stock, selectedTag, onSelect }: Props) {
         {sortHeader('tag', 'Tag & article')}
         {sortHeader('gold', 'Fine gold')}
         {sortHeader('diamond', 'Diamond carats')}
-        {sortHeader('holder', 'Owner / holder')}
+        {sortHeader('holder', 'Current holder')}
         {sortHeader('custody', 'Custody')}
         {sortHeader('cost', 'Book cost')}
       </tr></thead>
