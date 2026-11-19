@@ -12,8 +12,12 @@ type Props = {
 };
 const SORT_OPTIONS: { value: StockSort; label: string }[] = [
   { value: 'tag', label: 'Tag' }, { value: 'cost', label: 'Book cost' },
-  { value: 'gold', label: 'Fine gold (g)' }, { value: 'diamond', label: 'Diamond (ct)' },
-  { value: 'category', label: 'Category' }, { value: 'purity', label: 'Purity' },
+  { value: 'gold', label: 'Fine gold (g)' }, { value: 'gross', label: 'Gross weight (g)' },
+  { value: 'diamond', label: 'Diamond (ct)' }, { value: 'stoneCount', label: 'Stone count' },
+  { value: 'category', label: 'Category' }, { value: 'metal', label: 'Metal' },
+  { value: 'purity', label: 'Purity' }, { value: 'collection', label: 'Collection' },
+  { value: 'shape', label: 'Stone shape' }, { value: 'colour', label: 'Stone colour' },
+  { value: 'clarity', label: 'Stone clarity' },
   { value: 'holder', label: 'Current holder' }, { value: 'location', label: 'Location' },
 ];
 const label = (value: string | null | undefined) => value ? value.replaceAll('_', ' ') : 'Not recorded';
