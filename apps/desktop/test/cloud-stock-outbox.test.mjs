@@ -66,6 +66,9 @@ function flushFixture({error=null,active=()=>true}={}){
   queries.push({sql,params});
   if(sql.includes('SELECT operation_id,command,attempts'))
    return {rows:[{operation_id:op,command:receipt,attempts:0}]};
+  if(sql.includes('SELECT m.active AS member_active'))
+   return {rows:[{member_active:true,role:'STOCK_OPERATOR',
+    user_active:true,email:local.email,cloud_email:local.email}]};
   return {rowCount:1,rows:[]};
  }};
  const cloud={stockCommand:async(...args)=>{
@@ -138,4 +141,46 @@ test('a mismatched cloud identity or operation ID is never acknowledged',async()
   session:fixture.session});
  assert.equal(r.acked,0);
  assert.equal(r.blocked,1);
+});
+
+test('a local role downgrade before pilot send prevents any cloud command',async()=>{
+ const fixture=flushFixture();
+ fixture.db.query=async(sql,params)=>{
+  fixture.queries.push({sql,params});
+  if(sql.includes('SELECT operation_id,command,attempts'))
+   return {rows:[{operation_id:op,command:receipt,attempts:0}]};
+  if(sql.includes('SELECT m.active AS member_active'))
+   return {rows:[{member_active:true,role:'VIEWER',user_active:true,
+     email:local.email,cloud_email:local.email}]};
+  return {rowCount:1,rows:[]};
+ };
+ const result=await flushPilotStock({
+  db:fixture.db,cloud:fixture.cloud,session:fixture.session});
+ assert.equal(fixture.cloudCalls.length,0);
+ assert.equal(result.blocked,1);
+ assert.equal(fixture.queries.at(-1).params[5],'BLOCKED');
+});
+
+test('recheck permissions for every queued operation in the same flush',async()=>{
+ const fixture=flushFixture();
+ const second='66666666-6666-4666-8666-666666666666';
+ let checks=0;
+ fixture.db.query=async(sql,params)=>{
+  fixture.queries.push({sql,params});
+  if(sql.includes('SELECT operation_id,command,attempts'))
+   return {rows:[{operation_id:op,command:receipt,attempts:0},
+     {operation_id:second,command:receipt,attempts:0}]};
+  if(sql.includes('SELECT m.active AS member_active')){
+   checks++;
+   return {rows:[{member_active:true,role:checks===1?'ADMIN':'VIEWER',
+    user_active:true,email:local.email,cloud_email:local.email}]};
+  }
+  return {rowCount:1,rows:[]};
+ };
+ const result=await flushPilotStock({
+  db:fixture.db,cloud:fixture.cloud,session:fixture.session});
+ assert.equal(checks,2);
+ assert.equal(fixture.cloudCalls.length,1);
+ assert.equal(result.acked,1);
+ assert.equal(result.blocked,1);
 });

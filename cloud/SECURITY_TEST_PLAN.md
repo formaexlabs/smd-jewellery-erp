@@ -147,3 +147,18 @@ admin and other-business authenticated accounts.
   current local user ID, exposing nothing from another jeweller.
 - Verify the desktop login/logout query-string transition interrupts pairing;
   a disconnected status poll never dereferences the old active session.
+
+## Older blocked stock-command retrieval and role revocation
+
+- Generate at least 60 newer successful commands after an older rejected
+  `BLOCKED` command; fetch `/v1/sync/pilot-requests?state=BLOCKED` with
+  `limit=25&offset=0` and succeeding offsets to prove that old rejections
+  remain accessible independently of newest activity.
+- Verify state-filtered pages contain only the authenticated operator and
+  organisation's rows; untrusted `state`, negative `offset`, oversized
+  `limit` and unknown query parameters must be rejected.
+- Fail the cloud audit inbox while the local PostgreSQL queue is reachable;
+  the desktop must still show pending commands and rejected conflicts.
+- Downgrade a local operator from STOCK_OPERATOR to VIEWER after the cycle
+  begins but before the first/second pilot command; neither pending command
+  may be uploaded after a failed per-command local permission recheck.

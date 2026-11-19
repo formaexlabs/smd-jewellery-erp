@@ -12,7 +12,7 @@ The approved transparent SMD navy-and-gold wordmark is the single reused applica
 
 The customer-facing product is **SMD Jewellery ERP for Windows**. The React operator screens are application UI rendered inside a locked-down native Electron window, **not** a hosted web application. An embedded Fastify business engine handles local IPC requests without listening on an HTTP port. In ordinary installed mode, the operator UI is loaded from packaged files and requires no Vercel deployment, browser tab, DNS, or internet connection.
 
-**Development preview:** the desktop host and first-run local database connection are implemented in `apps/desktop`. The connection URL is restricted to loopback PostgreSQL and stored with Electron's Windows protected storage. PostgreSQL 16+ and the five SMD migrations must currently be installed/provisioned separately. The EXE is **not self-contained yet**. Local sync migration `006_local_sync.sql` is additionally required for the audit-notice preview.
+**Development preview:** the desktop host and first-run local database connection are implemented in `apps/desktop`. The connection URL is restricted to loopback PostgreSQL and stored with Electron's Windows protected storage. PostgreSQL 16+ and the five core migrations (001–005) must be provisioned separately; optional sync development requires migrations 006–008 as well. The EXE is **not self-contained yet**. Local sync migration `006_local_sync.sql` is additionally required for the audit-notice preview.
 
 - `npm run dev:operator` + `npm run dev:desktop`: local development in the native desktop window (two terminals)
 - `npm run test:desktop`: local desktop trust-boundary tests, no external services
@@ -30,7 +30,7 @@ See `docs/DESKTOP_ARCHITECTURE.md` for the explicit desktop security and release
 
 ## Run in a NEW, EMPTY development database
 1. `npm install` on Node.js 22.12+.
-2. Create a **new, empty** dedicated PostgreSQL development database. Export its `DATABASE_URL` in the shell before running `psql`. Apply **all five** SQL migrations below, in order, with `psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f <migration>` (replace `<migration>` with the path). Never target an existing production or legacy ERP database.
+2. Create a **new, empty** dedicated PostgreSQL development database. Export its `DATABASE_URL` in the shell before running `psql`. Apply **core migrations 001–005** below, in order, with `psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f <migration>` (replace `<migration>` with the path). Never target an existing production or legacy ERP database.
 3. Copy `.env.example` to `apps/api/.env` and set the same `DATABASE_URL` plus `SMD_ALLOWED_ORIGIN`.
 4. Set `SMD_ADMIN_EMAIL`, `SMD_ADMIN_PASSWORD` (minimum 12 characters), `SMD_ORG_NAME` in your local environment; run `npm run bootstrap:admin`. Then clear the password environment variable.
 5. For **desktop UI development only**, start `npm run dev:operator` in one terminal and `npm run dev:desktop` in another. Vite serves only the local development UI; Electron is the product window. Set `DATABASE_URL` in the desktop process environment or enter the local connection in its first-run setup. For API-only debugging, `npm run dev:api` is available separately; do not expose it publicly.
@@ -43,7 +43,7 @@ This is **an initial production-oriented foundation, not production-ready busine
 
 ## PostgreSQL integration tests (isolated database only)
 
-Create a **separate disposable database named exactly `smd_erp_test`** and apply all five SQL migrations (001 through 005, in order) to that database. Set `SMD_TEST_DATABASE_URL` to a connection string whose database name is `smd_erp_test`, then run `npm test`. Tests deliberately retain records in that disposable database so append-only audit invariants remain intact. Destroy and recreate the entire test database between suites as desired. **Never point tests at a customer or production database.** If `SMD_TEST_DATABASE_URL` is absent the database suite reports a skip rather than implying success. The test database must have migrations `001` through `005` applied; use the database name `smd_erp_test` and a PostgreSQL URL, never a customer database.
+Create a **separate disposable database named exactly `smd_erp_test`** and apply all eight local SQL migrations (001 through 008, in order) to that database. Set `SMD_TEST_DATABASE_URL` to a connection string whose database name is `smd_erp_test`, then run `npm test`. Tests deliberately retain records in that disposable database so append-only audit invariants remain intact. Destroy and recreate the entire test database between suites as desired. **Never point tests at a customer or production database.** If `SMD_TEST_DATABASE_URL` is absent the database suite reports a skip rather than implying success. The test database must have migrations `001` through `008` applied; use the database name `smd_erp_test` and a PostgreSQL URL, never a customer database.
 
 ## Operator access (first release)
 - The first administrator is created once through `npm run bootstrap:admin`.
@@ -62,7 +62,7 @@ This module is **unvalued** and does not post purchases or invoice revenue. Subs
 
 The **Jewellery composition** action on each tag opens its measured gross, deduction, net and fine metal weights together with an audited list of sourced stone packets. Allocating stones is a real physical stock transfer: the loose packet quantity decreases and a permanent BOM allocation is added to the tagged piece in a single database transaction. The API validates piece versions, packet versions, exact carats and a maximum stone mass of the tag's recorded non-metal deductions; the same packet cannot be double-used through concurrent requests.
 
-In a fresh development database, apply all five migrations in order:
+In a fresh development database, apply the five core migrations (001–005) in order:
 1. `apps/api/db/001_foundation.sql`
 2. `apps/api/db/002_stone_packets.sql`
 3. `apps/api/db/003_jewellery_bom.sql`

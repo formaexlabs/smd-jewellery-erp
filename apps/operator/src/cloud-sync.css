@@ -13,3 +13,7 @@
 .cloud-pilot-conflicts span{font-size:11px;overflow-wrap:anywhere}
 .cloud-pilot-conflicts small{font-size:11px;line-height:1.6}
 @media(max-width:640px){.cloud-pilot-queue-stats{padding:9px 18px 17px}.cloud-pilot-conflicts{margin:2px 18px 15px}}
+
+.cloud-pilot-conflict-page{font-size:11px;color:#9e6745;margin:0 0 11px}
+.cloud-pilot-pagination{display:flex;flex-direction:row!important;flex-wrap:wrap;gap:9px;border:0!important;padding:12px 0 0!important}
+.cloud-pilot-pagination button:disabled{opacity:.5;cursor:not-allowed}

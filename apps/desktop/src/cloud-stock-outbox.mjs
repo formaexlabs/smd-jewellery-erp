@@ -116,6 +116,22 @@ export async function flushPilotStock({db,cloud,session,isActive=()=>true,limit=
  for(const item of pending){
   if(!isActive())return {interrupted:true,acked,blocked,retried};
   try{
+   // Recheck local membership immediately before EACH outgoing command.
+   // A role decision made at the start of a sync cycle can become stale
+   // while previous network requests or audit transfers are in flight.
+   const permission=(await db.query(
+    'SELECT m.active AS member_active,m.role,u.active AS user_active,u.email,'+
+    'b.cloud_email FROM memberships m JOIN users u ON u.id=m.user_id '+
+    'JOIN smd_sync_bindings b ON b.organisation_id=m.organisation_id '+
+    'AND b.local_user_id=m.user_id '+
+    'WHERE m.organisation_id=$1 AND m.user_id=$2 '+
+    'AND b.cloud_user_id=$3 AND b.device_id=$4',actor)).rows[0];
+   if(!isActive())return {interrupted:true,acked,blocked,retried};
+   if(!permission?.member_active||!permission?.user_active||
+     !['ADMIN','STOCK_OPERATOR'].includes(permission.role)||
+     typeof permission.email!=='string'||
+     permission.email!==permission.cloud_email)
+    throw Object.assign(Error('Local operator no longer authorised to send pilot stock'),{status:403});
    try{validatePilotCommand(item.command);}
    catch(error){error.status=422;throw error;}
    const receipt=await cloud.stockCommand(session.organisationId,session.deviceId,

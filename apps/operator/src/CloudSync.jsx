@@ -6,7 +6,10 @@ import './cloud-sync.css';
 // replay cloud transactions or claim that financial data is in sync.
 export default function CloudSync({token,principal,api}){
  const [status,setStatus]=useState(null),[events,setEvents]=useState([]),
-  [pilotItems,setPilotItems]=useState([]),[pilotRequests,setPilotRequests]=useState([]);
+  [pilotItems,setPilotItems]=useState([]),[pilotRequests,setPilotRequests]=useState([]),
+  [blockedRequests,setBlockedRequests]=useState([]),
+  [blockedOffset,setBlockedOffset]=useState(0),
+  [blockedHasMore,setBlockedHasMore]=useState(false);
  const [email,setEmail]=useState(principal?.email||''),[password,setPassword]=useState('');
  const [working,setWorking]=useState(false),[error,setError]=useState('');
  const mounted=useRef(true),request=useRef(0);
@@ -21,20 +24,36 @@ export default function CloudSync({token,principal,api}){
    // Local pilot queue and projection remain readable without internet.
    // Only the cloud audit inbox requires an active cloud pairing.
    if(next.connected){
-    const result=await api('/v1/sync/inbox?limit=20');
-    if(mounted.current&&id===request.current)setEvents(result.items||[]);
+    // An audit journal read failure must never hide locally stored conflicts.
+    try{
+     const result=await api('/v1/sync/inbox?limit=20');
+     if(mounted.current&&id===request.current)setEvents(result.items||[]);
+    }catch(e){
+     if(mounted.current&&id===request.current){
+      setEvents([]);
+      setError('Cloud audit inbox unavailable; local pilot records are still readable.');
+     }
+    }
    }else if(mounted.current&&id===request.current)setEvents([]);
    if(next.pilotProjectionEnabled){
-    const [preview,requests]=await Promise.all([
+    const [preview,recent,rejected]=await Promise.allSettled([
       api('/v1/sync/pilot-stock?limit=20'),
-      api('/v1/sync/pilot-requests?limit=25')
+      api('/v1/sync/pilot-requests?limit=25'),
+      api('/v1/sync/pilot-requests?state=BLOCKED&limit=25&offset='+blockedOffset)
     ]);
     if(mounted.current&&id===request.current){
-      setPilotItems(preview.items||[]);
-      setPilotRequests(requests.items||[]);
+     if(preview.status==='fulfilled')setPilotItems(preview.value.items||[]);
+     if(recent.status==='fulfilled')setPilotRequests(recent.value.items||[]);
+     if(rejected.status==='fulfilled'){
+      setBlockedRequests(rejected.value.items||[]);
+      setBlockedHasMore(!!rejected.value.hasMore);
+     }
+     if([preview,recent,rejected].some(x=>x.status==='rejected'))
+      setError('Some local stock pilot records could not be loaded. Refresh to retry.');
     }
    }else if(mounted.current&&id===request.current){
-    setPilotItems([]);setPilotRequests([]);
+    setPilotItems([]);setPilotRequests([]);setBlockedRequests([]);
+    setBlockedOffset(0);setBlockedHasMore(false);
    }
   }catch(e){if(mounted.current&&id===request.current)setError(e.message);}
  }
@@ -43,7 +62,7 @@ export default function CloudSync({token,principal,api}){
   void refresh();
   const timer=setInterval(()=>void refresh(),10000);
   return()=>{mounted.current=false;request.current++;clearInterval(timer);};
- },[token,supported]);
+ },[token,supported,blockedOffset]);
  async function connect(e){
   e.preventDefault();if(working)return;
   setWorking(true);setError('');
@@ -141,14 +160,21 @@ export default function CloudSync({token,principal,api}){
       <span><b>{status.pilotAcknowledged??'—'}</b> Cloud accepted</span>
       <span><b>{status.pilotBlocked??'—'}</b> Rejected; review</span>
     </div>
-    {pilotRequests.some(x=>x.state==='BLOCKED')&&
+    {(Number(status.pilotBlocked)>0||blockedRequests.length>0)&&
       <div className="cloud-pilot-conflicts" role="status">
         <strong>Cloud stock conflicts require operator review</strong>
-        {pilotRequests.filter(x=>x.state==='BLOCKED').map(x=>
+        <p className="cloud-pilot-conflict-page">Rejected requests · Page {Math.floor(blockedOffset/25)+1}</p>
+        {blockedRequests.map(x=>
           <div key={x.operation_id}>
             <span>{x.kind} · {x.reference} · ID {x.operation_id}</span>
             <small>{x.last_error||'Cloud rejected this request. No stock was posted.'}</small>
           </div>)}
+        <div className="cloud-pilot-pagination">
+         <button type="button" className="btn subtle" disabled={blockedOffset===0}
+          onClick={()=>setBlockedOffset(x=>Math.max(0,x-25))}>Newer rejections</button>
+         <button type="button" className="btn subtle" disabled={!blockedHasMore}
+          onClick={()=>setBlockedOffset(x=>x+25)}>Older rejections</button>
+        </div>
       </div>}
     {pilotRequests.some(x=>x.state==='PENDING')&&
       <p className="cloud-pilot-description">Pending commands stay local until the paired operator reconnects and Supabase confirms the same operation ID. These are not completed stock movements.</p>}

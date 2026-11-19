@@ -39,6 +39,8 @@ if(!url){
   try{
    const name=(await db.query('SELECT current_database() AS name')).rows[0].name;
    assert.equal(name,'smd_erp_test');
+   const schema=await db.query("SELECT to_regclass('smd_cloud_stock_command_outbox') IS NOT NULL AS installed");
+   assert.equal(schema.rows[0]?.installed,true,'Apply migrations 001–008 to disposable smd_erp_test');
    const a=await account(),b=await account(),operation=id();
    await db.query(
     'INSERT INTO smd_cloud_stock_command_outbox(organisation_id,operation_id,local_user_id,cloud_user_id,device_id,command) VALUES($1,$2,$3,$4,$5,$6::jsonb)',
@@ -85,6 +87,41 @@ if(!url){
    assert.equal((await db.query(
     'SELECT count(*)::int AS total FROM smd_cloud_stock_command_outbox WHERE organisation_id=$1',
     [b.org])).rows[0].total,0);
+   // A rejected request must stay discoverable after more than 25 newer
+   // successes for the same operator; never rely on latest-N filtering.
+   const historicalRejected=id();
+   await db.query(`INSERT INTO smd_cloud_stock_command_outbox(
+    organisation_id,operation_id,local_user_id,cloud_user_id,device_id,
+    command,state,attempts,last_error,created_at)
+    VALUES($1,$2,$3,$4,$5,$6::jsonb,'BLOCKED',1,'Stale version',now()-interval '2 days')`,
+    [a.org,historicalRejected,a.user,a.cloudUser,a.device,JSON.stringify(receipt)]);
+   for(let i=0;i<30;i++){
+    await db.query(`INSERT INTO smd_cloud_stock_command_outbox(
+     organisation_id,operation_id,local_user_id,cloud_user_id,device_id,
+     command,state,attempts,cloud_sequence,cloud_response,acked_at)
+     VALUES($1,$2,$3,$4,$5,$6::jsonb,'ACKED',1,$7,$8::jsonb,now())`,
+     [a.org,id(),a.user,a.cloudUser,a.device,JSON.stringify(receipt),
+      i+50,JSON.stringify({pilotOnly:true,sequence:i+50})]);
+   }
+   const recent=(await db.query(`SELECT operation_id
+     FROM smd_cloud_stock_command_outbox
+     WHERE organisation_id=$1 AND local_user_id=$2
+     ORDER BY created_at DESC,operation_id DESC LIMIT 25`,
+     [a.org,a.user])).rows;
+   assert.equal(recent.some(row=>row.operation_id===historicalRejected),false);
+   const filtered=(await db.query(`SELECT operation_id,state
+     FROM smd_cloud_stock_command_outbox
+     WHERE organisation_id=$1 AND local_user_id=$2
+       AND ($3::text IS NULL OR state=$3)
+     ORDER BY created_at DESC,operation_id DESC LIMIT $4 OFFSET $5`,
+     [a.org,a.user,'BLOCKED',26,0])).rows;
+   assert.equal(filtered.some(row=>row.operation_id===historicalRejected),true);
+   assert.ok(filtered.every(row=>row.state==='BLOCKED'));
+   const outsider=(await db.query(`SELECT operation_id
+     FROM smd_cloud_stock_command_outbox
+     WHERE organisation_id=$1 AND local_user_id=$2 AND state='BLOCKED'`,
+     [b.org,b.user])).rows;
+   assert.equal(outsider.length,0);
   }finally{await db.end();}
  });
 }

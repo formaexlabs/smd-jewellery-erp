@@ -144,17 +144,25 @@ app.get('/v1/sync/pilot-requests',{preHandler:authenticate},async req=>{
     process.env.SMD_ENABLE_CLOUD_STOCK_PILOT!=='1')
     throw new HttpError(404,'Pilot requests not available');
   const q=z.strictObject({
-    limit:z.coerce.number().int().min(1).max(50).default(25)
+    limit:z.coerce.number().int().min(1).max(50).default(25),
+    offset:z.coerce.number().int().min(0).max(1000000).default(0),
+    state:z.enum(['PENDING','ACKED','BLOCKED']).optional()
   }).parse(req.query);
-  const items=(await db.query(`SELECT operation_id,state,
+  // State-filtered pagination keeps older rejected commands available for
+  // review independently of the most recently created successful commands.
+  const result=(await db.query(`SELECT operation_id,state,
     command->>'kind' AS kind,
     COALESCE(command->>'tagCode',command->>'itemId') AS reference,
     attempts,last_error,cloud_sequence,created_at,acked_at
     FROM smd_cloud_stock_command_outbox
     WHERE organisation_id=$1 AND local_user_id=$2
-    ORDER BY created_at DESC,operation_id DESC LIMIT $3`,
-    [req.principal.organisation_id,req.principal.user_id,q.limit])).rows;
-  return {items,pilotOnly:true,localStockAffected:false};
+      AND ($3::text IS NULL OR state=$3)
+    ORDER BY created_at DESC,operation_id DESC LIMIT $4 OFFSET $5`,
+    [req.principal.organisation_id,req.principal.user_id,
+     q.state??null,q.limit+1,q.offset])).rows;
+  return {items:result.slice(0,q.limit),hasMore:result.length>q.limit,
+    offset:q.offset,state:q.state??null,
+    pilotOnly:true,localStockAffected:false};
 });
 app.post('/v1/auth/logout',{preHandler:authenticate},async(req)=>{
   const token=req.headers.authorization.slice(7);

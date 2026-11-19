@@ -94,3 +94,7 @@ Current status: foundation phase. A login and working internal inventory registe
 - [ ] Review blocked requests with an authorized, auditable compensation/requeue process; there is no automatic conflict overwrite
 - [ ] Verify pending commands never alter genuine inventory/ledger balances or present as sellable stock
 - [ ] Implement signed offline backup/restore and durable background sync for closed desktop app as separate Windows release work
+
+- [ ] Verify state-filtered, paginated BLOCKED command retrieval beyond the latest 25 rows, including independent local rendering during cloud audit errors
+- [ ] Test local writer-role revocation immediately before each pilot stock command within a long-running sync cycle; cloud dispatch must stop
+- [ ] Ensure test instructions and schema guards explicitly require local migrations 001–008, in correct order, on the disposable `smd_erp_test` database
