@@ -16,6 +16,36 @@ Comparative public feature descriptions:
 
 These are **vendor claims** not independently tested completeness, software design or user satisfaction. Do not copy proprietary interfaces, purchase data or trademark elements.
 
+## Zaveri Bazaar / Mumbai trade-desk benchmark — 19 November 2026
+
+**Research confidence:** these are publicly documented product capabilities, primarily on vendors' own sites; **not** independently tested deployments. No reliable market-share dataset was found establishing that any one ERP holds a monopoly in Zaveri Bazaar. The comparison must not be advertised as independently validated adoption or superiority.
+
+| Relevant vendor/product | Publicly documented capabilities | What SMD should learn (not copy) | Current SMD v2 readiness |
+| --- | --- | --- | --- |
+| [Prime Software Solution / PBS](https://live.prime.co.in/products/jewellery-accounting) | Rojmel day book, metal account/PBS, bhav-cut, karigar pending, Nangmel tagged stock, valuation and trade prints | Treat the **money ledger**, **metal ledger** and physical tagged stock as distinct auditable views. Preserve fast voucher keyboard flow | Ledger read models and accounting preview are **not integrated** |
+| [DataCare Next](https://www.datacaresoftech.com/) | Image-linked tags, barcode/RFID, gold/silver/cash records, karigar tracking, orders and stock reports | Photograph before tag, quick in/out tag searches, trade reports with explicit dates and gram ranges | Photo-first UI implemented in **fictional pilot**; actual safe media and hardware pending |
+| [Jwelly (MMI)](https://jwelly.com/features) | Tag and stock records, manufacturing/karigar issue and return, multi-location, reporting | Structured item-entry forms and focused operation steps instead of one giant all-purpose form | Individual tag and optional catalogue schema pilot; no secure user entry |
+| [SJE Plus](https://sjeplus.in/about/) | Order-to-production bag status, role controls, audit logs, multi-image entry, client rates, custom reports, valuation, STL viewer | Bag-level status and source-trace must be explainable in the main workbench; multi-image provenance | Bag/material domain contracts are experimental; no live manufacturing UI |
+| [Synergics Jewellery ERP](https://www.synergicssolutions.com/jewellery-erp-features) | Product master, order, procurement, BOM, manufacturing, karigar, multi-location inventory, retail/wholesale, accounting and MIS | Shared identity and source links across independent modules; neither single-purpose billing nor a massive integrated monolith | Isolated inventory/Jangad pilot, independent accounting read-only consequences |
+
+**Product design decision:** retain only **Inventory Management** and **Accounting** as primary workspaces. Surface Jangad, Diamond, Manufacturing, Count, Vouchers, Metal/Money Ledgers, Rate Fixing, Settlements and Reports as contextual operations **only when their actual module is implemented**. A preview must explicitly label unimplemented operations instead of inventing actions.
+
+### Delivery order for actual Zaveri Bazaar operator fit
+
+1. **P0 Stock + evidence:** durable article/design identities, per-tag photographs and capture safety, gross/net/fine gram and carat fields, HUID/certificate **reference (not verified status)**, operator-style quick filters and 2,000-tag browse/scan/physical count.
+2. **P0 Jangad & party custody:** draft → review → issue/partial receive, no phantom sale, printable memo, source and due-date evidence, party balance and aging from actual recorded dates. Recover from power interruption without duplicate transactions.
+3. **P0 gold/diamond manufacturing:** separate material/stone component conservation, karigar issue/receipt, bag status, job stages, recovery and cost exceptions with approvals. Never force mixed gold and diamond into one average-rate calculation.
+4. **P0 accounting:** Rojmel-like voucher speed, but with independent INR/metal/stone ledgers, unfixed/fixed rate sources, source-to-ledger audit, approvals, reversal, daily cutoff and independent reconciliation.
+5. **P1 trade convenience:** barcode/tag printing, operator keyboard shortcuts, specific reports, controlled catalog/quotation/dispatch with evidence. Hardware and invoice scope require independent field testing.
+6. **Conditional segment features:** POS/old gold, branches, exports, e-commerce, schemes or statutory integrations only if the particular SMD operating model calls for them, never as nonfunctional tabs.
+
+### UI decisions from benchmark
+
+- Keep the **stock register and photo inspector** visible; offer a compact summary strip with only values actually in the fictional snapshot, not fabricated revenue charts.
+- Use a modern SMD identity: deep navy `#122D3A`, emerald `#16685D` for interaction, muted brass `#AF854D` for restrained highlights, porcelain `#F4F7F5` canvas and white working sheets.
+- Surface precision, source links and consequences. Provide sorting in depth without showing a 300px sort editor ahead of every working row: compact summary + one-click open.
+- Reuse productive patterns (tabular stock, vouchers, photos, narrow forms) but **do not reproduce another vendor's layout pixel-for-pixel**, graphic assets or source code.
+
 ## Competitive capability gates
 
 A feature is counted as complete ONLY when there is a database/API implementation, source-linked domain evidence, deterministic tests, negative/rollback tests and real Windows operator acceptance. A screen alone is 0% feature delivery.
