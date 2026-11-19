@@ -126,9 +126,257 @@ CREATE FUNCTION public.smd_sync_register_device(
 ) RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path=''
 AS $$
 DECLARE v_uid uuid := (SELECT auth.uid());
+        v_session_text text := (SELECT auth.jwt()->>'session_id');
         v_owner uuid;
 BEGIN
   IF v_uid IS NULL THEN RAISE EXCEPTION 'Sign in required' USING ERRCODE='42501'; END IF;
+  -- A signed-out but unexpired JWT must NOT enrol a new device.
+  IF v_session_text IS NULL OR
+     v_session_text !~* '^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}
+  IF NOT EXISTS(SELECT 1 FROM public.smd_sync_memberships
+    WHERE organisation_id=p_organisation_id AND user_id=v_uid AND active
+  ) THEN RAISE EXCEPTION 'Not a member of this organisation' USING ERRCODE='42501'; END IF;
+  INSERT INTO public.smd_sync_devices(organisation_id,device_id,owner_id)
+    VALUES(p_organisation_id,p_device_id,v_uid)
+    ON CONFLICT(organisation_id,device_id) DO NOTHING;
+  SELECT owner_id INTO v_owner FROM public.smd_sync_devices
+    WHERE organisation_id=p_organisation_id AND device_id=p_device_id AND active;
+  IF v_owner IS DISTINCT FROM v_uid
+    THEN RAISE EXCEPTION 'Device belongs to another member or is revoked' USING ERRCODE='42501';
+  END IF;
+  RETURN true;
+END;
+$$;
+
+-- Definer is necessary because there is intentionally NO table INSERT
+-- or UPDATE grant to authenticated. Explicit auth checks and narrow
+-- event validation replace implicit RLS for this one callable operation.
+CREATE FUNCTION public.smd_sync_append_audit(
+ p_organisation_id uuid,p_event_id uuid,p_device_id uuid,
+ p_payload jsonb
+) RETURNS TABLE(sequence bigint,replayed boolean)
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=''
+AS $$
+DECLARE v_uid uuid := (SELECT auth.uid());
+        v_session_text text := (SELECT auth.jwt()->>'session_id');
+        v_last bigint;
+        v_old public.smd_sync_events%ROWTYPE;
+        v_source text;
+BEGIN
+ IF v_uid IS NULL THEN RAISE EXCEPTION 'Sign in required' USING ERRCODE='42501'; END IF;
+ -- Reject replay of previously signed JWTs whose Auth session was revoked.
+ IF v_session_text IS NULL OR
+    v_session_text !~* '^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}
+ IF NOT EXISTS(SELECT 1 FROM public.smd_sync_memberships
+    WHERE organisation_id=p_organisation_id AND user_id=v_uid
+      AND active AND role IN ('ADMIN','STOCK_OPERATOR')
+ ) THEN RAISE EXCEPTION 'Not authorised to sync this business' USING ERRCODE='42501'; END IF;
+ IF NOT EXISTS(SELECT 1 FROM public.smd_sync_devices
+    WHERE organisation_id=p_organisation_id AND device_id=p_device_id
+      AND owner_id=v_uid AND active
+ ) THEN RAISE EXCEPTION 'Device is not registered for this business' USING ERRCODE='42501'; END IF;
+ v_source := p_payload->>'source';
+ IF p_payload IS NULL OR jsonb_typeof(p_payload)<>'object'
+    OR pg_column_size(p_payload)>2048
+    OR v_source IS NULL
+    OR v_source NOT IN ('inventory_events','stone_packet_events',
+      'bullion_events','karigar_production_vouchers','manufacturing_qc_events')
+    OR p_payload->>'local_event_id' IS NULL
+    OR p_payload->>'local_event_id' !~
+      '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+ THEN RAISE EXCEPTION 'Unsupported audit manifest' USING ERRCODE='22023'; END IF;
+
+ -- Lock serializes sequence assignment and idempotent replays.
+ SELECT h.last_sequence INTO v_last
+ FROM public.smd_sync_heads h
+ WHERE h.organisation_id=p_organisation_id FOR UPDATE;
+ IF NOT FOUND THEN RAISE EXCEPTION 'Business is not provisioned for sync' USING ERRCODE='42501'; END IF;
+ SELECT e.* INTO v_old FROM public.smd_sync_events e
+ WHERE e.organisation_id=p_organisation_id AND e.event_id=p_event_id;
+ IF FOUND THEN
+   IF v_old.relay_user_id<>v_uid OR v_old.device_id<>p_device_id
+      OR v_old.kind<>'AUDIT_NOTICE_V1' OR v_old.payload<>p_payload
+   THEN RAISE EXCEPTION 'Event ID reused with conflicting content' USING ERRCODE='23505'; END IF;
+   sequence:=v_old.sequence;replayed:=true;RETURN NEXT;RETURN;
+ END IF;
+ UPDATE public.smd_sync_heads
+    SET last_sequence=v_last+1 WHERE organisation_id=p_organisation_id;
+ INSERT INTO public.smd_sync_events(
+   organisation_id,sequence,event_id,device_id,relay_user_id,kind,payload)
+ VALUES(p_organisation_id,v_last+1,p_event_id,p_device_id,v_uid,
+   'AUDIT_NOTICE_V1',p_payload);
+ sequence:=v_last+1;replayed:=false;RETURN NEXT;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.smd_sync_block_mutation() FROM PUBLIC,anon,authenticated;
+REVOKE ALL ON FUNCTION public.smd_sync_register_device(uuid,uuid)
+  FROM PUBLIC,anon,authenticated;
+REVOKE ALL ON FUNCTION public.smd_sync_append_audit(uuid,uuid,uuid,jsonb)
+  FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.smd_sync_register_device(uuid,uuid)
+  TO authenticated;
+GRANT EXECUTE ON FUNCTION public.smd_sync_append_audit(uuid,uuid,uuid,jsonb)
+  TO authenticated;
+
+-- Cloud organisation membership must be provisioned by a trusted backend
+-- after binding the preexisting local organisation UUID to a Supabase Auth
+-- user. Do not grant clients CREATE/UPDATE privileges on memberships.
+COMMIT;
+ OR
+     NOT EXISTS (SELECT 1 FROM auth.sessions s
+        WHERE s.id=v_session_text::uuid AND s.user_id=v_uid)
+  THEN RAISE EXCEPTION 'Cloud Auth session is no longer active'
+    USING ERRCODE='42501'; END IF;
+  IF NOT EXISTS(SELECT 1 FROM public.smd_sync_memberships
+    WHERE organisation_id=p_organisation_id AND user_id=v_uid AND active
+  ) THEN RAISE EXCEPTION 'Not a member of this organisation' USING ERRCODE='42501'; END IF;
+  INSERT INTO public.smd_sync_devices(organisation_id,device_id,owner_id)
+    VALUES(p_organisation_id,p_device_id,v_uid)
+    ON CONFLICT(organisation_id,device_id) DO NOTHING;
+  SELECT owner_id INTO v_owner FROM public.smd_sync_devices
+    WHERE organisation_id=p_organisation_id AND device_id=p_device_id AND active;
+  IF v_owner IS DISTINCT FROM v_uid
+    THEN RAISE EXCEPTION 'Device belongs to another member or is revoked' USING ERRCODE='42501';
+  END IF;
+  RETURN true;
+END;
+$$;
+
+-- Definer is necessary because there is intentionally NO table INSERT
+-- or UPDATE grant to authenticated. Explicit auth checks and narrow
+-- event validation replace implicit RLS for this one callable operation.
+CREATE FUNCTION public.smd_sync_append_audit(
+ p_organisation_id uuid,p_event_id uuid,p_device_id uuid,
+ p_payload jsonb
+) RETURNS TABLE(sequence bigint,replayed boolean)
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=''
+AS $$
+DECLARE v_uid uuid := (SELECT auth.uid());
+        v_last bigint;
+        v_old public.smd_sync_events%ROWTYPE;
+        v_source text;
+BEGIN
+ IF v_uid IS NULL THEN RAISE EXCEPTION 'Sign in required' USING ERRCODE='42501'; END IF;
+ IF NOT EXISTS(SELECT 1 FROM public.smd_sync_memberships
+    WHERE organisation_id=p_organisation_id AND user_id=v_uid
+      AND active AND role IN ('ADMIN','STOCK_OPERATOR')
+ ) THEN RAISE EXCEPTION 'Not authorised to sync this business' USING ERRCODE='42501'; END IF;
+ IF NOT EXISTS(SELECT 1 FROM public.smd_sync_devices
+    WHERE organisation_id=p_organisation_id AND device_id=p_device_id
+      AND owner_id=v_uid AND active
+ ) THEN RAISE EXCEPTION 'Device is not registered for this business' USING ERRCODE='42501'; END IF;
+ v_source := p_payload->>'source';
+ IF p_payload IS NULL OR jsonb_typeof(p_payload)<>'object'
+    OR pg_column_size(p_payload)>2048
+    OR v_source IS NULL
+    OR v_source NOT IN ('inventory_events','stone_packet_events',
+      'bullion_events','karigar_production_vouchers','manufacturing_qc_events')
+    OR p_payload->>'local_event_id' IS NULL
+    OR p_payload->>'local_event_id' !~
+      '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+ THEN RAISE EXCEPTION 'Unsupported audit manifest' USING ERRCODE='22023'; END IF;
+
+ -- Lock serializes sequence assignment and idempotent replays.
+ SELECT h.last_sequence INTO v_last
+ FROM public.smd_sync_heads h
+ WHERE h.organisation_id=p_organisation_id FOR UPDATE;
+ IF NOT FOUND THEN RAISE EXCEPTION 'Business is not provisioned for sync' USING ERRCODE='42501'; END IF;
+ SELECT e.* INTO v_old FROM public.smd_sync_events e
+ WHERE e.organisation_id=p_organisation_id AND e.event_id=p_event_id;
+ IF FOUND THEN
+   IF v_old.relay_user_id<>v_uid OR v_old.device_id<>p_device_id
+      OR v_old.kind<>'AUDIT_NOTICE_V1' OR v_old.payload<>p_payload
+   THEN RAISE EXCEPTION 'Event ID reused with conflicting content' USING ERRCODE='23505'; END IF;
+   sequence:=v_old.sequence;replayed:=true;RETURN NEXT;RETURN;
+ END IF;
+ UPDATE public.smd_sync_heads
+    SET last_sequence=v_last+1 WHERE organisation_id=p_organisation_id;
+ INSERT INTO public.smd_sync_events(
+   organisation_id,sequence,event_id,device_id,relay_user_id,kind,payload)
+ VALUES(p_organisation_id,v_last+1,p_event_id,p_device_id,v_uid,
+   'AUDIT_NOTICE_V1',p_payload);
+ sequence:=v_last+1;replayed:=false;RETURN NEXT;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.smd_sync_block_mutation() FROM PUBLIC,anon,authenticated;
+REVOKE ALL ON FUNCTION public.smd_sync_register_device(uuid,uuid)
+  FROM PUBLIC,anon,authenticated;
+REVOKE ALL ON FUNCTION public.smd_sync_append_audit(uuid,uuid,uuid,jsonb)
+  FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.smd_sync_register_device(uuid,uuid)
+  TO authenticated;
+GRANT EXECUTE ON FUNCTION public.smd_sync_append_audit(uuid,uuid,uuid,jsonb)
+  TO authenticated;
+
+-- Cloud organisation membership must be provisioned by a trusted backend
+-- after binding the preexisting local organisation UUID to a Supabase Auth
+-- user. Do not grant clients CREATE/UPDATE privileges on memberships.
+COMMIT;
+ OR
+    NOT EXISTS (SELECT 1 FROM auth.sessions s
+       WHERE s.id=v_session_text::uuid AND s.user_id=v_uid)
+ THEN RAISE EXCEPTION 'Cloud Auth session is no longer active'
+   USING ERRCODE='42501'; END IF;
+ IF NOT EXISTS(SELECT 1 FROM public.smd_sync_memberships
+    WHERE organisation_id=p_organisation_id AND user_id=v_uid
+      AND active AND role IN ('ADMIN','STOCK_OPERATOR')
+ ) THEN RAISE EXCEPTION 'Not authorised to sync this business' USING ERRCODE='42501'; END IF;
+ IF NOT EXISTS(SELECT 1 FROM public.smd_sync_devices
+    WHERE organisation_id=p_organisation_id AND device_id=p_device_id
+      AND owner_id=v_uid AND active
+ ) THEN RAISE EXCEPTION 'Device is not registered for this business' USING ERRCODE='42501'; END IF;
+ v_source := p_payload->>'source';
+ IF p_payload IS NULL OR jsonb_typeof(p_payload)<>'object'
+    OR pg_column_size(p_payload)>2048
+    OR v_source IS NULL
+    OR v_source NOT IN ('inventory_events','stone_packet_events',
+      'bullion_events','karigar_production_vouchers','manufacturing_qc_events')
+    OR p_payload->>'local_event_id' IS NULL
+    OR p_payload->>'local_event_id' !~
+      '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+ THEN RAISE EXCEPTION 'Unsupported audit manifest' USING ERRCODE='22023'; END IF;
+
+ -- Lock serializes sequence assignment and idempotent replays.
+ SELECT h.last_sequence INTO v_last
+ FROM public.smd_sync_heads h
+ WHERE h.organisation_id=p_organisation_id FOR UPDATE;
+ IF NOT FOUND THEN RAISE EXCEPTION 'Business is not provisioned for sync' USING ERRCODE='42501'; END IF;
+ SELECT e.* INTO v_old FROM public.smd_sync_events e
+ WHERE e.organisation_id=p_organisation_id AND e.event_id=p_event_id;
+ IF FOUND THEN
+   IF v_old.relay_user_id<>v_uid OR v_old.device_id<>p_device_id
+      OR v_old.kind<>'AUDIT_NOTICE_V1' OR v_old.payload<>p_payload
+   THEN RAISE EXCEPTION 'Event ID reused with conflicting content' USING ERRCODE='23505'; END IF;
+   sequence:=v_old.sequence;replayed:=true;RETURN NEXT;RETURN;
+ END IF;
+ UPDATE public.smd_sync_heads
+    SET last_sequence=v_last+1 WHERE organisation_id=p_organisation_id;
+ INSERT INTO public.smd_sync_events(
+   organisation_id,sequence,event_id,device_id,relay_user_id,kind,payload)
+ VALUES(p_organisation_id,v_last+1,p_event_id,p_device_id,v_uid,
+   'AUDIT_NOTICE_V1',p_payload);
+ sequence:=v_last+1;replayed:=false;RETURN NEXT;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.smd_sync_block_mutation() FROM PUBLIC,anon,authenticated;
+REVOKE ALL ON FUNCTION public.smd_sync_register_device(uuid,uuid)
+  FROM PUBLIC,anon,authenticated;
+REVOKE ALL ON FUNCTION public.smd_sync_append_audit(uuid,uuid,uuid,jsonb)
+  FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.smd_sync_register_device(uuid,uuid)
+  TO authenticated;
+GRANT EXECUTE ON FUNCTION public.smd_sync_append_audit(uuid,uuid,uuid,jsonb)
+  TO authenticated;
+
+-- Cloud organisation membership must be provisioned by a trusted backend
+-- after binding the preexisting local organisation UUID to a Supabase Auth
+-- user. Do not grant clients CREATE/UPDATE privileges on memberships.
+COMMIT;
+ OR
+     NOT EXISTS (SELECT 1 FROM auth.sessions s
+        WHERE s.id=v_session_text::uuid AND s.user_id=v_uid)
+  THEN RAISE EXCEPTION 'Cloud Auth session is no longer active'
+    USING ERRCODE='42501'; END IF;
   IF NOT EXISTS(SELECT 1 FROM public.smd_sync_memberships
     WHERE organisation_id=p_organisation_id AND user_id=v_uid AND active
   ) THEN RAISE EXCEPTION 'Not a member of this organisation' USING ERRCODE='42501'; END IF;
