@@ -60,7 +60,36 @@ class InventoryReadModel:
             raise StockConflict("Pagination requires offset 0-100000 and page size 1-100")
 
     @staticmethod
-    def _stock_record(row: sqlite3.Row) -> dict:
+    def _profiles_for_tags(db: sqlite3.Connection, tenant: str, tags: list[str]) -> dict[str, dict]:
+        """Tenant-scoped, read-only catalogue lookup; works with older pilot files."""
+        if not tags:
+            return {}
+        available = db.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='catalogue_profiles'"
+        ).fetchone()
+        if not available:
+            return {}
+        profiles: dict[str, dict] = {}
+        for offset in range(0, len(tags), 400):
+            batch = tags[offset:offset + 400]
+            marks = ",".join("?" for _ in batch)
+            rows = db.execute(
+                f"SELECT * FROM catalogue_profiles WHERE tenant_id=? AND tag IN ({marks})",
+                [tenant, *batch],
+            ).fetchall()
+            for row in rows:
+                profiles[row["tag"]] = {
+                    key: row[key] for key in row.keys() if key not in ("tenant_id", "tag")
+                }
+        return profiles
+
+    @classmethod
+    def _stock_records(cls, db: sqlite3.Connection, tenant: str, rows: list[sqlite3.Row]) -> list[dict]:
+        profiles = cls._profiles_for_tags(db, tenant, [row["tag"] for row in rows])
+        return [cls._stock_record(row, profiles.get(row["tag"])) for row in rows]
+
+    @staticmethod
+    def _stock_record(row: sqlite3.Row, profile: dict | None = None) -> dict:
         # Do not infer gross mass, kind, HUID, actual diamond origin, location,
         # certifications, image availability or sale value from missing columns.
         return {
@@ -70,7 +99,8 @@ class InventoryReadModel:
             "recorded_cost_paise": str(row["recorded_cost_paise"]),
             "fine_gold_g": row["fine_gold_g"], "diamond_ct": row["diamond_ct"],
             "gross_g": None, "article_type": None, "purity": None,
-            "photo": {"status": "NOT_RECORDED"}, "location": None,
+            # No photo bytes/paths are exposed by this unauthenticated pilot.
+            "photo": {"status": "NOT_RECORDED"}, "profile": profile, "location": None,
             "outstanding_voucher": row["outstanding_voucher"],
         }
 
@@ -117,7 +147,7 @@ class InventoryReadModel:
             ).fetchall()
             return {
                 "total": total, "offset": offset, "limit": limit,
-                "items": [self._stock_record(row) for row in rows],
+                "items": self._stock_records(db, _id(tenant_id), rows),
                 "sort_by": sort_by, "descending": descending,
             }
 
@@ -141,7 +171,7 @@ class InventoryReadModel:
                    ORDER BY sequence DESC LIMIT 101""",
                 (_id(tenant_id), identity),
             ).fetchall()
-            result = self._stock_record(row)
+            result = self._stock_records(db, _id(tenant_id), [row])[0]
             result["movements"] = [dict(ev) for ev in events[:100]]
             result["movements_truncated"] = len(events) > 100
             result["note"] = "No dated or signed source proof in this pilot; actor IDs are fixtures"
@@ -247,7 +277,7 @@ class InventoryReadModel:
                 "fictional_only": True,
                 "auth_status": "seeded identity only; not authenticated",
                 "tenant_ref": tenant,
-                "stock": [self._stock_record(row) for row in stock],
+                "stock": self._stock_records(db, tenant, stock),
                 "voucher_lines": [dict(line) for line in vouchers],
                 "movements": [dict(event) for event in events],
             }
