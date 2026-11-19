@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {validateLocalDatabaseUrl,validateDesktopRequest} from '../src/config.mjs';
+import {validateLocalDatabaseUrl,validateDesktopRequest,isLocalAuthTransitionPath} from '../src/config.mjs';
 
 test('only dedicated loopback PostgreSQL URLs are accepted',()=>{
  const good='postgresql://smd_app:secret@127.0.0.1:5432/smd_erp';
@@ -36,4 +36,13 @@ test('desktop bridge accepts only bounded local SMD requests',()=>{
   {path:'/v1/auth/me',authorization:'Bearer '+id},
   {path:'/v1/inventory',idempotencyKey:'abc'}
  ])assert.throws(()=>validateDesktopRequest(bad),JSON.stringify(bad).slice(0,120));
+});
+
+test('query parameters never bypass desktop logout or account-switch protection',()=>{
+ for(const path of [
+  '/v1/auth/login','/v1/auth/login?source=desktop',
+  '/v1/auth/logout','/v1/auth/logout?source=desktop'
+ ])assert.equal(isLocalAuthTransitionPath(validateDesktopRequest({path,method:'POST'}).path),true,path);
+ for(const path of ['/v1/auth/me','/v1/auth/log-out','/v1/auth/login-test'])
+  assert.equal(isLocalAuthTransitionPath(path),false,path);
 });

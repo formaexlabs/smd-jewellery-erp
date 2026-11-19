@@ -137,6 +137,25 @@ app.get('/v1/sync/pilot-stock',{preHandler:authenticate},async req=>{
     [req.principal.organisation_id,q.limit])).rows;
   return {items,pilotOnly:true,localStockAffected:false};
 });
+// This endpoint is restricted to the development-only embedded stock pilot.
+// Pending commands are NOT posted to business inventory or accounting.
+app.get('/v1/sync/pilot-requests',{preHandler:authenticate},async req=>{
+  if(process.env.SMD_EMBEDDED_MODE!=='1'||
+    process.env.SMD_ENABLE_CLOUD_STOCK_PILOT!=='1')
+    throw new HttpError(404,'Pilot requests not available');
+  const q=z.strictObject({
+    limit:z.coerce.number().int().min(1).max(50).default(25)
+  }).parse(req.query);
+  const items=(await db.query(`SELECT operation_id,state,
+    command->>'kind' AS kind,
+    COALESCE(command->>'tagCode',command->>'itemId') AS reference,
+    attempts,last_error,cloud_sequence,created_at,acked_at
+    FROM smd_cloud_stock_command_outbox
+    WHERE organisation_id=$1 AND local_user_id=$2
+    ORDER BY created_at DESC,operation_id DESC LIMIT $3`,
+    [req.principal.organisation_id,req.principal.user_id,q.limit])).rows;
+  return {items,pilotOnly:true,localStockAffected:false};
+});
 app.post('/v1/auth/logout',{preHandler:authenticate},async(req)=>{
   const token=req.headers.authorization.slice(7);
   await db.query('DELETE FROM sessions WHERE token_hash=$1',[createHash('sha256').update(token).digest('hex')]);

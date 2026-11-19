@@ -80,3 +80,41 @@ The cloud transaction locks the organisation's command head, applies one operati
 The Windows client imports the confirmed, strictly consecutive journal into tables created by `apps/api/db/007_cloud_stock_projection.sql`. The import fetches the HTTPS page *before* starting a local transaction, then verifies the current cursor under row lock, reconstructs the projection and records the immutable event inbox before advancing the cursor. An unexpected gap, changed item material properties, invalid mass, stale version or duplicate event rolls back the entire import. No code path merges this cache into `inventory_items`.
 
 **Current deployment behavior:** `enablePilotStock` defaults off and is enabled only in unpackaged desktop development with `SMD_ENABLE_CLOUD_STOCK_PILOT=1`. No production cloud SQL was applied. This is not general two-way synchronized ERP stock: no production approval, transactions with actual business inventory, manufacturing, karigar, Jangad, bullion or accounting are supported. The fully synchronized application requires canonical cloud handlers and audited local projections for each business domain, reconciliation and explicit offline pending/conflict flows before release.
+
+### Pilot head provisioning (trusted administrator only)
+
+After creating the exact-UUID organisation, membership and `smd_sync_heads` record in the **isolated Supabase test project**, a trusted server administrator must also provision the **separate** `smd_pilot_stock_heads` row for every enabled pilot business. This is not a desktop/user-callable operation:
+
+```sql
+INSERT INTO public.smd_pilot_stock_heads(organisation_id)
+SELECT id FROM public.smd_sync_organisations WHERE id = '<verified-organisation-uuid>'::uuid
+ON CONFLICT(organisation_id) DO NOTHING;
+```
+
+Do not provision stock-pilot heads for other businesses or run this against the connected production Supabase project. The pilot head is independent of the audit-journal `smd_sync_heads` sequence.
+
+## Phase 8 — Offline command outbox (development-only, no physical local posting)
+
+`smd_cloud_stock_command_outbox` is an independent per-organisation and
+per-operator local table. It requires a binding matching the original
+cloud-user-and-device identity, preserves immutable command contents,
+and holds one stable `operation_id` through connectivity interruptions.
+Accepted commands are marked `ACKED` only with a canonical cloud sequence
+and response. `BLOCKED` means Supabase rejected the request; it is never
+automatically rewritten or overwritten. Pending commands are not physical
+jewellery, bullion, stones, custody, sales or general ledger entries.
+
+The worker reloads the outbox from local PostgreSQL after a restart and
+submits only the currently signed-in operator's requests for the matching
+organisation, cloud user and device. Current local and Supabase membership
+must still authorize writes, and cloud SQL checks again inside the operation.
+If remote commit succeeds but local acknowledgement fails, retrying the same
+operation ID returns the already committed cloud event; it cannot double
+issue stock. After confirmation, the separate pilot local projection pulls
+the canonical ordered cloud event.
+
+This remains **not full offline-first transactional stock**: offline pending
+requests do not have a canonical availability/version guarantee. Their
+acceptance may be rejected after another device changes inventory. Such
+conflicts remain visible until an authorized operator reconciles them.
+No unsanctioned local stock mutation is performed during offline queuing.

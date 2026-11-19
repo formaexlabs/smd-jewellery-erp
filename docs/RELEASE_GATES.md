@@ -83,3 +83,14 @@ Current status: foundation phase. A login and working internal inventory registe
 - [ ] Test suspended/offline app, missing cloud event, duplicate event, corrupted projection and transactional cursor rollback
 - [ ] Confirm pilot records are QC_HOLD and never counted as real local stock, money, gold obligations, karigar WIP, Jangad or GST
 - [ ] Add actual canonical cloud commands for every material/accounting domain and reconcile them to genuine local operational data before multi-device production enablement
+
+## Stage 8 — Offline cloud stock command queue (NOT customer-ready)
+
+- [ ] Apply local 008 migration after 001–007 to disposable `smd_erp_test`, run the outbox SQL integration suite and validate immutability/foreign-key failures
+- [ ] Run `apps/desktop/test/cloud-stock-outbox.test.mjs` on Node 22+, plus a real Windows/Electron smoke test
+- [ ] Simulate abrupt power loss between cloud command acceptance and local ACK; verify idempotent recovery of the same operation ID and no duplicate jewellery
+- [ ] Simulate 403/409 conflicts, lost internet, long backoff and local/cloud role revocation, observing PENDING/ACKED/BLOCKED state transitions
+- [ ] Verify cloud operations queued by one operator never execute under another operator's Supabase Auth session
+- [ ] Review blocked requests with an authorized, auditable compensation/requeue process; there is no automatic conflict overwrite
+- [ ] Verify pending commands never alter genuine inventory/ledger balances or present as sellable stock
+- [ ] Implement signed offline backup/restore and durable background sync for closed desktop app as separate Windows release work

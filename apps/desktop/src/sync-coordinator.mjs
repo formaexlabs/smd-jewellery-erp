@@ -1,5 +1,6 @@
 import {randomUUID} from 'node:crypto';
 import {pullCloudStock} from './cloud-stock-projection.mjs';
+import {enqueuePilotStock,flushPilotStock} from './cloud-stock-outbox.mjs';
 
 // Durable audit-notice synchronization for the Windows application.
 // Deliberately DOES NOT replay remote financial/stock changes into local tables.
@@ -205,15 +206,23 @@ export function createSyncCoordinator({db,cloud,intervalMs=15000,enablePilotStoc
       WHERE organisation_id=$1 AND local_user_id=$2 AND cloud_user_id=$3`,
       [organisationId,localUserId,cloudUserId]);
    }
-   // Deliberately separate from the live local inventory ledger.
-   // Only the explicit development pilot pulls canonical cloud item snapshots.
+   // An offline request is still a draft until Supabase's canonical command
+   // transaction accepts it. Durable operation IDs make lost ACKs retry-safe.
+   let queuedPilot=null;
+   if(enablePilotStock&&canPublish){
+    queuedPilot=await flushPilotStock({db,cloud,
+     session:{organisationId,localUserId,cloudUserId,deviceId},
+     isActive:()=>isActive(current)});
+    if(!isActive(current)||queuedPilot.interrupted)return {interrupted:true};
+   }
+   // The pilot projection is kept entirely separate from live inventory.
    const pilot=enablePilotStock
      ?await pullCloudStock({db,cloud,organisationId})
      :null;
    if(!isActive(current))return {interrupted:true};
    lastError=null;lastSuccess=new Date().toISOString();
    return {ok:true,received:page.length,auditOnly:true,
-     stockPilot:pilot,pilotProjectionEnabled:enablePilotStock};
+     stockPilot:pilot,queuedPilot,pilotProjectionEnabled:enablePilotStock};
   }catch(err){
    if(isActive(current)){
     lastError=String(err?.message||'Cloud sync failed').slice(0,400);
@@ -224,30 +233,11 @@ export function createSyncCoordinator({db,cloud,intervalMs=15000,enablePilotStoc
    throw err;
   }finally{if(isActive(current)){busy=false;updateStatus();}}
  };
- const pilotCommand=async(local,operationId,command)=>{
+ // Offline command is only a pending cloud request; it never alters stock.
+ const queuePilotCommand=async(local,operationId,command)=>{
   identityAllowed(local);
   if(!enablePilotStock)throw new Error('Cloud stock command pilot is not enabled');
-  if(!active||active.organisationId!==local.organisation_id||
-     active.localUserId!==local.user_id)
-    throw new Error('Cloud stock pilot requires an active paired operator');
-  const current=epoch;
-  const access=(await db.query(
-    'SELECT m.active,m.role,u.active AS user_active,u.email FROM memberships m JOIN users u ON u.id=m.user_id WHERE m.organisation_id=$1 AND m.user_id=$2',
-    [local.organisation_id,local.user_id])).rows[0];
-  if(!isActive(current)||!access?.active||!access.user_active||
-      !['ADMIN','STOCK_OPERATOR'].includes(access.role)||
-      trimmed(access.email)!==trimmed(active.cloudEmail))
-    throw new Error('Current local operator cannot post cloud stock commands');
-  const membership=await cloud.membership(active.organisationId,active.cloudUserId);
-  if(!isActive(current)||!membership?.active||
-     !['ADMIN','STOCK_OPERATOR'].includes(membership.role))
-    throw new Error('Cloud membership no longer permits stock commands');
-  // Cloud RPC does the authoritative version, role and tenant checks again
-  // inside its single SQL transaction.
-  const result=await cloud.stockCommand(active.organisationId,
-    active.deviceId,operationId,command);
-  if(!isActive(current))throw new Error('Cloud command committed; operator switched. Reconcile by operation ID.');
-  return result;
+  return enqueuePilotStock({db,local,operationId,command});
  };
  const status=async local=>{
   identityAllowed(local);
@@ -260,8 +250,6 @@ export function createSyncCoordinator({db,cloud,intervalMs=15000,enablePilotStoc
   const binding=(await db.query(`SELECT cursor,last_success_at,last_error,cloud_email
     FROM smd_sync_bindings WHERE organisation_id=$1 AND local_user_id=$2`,
     [local.organisation_id,local.user_id])).rows[0]??null;
-  const connected=!!active&&active.organisationId===local.organisation_id&&
-    active.localUserId===local.user_id;
   let pilotCursor=null;
   if(enablePilotStock){
    const progress=await db.query(
@@ -269,18 +257,37 @@ export function createSyncCoordinator({db,cloud,intervalMs=15000,enablePilotStoc
      [local.organisation_id]);
    pilotCursor=progress.rows[0]?.last_sequence??0;
   }
+  let pilotPending=null,pilotBlocked=null,pilotAcknowledged=null;
+  if(enablePilotStock){
+   const counts=(await db.query(`SELECT
+     count(*) FILTER(WHERE state='PENDING')::int AS pending,
+     count(*) FILTER(WHERE state='BLOCKED')::int AS blocked,
+     count(*) FILTER(WHERE state='ACKED')::int AS acknowledged
+     FROM smd_cloud_stock_command_outbox
+     WHERE organisation_id=$1 AND local_user_id=$2`,
+     [local.organisation_id,local.user_id])).rows[0];
+   pilotPending=counts?.pending??0;
+   pilotBlocked=counts?.blocked??0;
+   pilotAcknowledged=counts?.acknowledged??0;
+  }
+  // All awaited reads are complete: capture active once so logout cannot
+  // invalidate only part of the returned status.
+  const session=active;
+  const connected=!!session&&session.organisationId===local.organisation_id&&
+    session.localUserId===local.user_id;
   return {connected,busy:connected&&busy,
     pending:counts?.pending??0,blocked:counts?.blocked??0,
     acknowledged:counts?.acknowledged??0,
     cursor:binding?.cursor??0,
-    cloudEmail:connected?active.cloudEmail:binding?.cloud_email??null,
+    cloudEmail:connected?session.cloudEmail:binding?.cloud_email??null,
     lastSuccess:binding?.last_success_at??lastSuccess,
     lastError:connected?lastError:binding?.last_error??null,
     auditOnly:true,stockMirroring:false,
     pilotProjectionEnabled:enablePilotStock,pilotCursor,
+    pilotPending,pilotBlocked,pilotAcknowledged,
     message:enablePilotStock
      ?'Separate QC-held cloud command pilot only; not sellable local stock'
      :'Audit notices only; inventory, ledgers and manufacturing data are NOT yet synchronized'};
  };
- return {link,disconnect:stop,status,syncOnce,pilotCommand};
+ return {link,disconnect:stop,status,syncOnce,queuePilotCommand};
 }

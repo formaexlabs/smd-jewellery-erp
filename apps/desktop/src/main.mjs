@@ -2,7 +2,7 @@ import {app,BrowserWindow,dialog,ipcMain,Menu,safeStorage,session} from 'electro
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
-import {validateLocalDatabaseUrl,validateDesktopRequest} from './config.mjs';
+import {validateLocalDatabaseUrl,validateDesktopRequest,isLocalAuthTransitionPath} from './config.mjs';
 import {createCloudClient} from './cloud-client.mjs';
 import {createSyncCoordinator} from './sync-coordinator.mjs';
 
@@ -235,11 +235,13 @@ ipcMain.handle('smd:stock-pilot:command',async(e,input)=>{
  const engine=await syncEngine();
  if(authEpoch!==desktopAuthEpoch)throw new Error('Local operator switched');
  const state=await engine.status(local);
- if(!state.connected||!state.pilotProjectionEnabled)
-  throw new Error('Cloud stock pilot needs an actively paired operator');
- const result=await engine.pilotCommand(local,input.operationId,input.command);
+ if(!state.pilotProjectionEnabled)
+  throw new Error('Cloud stock command pilot is disabled');
+ // A previously paired local operator may queue a request while disconnected.
+ // This does not update inventory; the authenticated cloud RPC must accept it.
+ const result=await engine.queuePilotCommand(local,input.operationId,input.command);
  if(authEpoch!==desktopAuthEpoch)
-  throw new Error('Cloud command may be committed; reconcile by operation ID');
+  throw new Error('Operator switched after queuing; inspect the pending operation ID');
  return result;
 });
 ipcMain.handle('smd:request',async(e,data)=>{
@@ -251,7 +253,7 @@ ipcMain.handle('smd:request',async(e,data)=>{
  if(p.body!==null)headers['content-type']='application/json';
  // The cloud pairing must be invalidated BEFORE awaiting any local
  // account switch, not after it has already completed.
- if(p.path==='/v1/auth/logout'||p.path==='/v1/auth/login'){
+ if(isLocalAuthTransitionPath(p.path)){
    desktopAuthEpoch++;
    syncCoordinator?.disconnect();
  }

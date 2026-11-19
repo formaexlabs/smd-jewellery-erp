@@ -5,7 +5,8 @@ import './cloud-sync.css';
 // The first sync stage mirrors audit references ONLY. It does not
 // replay cloud transactions or claim that financial data is in sync.
 export default function CloudSync({token,principal,api}){
- const [status,setStatus]=useState(null),[events,setEvents]=useState([]),[pilotItems,setPilotItems]=useState([]);
+ const [status,setStatus]=useState(null),[events,setEvents]=useState([]),
+  [pilotItems,setPilotItems]=useState([]),[pilotRequests,setPilotRequests]=useState([]);
  const [email,setEmail]=useState(principal?.email||''),[password,setPassword]=useState('');
  const [working,setWorking]=useState(false),[error,setError]=useState('');
  const mounted=useRef(true),request=useRef(0);
@@ -17,14 +18,24 @@ export default function CloudSync({token,principal,api}){
    const next=await window.smdDesktop.syncStatus(token);
    if(!mounted.current||id!==request.current)return;
    setStatus(next);
+   // Local pilot queue and projection remain readable without internet.
+   // Only the cloud audit inbox requires an active cloud pairing.
    if(next.connected){
     const result=await api('/v1/sync/inbox?limit=20');
     if(mounted.current&&id===request.current)setEvents(result.items||[]);
-    if(next.pilotProjectionEnabled){
-     const preview=await api('/v1/sync/pilot-stock?limit=20');
-     if(mounted.current&&id===request.current)setPilotItems(preview.items||[]);
-    }else if(mounted.current&&id===request.current)setPilotItems([]);
-   }else{setEvents([]);setPilotItems([]);}
+   }else if(mounted.current&&id===request.current)setEvents([]);
+   if(next.pilotProjectionEnabled){
+    const [preview,requests]=await Promise.all([
+      api('/v1/sync/pilot-stock?limit=20'),
+      api('/v1/sync/pilot-requests?limit=25')
+    ]);
+    if(mounted.current&&id===request.current){
+      setPilotItems(preview.items||[]);
+      setPilotRequests(requests.items||[]);
+    }
+   }else if(mounted.current&&id===request.current){
+    setPilotItems([]);setPilotRequests([]);
+   }
   }catch(e){if(mounted.current&&id===request.current)setError(e.message);}
  }
  useEffect(()=>{
@@ -125,6 +136,22 @@ export default function CloudSync({token,principal,api}){
      <h3>Cloud-authoritative QC pilot</h3>
     </div><ShieldCheck size={20}/></div>
     <p className="cloud-pilot-description">Cloud-confirmed jewellery receipts and relocations are copied into a separate local preview register. They cannot be issued, invoiced, sold, or counted as existing local inventory. Projected sequence: {status.pilotCursor??0}.</p>
+    <div className="cloud-pilot-queue-stats">
+      <span><b>{status.pilotPending??'—'}</b> Awaiting cloud</span>
+      <span><b>{status.pilotAcknowledged??'—'}</b> Cloud accepted</span>
+      <span><b>{status.pilotBlocked??'—'}</b> Rejected; review</span>
+    </div>
+    {pilotRequests.some(x=>x.state==='BLOCKED')&&
+      <div className="cloud-pilot-conflicts" role="status">
+        <strong>Cloud stock conflicts require operator review</strong>
+        {pilotRequests.filter(x=>x.state==='BLOCKED').map(x=>
+          <div key={x.operation_id}>
+            <span>{x.kind} · {x.reference} · ID {x.operation_id}</span>
+            <small>{x.last_error||'Cloud rejected this request. No stock was posted.'}</small>
+          </div>)}
+      </div>}
+    {pilotRequests.some(x=>x.state==='PENDING')&&
+      <p className="cloud-pilot-description">Pending commands stay local until the paired operator reconnects and Supabase confirms the same operation ID. These are not completed stock movements.</p>}
     {pilotItems.length?<div className="cloud-pilot-list">
      {pilotItems.map(item=><div className="cloud-pilot-row" key={item.item_id}>
       <div><strong>{item.tag_code} · {item.description}</strong>

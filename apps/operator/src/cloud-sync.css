@@ -2,3 +2,14 @@
 
 /* Read-only pilot view: intentionally distinct from sellable local stock. */
 .cloud-pilot-panel{margin-top:19px}.cloud-pilot-description{font-size:12px;line-height:1.65;color:#728899;padding:2px 24px 9px;margin:0}.cloud-pilot-list{padding:0 24px 24px}.cloud-pilot-row{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:13px 2px;border-top:1px solid #e9eef3}.cloud-pilot-row strong{display:block;color:#385a6c;font-size:12px}.cloud-pilot-row small{display:block;font-size:11px;color:#748997;margin-top:6px}.cloud-pilot-version{white-space:nowrap;border-radius:16px;background:#fff4df;color:#966a37;padding:6px 10px;font-size:11px;font-weight:670}@media(max-width:640px){.cloud-pilot-row{align-items:flex-start;flex-direction:column}.cloud-pilot-description{padding:2px 18px 9px}.cloud-pilot-list{padding:0 18px 20px}}
+
+/* Development-only cloud pilot queue; never styled as completed stock. */
+.cloud-pilot-queue-stats{display:flex;gap:9px;flex-wrap:wrap;padding:9px 24px 17px}
+.cloud-pilot-queue-stats span{font-size:11px;color:#657f90;border:1px solid #e2eaf0;border-radius:10px;background:#f8fafc;padding:10px 12px}
+.cloud-pilot-queue-stats b{font-size:15px;color:#345a72;margin-right:4px}
+.cloud-pilot-conflicts{margin:2px 24px 15px;padding:12px 15px;border:1px solid #ead4c5;border-radius:12px;background:#fff6f2;color:#82563a}
+.cloud-pilot-conflicts strong{display:block;font-size:12px;margin-bottom:9px}
+.cloud-pilot-conflicts div{display:flex;flex-direction:column;gap:5px;padding:8px 0;border-top:1px solid #f2e1da}
+.cloud-pilot-conflicts span{font-size:11px;overflow-wrap:anywhere}
+.cloud-pilot-conflicts small{font-size:11px;line-height:1.6}
+@media(max-width:640px){.cloud-pilot-queue-stats{padding:9px 18px 17px}.cloud-pilot-conflicts{margin:2px 18px 15px}}

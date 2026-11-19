@@ -61,3 +61,14 @@ The installed EXE deliberately disables this flag. A future production
 rollout must replace standalone local writes with cloud-validated domain
 commands, ensure exact per-tenant operation replay and secure offline drafts,
 and test database restoration and multi-device reconciliation.
+
+## Stage 8 — Durable offline pilot requests
+
+Local PostgreSQL persists pending cloud stock requests with an immutable
+original command and an operation ID. The development-only desktop loop
+retries using an authenticated Supabase user/device identity paired to the
+original local user. "Queued" never implies "posted"; the cloud remains the
+sole authority for pilot physical stock. If remote approval is lost, the
+operator sees PENDING or BLOCKED, and no local inventory is adjusted.
+This queue only exists while the `SMD_ENABLE_CLOUD_STOCK_PILOT=1`
+development build is used. Packaged EXEs still do not accept pilot writes.

@@ -119,3 +119,31 @@ admin and other-business authenticated accounts.
 
 - Reuse an unexpired JWT after Supabase sign-out; stock command RPC must reject it because the signed `session_id` no longer appears in `auth.sessions`.
 - Reject malformed or missing JWT session identifiers without a UUID cast exception.
+
+- Ensure a trusted administrator provisions `smd_pilot_stock_heads` for each explicitly enabled organisation, separately from `smd_sync_heads`; missing heads must fail closed.
+- Verify that POST /v1/auth/logout?source=desktop and /v1/auth/login?source=desktop invalidate any cloud pairing before local authentication changes.
+- Disconnect cloud pairing while async status polling reads the pilot cursor; it should return a consistent disconnected snapshot and never dereference a cleared active session.
+
+## Offline queue and identity-binding regression matrix (migration 008)
+
+- Persist a PENDING command while disconnected, restart Windows and reconnect as
+  the original local+cloud operator; submit the same operation ID exactly once.
+- Lose the cloud HTTP response after remote COMMIT, then retry locally: original
+  cloud event/sequence must be returned, with one accepted request.
+- After an operator switches account, a queued request must not be relayed by a
+  different cloud account or device. Wrong/changed local binding must reject.
+- Remove local stock permissions or deactivate cloud membership: requests stay
+  pending or blocked, with **no** newly committed cloud movement.
+- Concurrent cloud relocation from two desks using the same expected version
+  must commit one request, explicitly BLOCK the other, and never overwrite stock.
+- Verify PostgreSQL immutability trigger blocks changing the original command,
+  local operator, cloud operator, device ID, operation ID, and delete.
+- Verify ACKED records cannot be rewritten, and BLOCKED cannot be made PENDING
+  without a separately audited resolution workflow.
+- Confirm all cloud receipt weights are exact strings, and no pending/blocked
+  record changes local `inventory_items`, `inventory_events`, gold accounting
+  or invoices.
+- Verify the dev-only API for pending command status filters on both tenant and
+  current local user ID, exposing nothing from another jeweller.
+- Verify the desktop login/logout query-string transition interrupts pairing;
+  a disconnected status poll never dereferences the old active session.

@@ -36,3 +36,11 @@ export function validateDesktopRequest(data){
    throw Error('Invalid request key');
  return {path,method,body,authorization,idempotencyKey};
 }
+
+// Used by the desktop host after validating the request path; query text
+// never prevents a real local account transition from invalidating cloud auth.
+export function isLocalAuthTransitionPath(path){
+ if(typeof path!=='string')return false;
+ const pathname=path.split('?',1)[0];
+ return pathname==='/v1/auth/login'||pathname==='/v1/auth/logout';
+}
