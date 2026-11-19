@@ -9,10 +9,10 @@ export function StockPhotoPreview({ photo, tag, large = false }: Props) {
   const hasImage = previewUrl !== null && !broken;
   return <span className={'stock-photo ' + (large ? 'stock-photo-large ' : '') + (hasImage ? 'has-image' : 'missing')}
     role={!hasImage ? 'img' : undefined}
-    aria-label={!hasImage ? 'No photograph recorded for ' + tag : undefined}>
+    aria-label={!hasImage ? (photo.status === 'RECORDED_PRIVATE' ? 'Private photograph recorded; preview unavailable for ' : 'No photograph recorded for ') + tag : undefined}>
     {hasImage
       ? <img src={previewUrl ?? ''} alt={'Recorded article photo for ' + tag}
           loading="lazy" referrerPolicy="no-referrer" onError={() => setBroken(true)}/>
-      : <span className="photo-placeholder"><span aria-hidden="true">▧</span><small>No photo</small></span>}
+      : <span className="photo-placeholder"><span aria-hidden="true">▧</span><small>{photo.status === 'RECORDED_PRIVATE' ? 'Private photo' : 'No photo'}</small></span>}
   </span>;
 }
