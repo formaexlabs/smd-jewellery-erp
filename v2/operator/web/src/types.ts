@@ -55,7 +55,9 @@ function record(value: unknown): value is Record<string, unknown> {
 function stockRecord(value: unknown): boolean {
   if (!record(value) || !record(value.photo)) return false;
   return typeof value.tag === 'string' && typeof value.owner_id === 'string'
-    && typeof value.holder_id === 'string' && /^\d{1,19}$/.test(String(value.recorded_cost_paise))
+    && typeof value.holder_id === 'string'
+    && (value.outstanding_voucher === null || typeof value.outstanding_voucher === 'string')
+    && typeof value.recorded_cost_paise === 'string' && /^\d{1,19}$/.test(value.recorded_cost_paise)
     && ['WITH_PARTY', 'IN_OWNERS_CUSTODY'].includes(String(value.custody))
     && value.photo.status === 'NOT_RECORDED'
     && (value.fine_gold_g === null || /^\d+(?:\.\d{1,4})?$/.test(String(value.fine_gold_g)))
