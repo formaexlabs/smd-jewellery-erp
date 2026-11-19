@@ -83,13 +83,34 @@ class InventoryReadModel:
                 }
         return profiles
 
+    @staticmethod
+    def _private_photo_tags(db: sqlite3.Connection, tenant: str, tags: list[str]) -> set[str]:
+        """Only presence is exposed; never a private photo storage key or its bytes."""
+        if not tags or not db.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='catalogue_photo_manifest'"
+        ).fetchone():
+            return set()
+        found: set[str] = set()
+        for offset in range(0, len(tags), 400):
+            batch = tags[offset:offset + 400]
+            marks = ",".join("?" for _ in batch)
+            for row in db.execute(
+                f"SELECT DISTINCT tag FROM catalogue_photo_manifest "
+                f"WHERE tenant_id=? AND role='PRIMARY' AND tag IN ({marks})",
+                [tenant, *batch],
+            ):
+                found.add(row["tag"])
+        return found
+
     @classmethod
     def _stock_records(cls, db: sqlite3.Connection, tenant: str, rows: list[sqlite3.Row]) -> list[dict]:
-        profiles = cls._profiles_for_tags(db, tenant, [row["tag"] for row in rows])
-        return [cls._stock_record(row, profiles.get(row["tag"])) for row in rows]
+        tags = [row["tag"] for row in rows]
+        profiles = cls._profiles_for_tags(db, tenant, tags)
+        photos = cls._private_photo_tags(db, tenant, tags)
+        return [cls._stock_record(row, profiles.get(row["tag"]), row["tag"] in photos) for row in rows]
 
     @staticmethod
-    def _stock_record(row: sqlite3.Row, profile: dict | None = None) -> dict:
+    def _stock_record(row: sqlite3.Row, profile: dict | None = None, has_private_photo: bool = False) -> dict:
         # Do not infer gross mass, kind, HUID, actual diamond origin, location,
         # certifications, image availability or sale value from missing columns.
         return {
@@ -99,8 +120,9 @@ class InventoryReadModel:
             "recorded_cost_paise": str(row["recorded_cost_paise"]),
             "fine_gold_g": row["fine_gold_g"], "diamond_ct": row["diamond_ct"],
             "gross_g": None, "article_type": None, "purity": None,
-            # No photo bytes/paths are exposed by this unauthenticated pilot.
-            "photo": {"status": "NOT_RECORDED"}, "profile": profile, "location": None,
+            # Only recorded presence is disclosed; never private media paths or bytes.
+            "photo": {"status": "RECORDED_PRIVATE" if has_private_photo else "NOT_RECORDED"},
+            "profile": profile, "location": None,
             "outstanding_voucher": row["outstanding_voucher"],
         }
 
