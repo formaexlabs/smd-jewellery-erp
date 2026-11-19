@@ -93,7 +93,7 @@ function profileRecord(value: unknown): boolean {
     (typeof raw === 'string' && /^\d{1,12}(?:\.\d{1,4})?$/.test(raw));
   return fields.every(field => optionalText(value[field]))
     && decimal(value.gross_weight_g) && decimal(value.net_weight_g)
-    && (value.stone_count === null || (Number.isSafeInteger(value.stone_count) && (value.stone_count as number) >= 0));
+    && (value.stone_count === null || (typeof value.stone_count === 'number' && Number.isSafeInteger(value.stone_count) && value.stone_count >= 0));
 }
 function photoRecord(value: Record<string, unknown>): boolean {
   if (value.status === 'NOT_RECORDED') return true;
