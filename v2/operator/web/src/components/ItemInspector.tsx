@@ -23,7 +23,7 @@ export function ItemInspector({ item, movements }: Props) {
       <h2>{item.tag}</h2><p>{fact(profile?.category)} · {fact(profile?.design_code)}</p></div>
     <div className="inspector-photo">
       <StockPhotoPreview key={item.tag} tag={item.tag} photo={item.photo} large/>
-      <small>{item.photo.status === 'AVAILABLE' ? 'Recorded primary photograph' : 'No real photograph recorded for this piece'}</small>
+      <small>{item.photo.status === 'AVAILABLE' ? 'Recorded primary photograph' : item.photo.status === 'RECORDED_PRIVATE' ? 'Private photo recorded; preview unavailable until secure media service exists' : 'No real photograph recorded for this piece'}</small>
     </div>
     <div className="inspector-tabs" role="group" aria-label="Article detail sections">
       {(['overview','gold','diamonds','photos','movements','documents'] as const).map(name =>
