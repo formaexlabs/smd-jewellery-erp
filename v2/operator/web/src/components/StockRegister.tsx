@@ -5,7 +5,7 @@ import { formatPaise } from '../types';
 type Props = {
   stock: StockRow[];
   selectedTag: string | null;
-  onSelect: (tag: string) => void;
+  onSelect: (tag: string | null) => void;
 };
 
 export function StockRegister({ stock, selectedTag, onSelect }: Props) {
@@ -47,6 +47,11 @@ export function StockRegister({ stock, selectedTag, onSelect }: Props) {
   const pageCount = Math.max(1, Math.ceil(filtered.length / size));
   const safePage = Math.min(page, pageCount - 1);
   const visible = filtered.slice(safePage * size, (safePage + 1) * size);
+  // Keep the inspector tied to a row the operator can actually see.
+  useEffect(() => {
+    if (!visible.some(item => item.tag === selectedTag))
+      onSelect(visible[0]?.tag ?? null);
+  }, [visible, selectedTag, onSelect]);
   const updateFilter = (nextSearch: string, nextCustody: 'all'|'own'|'away') => {
     setSearch(nextSearch); setCustody(nextCustody); setPage(0);
   };
