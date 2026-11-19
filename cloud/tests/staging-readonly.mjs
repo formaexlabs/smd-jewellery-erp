@@ -1,54 +1,68 @@
-// Read-only, fail-closed Supabase staging acceptance for two isolated jewellers.
-// It signs in two disposable fixture users but NEVER creates, edits or deletes stock.
-// Stage the cloud SQL and trusted Auth memberships separately before running.
+// Strict, read-only two-business RLS staging acceptance.
+// Every negative isolation check first REQUIRES verified positive fixtures
+// visible to their rightful owner. Empty tables can never prove isolation.
 import {pathToFileURL} from 'node:url';
 import {resolve} from 'node:path';
 
-const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const LIVE_REFS=new Set(['uvdsppbrlizdlgsncnvi','efauuvcfhevoqwzuwhvo']);
-const READ_TABLES=[
- ['smd_sync_organisations','id'],
- ['smd_sync_memberships','organisation_id'],
- ['smd_sync_devices','organisation_id'],
- ['smd_sync_events','organisation_id'],
- ['smd_pilot_stock_items','organisation_id'],
- ['smd_pilot_stock_events','organisation_id']
+const TABLES=[
+ {name:'smd_sync_organisations',key:'id',fixture:'organisation'},
+ {name:'smd_sync_memberships',key:'user_id',fixture:'user'},
+ {name:'smd_sync_devices',key:'device_id',fixture:'device'},
+ {name:'smd_sync_events',key:'event_id',fixture:'auditEvent'},
+ {name:'smd_pilot_stock_items',key:'id',fixture:'stockItem'},
+ {name:'smd_pilot_stock_events',key:'event_id',fixture:'stockEvent'}
 ];
+const FIXTURE_FIELDS={
+ device:'DEVICE',auditEvent:'AUDIT_EVENT',stockItem:'STOCK_ITEM',
+ stockEvent:'STOCK_EVENT',operation:'STOCK_OPERATION'
+};
+const validId=value=>typeof value==='string'&&UUID.test(value);
 
 export function parseStagingEnv(env){
  if(env.SMD_STAGING_RUN!=='READ_ONLY_TWO_BUSINESS_TEST')
-  throw Error('Set SMD_STAGING_RUN=READ_ONLY_TWO_BUSINESS_TEST for an isolated disposable project');
- let origin;
- try{origin=new URL(env.SMD_STAGING_URL);}catch{throw Error('Invalid staging Supabase URL');}
- const host=origin.hostname.toLowerCase();
- const match=/^([a-z0-9]{20})\.supabase\.co$/.exec(host);
- if(!match||origin.protocol!=='https:'||origin.username||origin.password||
-    origin.port||origin.search||origin.hash||!['','/'].includes(origin.pathname)||
+  throw Error('Use READ_ONLY_TWO_BUSINESS_TEST on an approved disposable project');
+ let url;
+ try{url=new URL(env.SMD_STAGING_URL);}catch{throw Error('Invalid staging Supabase URL');}
+ const match=/^([a-z0-9]{20})\.supabase\.co$/.exec(url.hostname.toLowerCase());
+ if(!match||url.protocol!=='https:'||url.username||url.password||
+    url.port||url.search||url.hash||!['','/'].includes(url.pathname)||
     LIVE_REFS.has(match[1]))
-  throw Error('Refusing a non-staging, known-production, or nonstandard Supabase URL');
- const key=env.SMD_STAGING_PUBLISHABLE_KEY;
- if(typeof key!=='string'||!/^sb_publishable_[A-Za-z0-9_-]{16,}$/.test(key))
-  throw Error('Staging must use a publishable key, never a secret or service-role key');
+  throw Error('Refusing known production or nonstandard Supabase URL');
+ if(typeof env.SMD_STAGING_PUBLISHABLE_KEY!=='string'||
+    !/^sb_publishable_[A-Za-z0-9_-]{16,}$/.test(env.SMD_STAGING_PUBLISHABLE_KEY))
+  throw Error('Staging requires a publishable key, never secret/service_role');
  const orgA=env.SMD_STAGING_ORG_A,orgB=env.SMD_STAGING_ORG_B;
- if(!UUID.test(orgA||'')||!UUID.test(orgB||'')||orgA.toLowerCase()===orgB.toLowerCase())
-  throw Error('Staging requires two different valid business UUIDs');
- const makeActor=(suffix)=>{
+ if(!validId(orgA)||!validId(orgB)||orgA.toLowerCase()===orgB.toLowerCase())
+  throw Error('Staging needs two distinct existing business UUIDs');
+ const actor=(suffix,organisation)=>{
   const email=env['SMD_STAGING_USER_'+suffix+'_EMAIL'];
   const password=env['SMD_STAGING_USER_'+suffix+'_PASSWORD'];
-  if(typeof email!=='string'||email!==email.trim()||!email.includes('@')||
+  if(typeof email!=='string'||email.trim()!==email||!email.includes('@')||
      typeof password!=='string'||password.length<1)
-   throw Error('Staging user '+suffix+' needs a verified fixture email and password');
-  return {email:email.toLowerCase(),password};
+   throw Error('Staging requires a valid pre-provisioned Auth user '+suffix);
+  const fixture={organisation};
+  for(const [prop,envName] of Object.entries(FIXTURE_FIELDS)){
+   const value=env['SMD_STAGING_FIXTURE_'+suffix+'_'+envName];
+   if(!validId(value))
+    throw Error('Trusted nonempty staging fixture '+suffix+' '+envName+' is required');
+   fixture[prop]=value;
+  }
+  return {email:email.toLowerCase(),password,fixture};
  };
- const a=makeActor('A'),b=makeActor('B');
- if(a.email===b.email)throw Error('Use two distinct staging Auth users');
- return {origin:origin.origin,key,orgA,orgB,a,b};
+ const a=actor('A',orgA),b=actor('B',orgB);
+ if(a.email===b.email)throw Error('Staging Auth users must be different');
+ for(const field of Object.keys(FIXTURE_FIELDS))
+  if(a.fixture[field].toLowerCase()===b.fixture[field].toLowerCase())
+   throw Error('Fixture '+field+' must differ between the two jewellers');
+ return {origin:url.origin,key:env.SMD_STAGING_PUBLISHABLE_KEY,a,b};
 }
 
 export async function runStagingReadOnly(env=process.env,fetchImpl=fetch){
  const c=parseStagingEnv(env);
  let requests=0;
- async function request(path,{token,method='GET',body,allowDenied=false}={}){
+ async function request(path,{token=null,method='GET',body,allowDenied=false}={}){
   const headers={apikey:c.key,Accept:'application/json'};
   if(token)headers.Authorization='Bearer '+token;
   if(body!==undefined)headers['Content-Type']='application/json';
@@ -58,81 +72,115 @@ export async function runStagingReadOnly(env=process.env,fetchImpl=fetch){
   });
   requests++;
   if(allowDenied&&[401,403,404].includes(response.status))return {denied:true};
-  if(!response.ok)throw Error('Staging API validation failed at '+path.split('?')[0]+
-    ' (HTTP '+response.status+'); check migration exposure/RLS/fixture setup');
+  if(!response.ok)throw Error('Staging API failed at '+path.split('?')[0]+
+   ' (HTTP '+response.status+'); check migrations, fixtures, Data API exposure or RLS');
   let data;
   try{data=await response.json();}
-  catch{throw Error('Staging returned invalid JSON at '+path.split('?')[0]);}
+  catch{throw Error('Unexpected non-JSON staging response at '+path.split('?')[0]);}
   return {data,denied:false};
  }
  async function signIn(actor){
   const signed=await request('/auth/v1/token?grant_type=password',{
    method:'POST',body:{email:actor.email,password:actor.password}});
-  const token=signed.data?.access_token;
-  const id=signed.data?.user?.id;
-  if(typeof token!=='string'||!UUID.test(id||''))
-   throw Error('Staging Auth did not provide a verified fixture identity');
+  const token=signed.data?.access_token,id=signed.data?.user?.id;
+  if(typeof token!=='string'||!validId(id))
+   throw Error('Staging Auth did not return a valid identity');
   const verified=await request('/auth/v1/user',{token});
   if(verified.data?.id!==id||
-     String(verified.data?.email||'').toLowerCase()!==actor.email)
-   throw Error('Staging Auth user verification failed');
-  return {id,token};
+    String(verified.data?.email||'').toLowerCase()!==actor.email)
+   throw Error('Auth identity verification failed for staging fixture');
+  return {...actor,id,token};
  }
- async function rows(table,field,value,token,allowDenied=false){
-  const q=new URLSearchParams({select:field,[field]:'eq.'+value,limit:'2'});
-  const found=await request('/rest/v1/'+table+'?'+q,{token,allowDenied});
-  if(found.denied)return found;
-  if(!Array.isArray(found.data))throw Error('Non-array table response from '+table);
-  return found;
+ async function rows(table,query,token,allowDenied=false){
+  const q=new URLSearchParams({limit:'2',...query});
+  const response=await request('/rest/v1/'+table+'?'+q,{token,allowDenied});
+  if(response.denied)return response;
+  if(!Array.isArray(response.data))throw Error('Invalid staging table response: '+table);
+  return response;
  }
- const a=await signIn(c.a),b=await signIn(c.b);
- if(a.id===b.id)throw Error('Both fixtures resolved to the same cloud user');
- let assertions=0;
- for(const [actor,own,other] of [[a,c.orgA,c.orgB],[b,c.orgB,c.orgA]]){
-  const membership=await request('/rest/v1/smd_sync_memberships?'+new URLSearchParams({
-   select:'organisation_id,user_id,role,active',
-   organisation_id:'eq.'+own,user_id:'eq.'+actor.id,limit:'2'
-  }),{token:actor.token});
-  if(!Array.isArray(membership.data)||membership.data.length!==1||
-     membership.data[0].organisation_id!==own||
-     membership.data[0].user_id!==actor.id||membership.data[0].active!==true)
-   throw Error('Missing or incorrect active trusted staging membership');
-  assertions++;
-  for(const [table,field] of READ_TABLES){
-   const otherRows=await rows(table,field,other,actor.token);
-   if(otherRows.data.length!==0)
-    throw Error('CROSS-TENANT DATA EXPOSURE on '+table);
-   assertions++;
-  }
- }
- for(const [table,field] of READ_TABLES){
-  const anonymous=await rows(table,field,c.orgA,null,true);
-  if(!anonymous.denied&&anonymous.data.length!==0)
-   throw Error('ANONYMOUS DATA EXPOSURE on '+table);
-  assertions++;
- }
- for(const actor of [a,b]){
-  for(const table of ['smd_pilot_stock_operations','smd_pilot_stock_heads']){
-   const attempt=await rows(table,'organisation_id',c.orgA,actor.token,true);
-   if(!attempt.denied)
-    throw Error('Direct stock-command internal table reads must be denied: '+table);
-   assertions++;
-  }
- }
- // A read-only RPC should not reveal another jeweller's operation receipt.
- // No RECEIVE, RELOCATE, register-device, append or other mutating RPC is called.
- for(const [actor,other] of [[a,c.orgB],[b,c.orgA]]){
-  const lookup=await request('/rest/v1/rpc/smd_pilot_stock_operation_status',{
-   method:'POST',token:actor.token,allowDenied:true,
-   body:{p_organisation_id:other,p_device_id:'00000000-0000-4000-8000-000000000001',
-     p_operation_id:'00000000-0000-4000-8000-000000000002'}
+ async function operationStatus(actor,business,device,operation,allowDenied=false){
+  return request('/rest/v1/rpc/smd_pilot_stock_operation_status',{
+   method:'POST',token:actor.token,allowDenied,
+   body:{p_organisation_id:business,p_device_id:device,p_operation_id:operation}
   });
-  if(!lookup.denied&&lookup.data!==null)
-   throw Error('Cross-business stock operation lookup exposed a receipt');
+ }
+ const actors=[await signIn(c.a),await signIn(c.b)];
+ if(actors[0].id===actors[1].id)throw Error('Staging users resolve to one Auth account');
+ let assertions=0;
+
+ // POSITIVE CONTROLS FIRST: both businesses MUST contain known fixtures.
+ // Confirm each owner sees an exact protected row in every RLS table.
+ for(const actor of actors){
+  for(const table of TABLES){
+   const own=actor.fixture.organisation;
+   const witness=table.fixture==='user'?actor.id:actor.fixture[table.fixture];
+   const query={
+    select:table.name==='smd_sync_organisations'?'id':
+     'organisation_id,'+table.key+(table.fixture==='user'?',active':''),
+    [table.key]:'eq.'+witness
+   };
+   if(table.name!=='smd_sync_organisations')query.organisation_id='eq.'+own;
+   const owned=await rows(table.name,query,actor.token);
+   const valid=owned.data.length===1&&
+    owned.data[0][table.key]===witness&&
+    (table.name==='smd_sync_organisations'||
+     owned.data[0].organisation_id===own)&&
+    (table.fixture!=='user'||owned.data[0].active===true);
+   if(!valid)throw Error('MISSING POSITIVE CONTROL: '+table.name+' for owner '+actor.email);
+   assertions++;
+  }
+  const receipt=await operationStatus(actor,actor.fixture.organisation,
+   actor.fixture.device,actor.fixture.operation);
+  const r=receipt.data;
+  if(!r||r.organisationId!==actor.fixture.organisation||
+    r.operationId!==actor.fixture.operation||
+    r.eventId!==actor.fixture.stockEvent||
+    !Number.isSafeInteger(Number(r.sequence))||Number(r.sequence)<1||
+    r.pilotOnly!==true)
+   throw Error('MISSING POSITIVE CONTROL: original operation-status RPC receipt');
   assertions++;
+ }
+
+ // NEGATIVE CONTROLS: now both counterpart datasets demonstrably exist.
+ for(let i=0;i<actors.length;i++){
+  const actor=actors[i],other=actors[1-i];
+  for(const table of TABLES){
+   const field=table.name==='smd_sync_organisations'?'id':'organisation_id';
+   const result=await rows(table.name,{
+    select:field,[field]:'eq.'+other.fixture.organisation
+   },actor.token);
+   if(result.data.length!==0)
+    throw Error('CROSS-TENANT DATA EXPOSURE on '+table.name);
+   assertions++;
+  }
+  const crossed=await operationStatus(actor,other.fixture.organisation,
+   other.fixture.device,other.fixture.operation,true);
+  if(!crossed.denied&&crossed.data!==null)
+   throw Error('CROSS-TENANT OPERATION RECEIPT EXPOSURE');
+  assertions++;
+ }
+
+ for(const table of TABLES){
+  const field=table.name==='smd_sync_organisations'?'id':'organisation_id';
+  const anonymous=await rows(table.name,{
+   select:field,[field]:'eq.'+actors[0].fixture.organisation
+  },null,true);
+  if(!anonymous.denied&&anonymous.data.length!==0)
+   throw Error('ANONYMOUS DATA EXPOSURE on '+table.name);
+  assertions++;
+ }
+ for(const actor of actors){
+  for(const table of ['smd_pilot_stock_operations','smd_pilot_stock_heads']){
+   const raw=await rows(table,{
+    select:'organisation_id',organisation_id:'eq.'+actor.fixture.organisation
+   },actor.token,true);
+   if(!raw.denied)
+    throw Error('Restricted cloud operation table is directly readable: '+table);
+   assertions++;
+  }
  }
  return {passed:true,assertions,requests,
-  scope:'staging-only read-only two-business identity and tenant isolation'};
+  scope:'fixture-backed, staging-only two-business RLS and original-receipt isolation'};
 }
 
 if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).href){
