@@ -62,7 +62,7 @@ export function filterStock(items: StockRow[], filter: StockFilters): StockRow[]
     if (filter.custody === 'own' && item.custody !== 'IN_OWNERS_CUSTODY') return false;
     if (filter.custody === 'away' && item.custody !== 'WITH_PARTY') return false;
     if (filter.photo === 'missing' && item.photo.status !== 'NOT_RECORDED') return false;
-    if (filter.photo === 'available' && item.photo.status !== 'AVAILABLE') return false;
+    if (filter.photo === 'available' && item.photo.status === 'NOT_RECORDED') return false;
     const p = item.profile;
     if (!matchFacet(p?.metal, filter.metal) || !matchFacet(p?.category, filter.category)
       || !matchFacet(p?.jewellery_type, filter.jewelleryType)
