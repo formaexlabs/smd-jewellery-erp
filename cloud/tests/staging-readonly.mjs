@@ -4,7 +4,7 @@
 import {pathToFileURL} from 'node:url';
 import {resolve} from 'node:path';
 
-const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const LIVE_REFS=new Set(['uvdsppbrlizdlgsncnvi','efauuvcfhevoqwzuwhvo']);
 const TABLES=[
  {name:'smd_sync_organisations',key:'id',fixture:'organisation'},
