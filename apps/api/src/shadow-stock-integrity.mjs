@@ -70,7 +70,9 @@ export async function auditShadowStock({db,organisationId}){
    " OR p.gross_weight_g::text IS DISTINCT FROM e.snapshot->>'gross_weight_g'"+
    " OR p.deduction_weight_g::text IS DISTINCT FROM e.snapshot->>'deduction_weight_g'"+
    " OR p.net_metal_weight_g::text IS DISTINCT FROM e.snapshot->>'net_metal_weight_g'"+
-   " OR p.fine_metal_weight_g::text IS DISTINCT FROM e.snapshot->>'fine_metal_weight_g'",
+   " OR p.fine_metal_weight_g::text IS DISTINCT FROM (e.snapshot->>'fine_metal_weight_g')"+
+   " OR p.source_created_at IS DISTINCT FROM (e.snapshot->>'created_at')::timestamptz"+
+   " OR p.source_updated_at IS DISTINCT FROM (e.snapshot->>'updated_at')::timestamptz",
    [organisationId])).rows[0];
   if(verifyRow(current,'broken')!==0)
    throw Error('Shadow sync projection does not match its latest cloud events');
