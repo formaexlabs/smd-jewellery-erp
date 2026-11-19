@@ -1,13 +1,17 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {Factory,Plus,RefreshCw,ArrowRight,ShieldCheck,X,Scale,PackageCheck} from 'lucide-react';
 import './materials.css';
+import {canUseJobDetail,canApplyJobDetail,makeLotSearchParams} from './karigar-selection.mjs';
 const empty={};
 export default function KarigarCustody({api,canWrite,isAdmin,onNotice}){
  const [karigars,setKarigars]=useState([]),[jobs,setJobs]=useState([]),[lots,setLots]=useState([]),[nextCursor,setNextCursor]=useState(null);
  const [selectedId,setSelectedId]=useState(null),[detail,setDetail]=useState(null),[modal,setModal]=useState(null),[draft,setDraft]=useState(empty),[returnIssue,setReturnIssue]=useState(null);
  const [error,setError]=useState(''),[loading,setLoading]=useState(true),[busy,setBusy]=useState(false);
  const [doneFilter,setDoneFilter]=useState('OPEN');
- const sequence=useRef(0),detailSequence=useRef(0),dialogSequence=useRef(0),key=useRef(null),alive=useRef(true),selectedRef=useRef(null);
+ const [lotSearch,setLotSearch]=useState(''),[lotNextCursor,setLotNextCursor]=useState(null),
+  [lotLoading,setLotLoading]=useState(false);
+ const sequence=useRef(0),detailSequence=useRef(0),dialogSequence=useRef(0),
+  lotSequence=useRef(0),key=useRef(null),alive=useRef(true),selectedRef=useRef(null);
  selectedRef.current=selectedId;
  const filterRef=useRef(doneFilter);filterRef.current=doneFilter;
  async function loadPage(next=null){
@@ -16,33 +20,65 @@ export default function KarigarCustody({api,canWrite,isAdmin,onNotice}){
    const q=new URLSearchParams({limit:'50'});
    if(filterRef.current)q.set('status',filterRef.current);
    if(next)q.set('cursor',next);
-   const [j,k,l]=await Promise.all([
+   const [j,k]=await Promise.all([
     api('/v1/karigar/jobs?'+q),
-    api('/v1/karigars'),
-    api('/v1/bullion/lots?limit=100')
+    api('/v1/karigars')
    ]);
    if(!alive.current||id!==sequence.current)return;
    setJobs(old=>next?[...old,...j.items]:j.items);
-   setNextCursor(j.nextCursor);setKarigars(k.items);setLots(l.items);
+   setNextCursor(j.nextCursor);setKarigars(k.items);
    setError('');
   }catch(e){if(alive.current&&id===sequence.current)setError(e.message);}
   finally{if(alive.current&&id===sequence.current)setLoading(false);}
+ }
+ async function loadLots(next=null,search=lotSearch){
+  const id=++lotSequence.current;
+  setLotLoading(true);
+  try{
+   const q=makeLotSearchParams({search,cursor:next,limit:50});
+   const page=await api('/v1/bullion/lots?'+q);
+   if(!alive.current||id!==lotSequence.current)return;
+   setLots(old=>next?[...old,...page.items.filter(
+    x=>!old.some(y=>y.id===x.id))]:page.items);
+   setLotNextCursor(page.nextCursor);
+  }catch(e){if(alive.current&&id===lotSequence.current)setError(e.message);}
+  finally{if(alive.current&&id===lotSequence.current)setLotLoading(false);}
  }
  async function loadDetail(id){
   if(!id||id!==selectedRef.current)return;
   const seq=++detailSequence.current;
   try{
    const result=await api('/v1/karigar/jobs/'+id+'/reconciliation');
-   if(alive.current&&seq===detailSequence.current&&selectedRef.current===id)setDetail(result);
-  }catch(e){if(alive.current&&seq===detailSequence.current)setError(e.message);}
+   if(canApplyJobDetail({requestedJobId:id,selectedJobId:selectedRef.current,
+    requestSequence:seq,currentSequence:detailSequence.current,
+    alive:alive.current}))setDetail(result);
+  }catch(e){if(canApplyJobDetail({requestedJobId:id,
+   selectedJobId:selectedRef.current,requestSequence:seq,
+   currentSequence:detailSequence.current,alive:alive.current}))setError(e.message);}
  }
  useEffect(()=>{
   alive.current=true;loadPage();
-  return()=>{alive.current=false;sequence.current++;detailSequence.current++;dialogSequence.current++;};
+  return()=>{alive.current=false;sequence.current++;detailSequence.current++;
+   dialogSequence.current++;lotSequence.current++;};
  },[api,doneFilter]);
  useEffect(()=>{setDetail(null);loadDetail(selectedId);return()=>{detailSequence.current++;};},[api,selectedId]);
+ useEffect(()=>{
+  if(modal!=='issue')return;
+  const timer=setTimeout(()=>loadLots(null,lotSearch),220);
+  return()=>{clearTimeout(timer);lotSequence.current++;};
+ },[api,modal,lotSearch]);
+ // Keep the currently selected job identity current before React re-renders.
+ // Invalidate any older detail response and close an operation draft for a
+ // previous job so an asynchronous completion cannot target the new job.
+ function selectJob(id){
+  if(selectedRef.current===id)return;
+  selectedRef.current=id;detailSequence.current++;
+  if(modal)close();
+  setSelectedId(id);setDetail(null);setError('');
+ }
  function open(kind,issue=null){
   dialogSequence.current++;key.current=null;setError('');setReturnIssue(issue);setModal(kind);
+  if(kind==='issue'){setLotSearch('');setLots([]);setLotNextCursor(null);}
   setDraft(kind==='karigar'?{karigarCode:'',name:''}:kind==='job'?{jobCode:'',karigarId:'',description:''}
    :kind==='issue'?{lotId:'',weightG:'',reason:''}
    :kind==='return'?{weightG:'',reason:'',sameAssayConfirmed:false}
@@ -50,11 +86,21 @@ export default function KarigarCustody({api,canWrite,isAdmin,onNotice}){
       scrapWeightG:'0',scrapCode:'',scrapLocation:'',lossWeightG:'0',reason:''}
    :{reason:''});
  }
- function close(){dialogSequence.current++;setModal(null);setReturnIssue(null);setError('');setDraft(empty);key.current=null;}
+ function close(){dialogSequence.current++;lotSequence.current++;
+  setModal(null);setReturnIssue(null);setError('');setDraft(empty);key.current=null;}
  function change(k,v){key.current=null;setDraft(p=>({...p,[k]:v}));}
  async function submit(e){
   e.preventDefault();if(busy)return;
-  const seq=dialogSequence.current;setBusy(true);setError('');
+  const seq=dialogSequence.current;
+  const actionJobId=selectedRef.current;
+  const jobBound=['issue','return','reconcile','produce','qc'].includes(modal);
+  // The issue/job version shown by the form must refer to the SAME job as
+  // the URL being posted; never mix job A's details with job B's endpoint.
+  if(jobBound&&!canUseJobDetail(actionJobId,detail?.job?.id)){
+   setError('The selected job changed. Close this form and reopen the correct job.');
+   return;
+  }
+  setBusy(true);setError('');
   const keyValue=key.current??(key.current=crypto.randomUUID());
   let path,body;
   if(modal==='karigar'){path='/v1/karigars';body=draft;}
@@ -62,7 +108,7 @@ export default function KarigarCustody({api,canWrite,isAdmin,onNotice}){
   if(modal==='issue'){
    const lot=lots.find(x=>x.id===draft.lotId);
    if(!lot){setBusy(false);setError('Select a metal source lot');return;}
-   path='/v1/karigar/jobs/'+selectedId+'/issues';
+   path='/v1/karigar/jobs/'+actionJobId+'/issues';
    body={lotId:lot.id,expectedLotVersion:lot.row_version,
     expectedJobVersion:detail.job.row_version,weightG:draft.weightG,reason:draft.reason};
   }
@@ -72,7 +118,7 @@ export default function KarigarCustody({api,canWrite,isAdmin,onNotice}){
     reason:draft.reason,sameAssayConfirmed:draft.sameAssayConfirmed};
   }
   if(modal==='reconcile'){
-   path='/v1/karigar/jobs/'+selectedId+'/reconcile';
+   path='/v1/karigar/jobs/'+actionJobId+'/reconcile';
    body={expectedJobVersion:detail.job.row_version,reason:draft.reason};
   }
   if(modal==='produce'){
@@ -94,7 +140,9 @@ export default function KarigarCustody({api,canWrite,isAdmin,onNotice}){
    if(seq===dialogSequence.current)close();
    onNotice('Karigar material custody recorded with an audit trail.');
    await loadPage();
-   if(selectedId)await loadDetail(selectedId);
+   // An async action for A must never reload A over newly selected B.
+   if(actionJobId&&selectedRef.current===actionJobId)
+    await loadDetail(actionJobId);
   }catch(e){if(alive.current&&seq===dialogSequence.current)setError(e.message);}
   finally{if(alive.current)setBusy(false);}
  }
@@ -109,7 +157,7 @@ export default function KarigarCustody({api,canWrite,isAdmin,onNotice}){
    <div className="panel karigar-panel"><div className="panel-top"><div><span className="eyebrow">WORK ORDER REGISTER</span><h3>Custody jobs</h3></div><Factory size={20}/></div>
     <div className="table-tools"><select value={doneFilter} aria-label="Filter jobs" onChange={e=>setDoneFilter(e.target.value)}><option value="OPEN">Open jobs</option><option value="RECONCILED">Reconciled jobs</option><option value="">All jobs</option></select><button className="btn subtle" onClick={()=>{loadPage();if(selectedRef.current)loadDetail(selectedRef.current);}} disabled={loading}><RefreshCw size={15}/> Refresh</button></div>
     {error&&!modal&&<div className="error" role="alert">{error}</div>}
-    <div className="karigar-jobs-list">{jobs.map(j=><button className={'karigar-job-row '+(selectedId===j.id?'active':'')} key={j.id} onClick={()=>setSelectedId(j.id)}>
+    <div className="karigar-jobs-list">{jobs.map(j=><button className={'karigar-job-row '+(selectedId===j.id?'active':'')} key={j.id} onClick={()=>selectJob(j.id)}>
       <div><strong>{j.job_code}</strong><small>{j.karigar_name} · {j.description}</small></div><span className={'karigar-status '+(j.status==='RECONCILED'?'done':'')}>{j.status==='OPEN'?'Open':'Reconciled'}</span>
     </button>)}
     {!jobs.length&&!loading&&<div className="karigar-empty"><Factory size={24}/><strong>No jobs in this view</strong><p>Start by adding a karigar and creating a custody job.</p></div>}
@@ -162,7 +210,22 @@ export default function KarigarCustody({api,canWrite,isAdmin,onNotice}){
     {modal==='job'&&<><label>Work order code<input required maxLength={64} value={draft.jobCode} onChange={e=>change('jobCode',e.target.value)} placeholder="WIP-2026-0001"/></label>
       <label>Assign to karigar<select required value={draft.karigarId} onChange={e=>change('karigarId',e.target.value)}><option value="">Select registered karigar</option>{karigars.filter(k=>k.active).map(k=><option value={k.id} key={k.id}>{k.karigar_code} · {k.name}</option>)}</select></label>
       <label>Purpose / work description<textarea required minLength={4} maxLength={240} rows={3} value={draft.description} onChange={e=>change('description',e.target.value)} placeholder="Workshop instructions and custody purpose"/></label></>}
-    {modal==='issue'&&<><label>Available bullion lot<select value={draft.lotId} required onChange={e=>change('lotId',e.target.value)}><option value="">Choose a lot</option>{lots.filter(l=>Number(l.available_weight_g)>0).map(l=><option value={l.id} key={l.id}>{l.lot_code} · {l.metal} {l.purity_permille}‰ · {l.available_weight_g} g</option>)}</select></label>
+    {modal==='issue'&&<>
+      <label>Search source lots by code or location
+       <input value={lotSearch} maxLength={120}
+        onChange={e=>{setLotSearch(e.target.value);
+         lotSequence.current++;setLots([]);setLotNextCursor(null);
+         key.current=null;setDraft(p=>({...p,lotId:''}));}}
+        placeholder="Search all recorded lots"/>
+      </label>
+      <label>Available bullion lot<select value={draft.lotId} required onChange={e=>change('lotId',e.target.value)}><option value="">Choose a lot</option>{lots.filter(l=>Number(l.available_weight_g)>0).map(l=><option value={l.id} key={l.id}>{l.lot_code} · {l.metal} {l.purity_permille}‰ · {l.available_weight_g} g</option>)}</select></label>
+      <div className="material-source-pagination">
+       <small>{lotLoading?'Loading source lots…':lots.length+' source lots loaded'}</small>
+       {lotNextCursor&&<button type="button" className="btn subtle"
+        disabled={lotLoading} onClick={()=>loadLots(lotNextCursor,lotSearch)}>
+        Load more source lots <ArrowRight size={15}/>
+       </button>}
+      </div>
       <label>Weight to issue (g)<input required inputMode="decimal" value={draft.weightG} onChange={e=>change('weightG',e.target.value)} placeholder="10.000"/></label>
       <label>Issue reason / receipt acknowledgement<textarea required minLength={8} maxLength={300} rows={3} value={draft.reason} onChange={e=>change('reason',e.target.value)} placeholder="Physical weight handed over and custody confirmed"/></label></>}
     {modal==='return'&&<><div className="item-context"><Scale size={21}/><div><strong>{returnIssue?.lot_code}</strong><span>{returnIssue?.outstanding_g} g outstanding · same metal and assay</span></div></div>

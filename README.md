@@ -172,3 +172,20 @@ This is **not** production multi-device stock sync. No customer Supabase
 tables have been modified, and local pending requests still do not change
 real jewellery stock or accounting. All new SQL/RLS, two-device concurrency,
 power-loss recovery and Windows tests remain release blockers.
+
+## Karigar custody screen reliability (development branch)
+
+The Karigar production screen now treats job identity and response order as
+financial safety checks. A late response for an earlier selected job cannot
+replace the active job's custody details, and a job-bound action must match
+the selected job's reconciliation ID before submission.
+
+The bullion source selector now searches by lot code/storage location and
+supports the API's cursor continuation rather than silently dropping source
+lots beyond the first page. Stale search results cannot remain selected
+after the filter changes. Pure selection/cursor regression tests are in
+`apps/operator/test/karigar-selection.test.mjs`.
+
+**Not verified on a Windows installer**: actual React build, keyboard/scroll
+behavior and tests against a disposable PostgreSQL dataset with 101+ lots
+remain release gates. Production remains untouched.

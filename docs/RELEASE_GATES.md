@@ -117,3 +117,19 @@ Current status: foundation phase. A login and working internal inventory registe
       transition PENDING to BLOCKED or ACKED
 - [ ] Run the new desktop reconciliation tests and disposable PostgreSQL
       integration; complete a real Windows/Electron build and restart test
+
+## Karigar operator-screen release blockers — custody integrity
+
+- [ ] Start recording an issue for job A, then select job B while A's
+      request is in flight; neither A's reconciliation response nor the
+      submitted form state may overwrite B's selected detail
+- [ ] Open an issue form for job A, switch to job B, and verify no action
+      can combine job A's version/details with job B's issue endpoint
+- [ ] Create at least 101 distinct bullion source lots; confirm the
+      karigar Issue metal dialog can search by code/location and reach
+      lots beyond the first page through the server's `nextCursor`
+- [ ] Search source lots while a previous page is loading; ensure the
+      old lot selection is cleared, stale responses are ignored, and
+      the current result/version must be explicitly reselected
+- [ ] Run `apps/operator/test/karigar-selection.test.mjs` and compile
+      the actual React/Vite Windows operator build before merging
