@@ -213,17 +213,26 @@ export async function flushPilotStock({db,cloud,session,isActive=()=>true,limit=
     return {suspended:true,reason:'CLOUD_ACCESS_UNAVAILABLE',
       operationId:item.operation_id,acked,blocked,retried,pilotOnly:true};
    }
-   const retry=transient(error);
+   if(transient(error)){
+    // A timeout / connection loss may happen AFTER Supabase COMMIT.
+    // The durable SMD_OUTCOME_UNCONFIRMED marker must survive untouched.
+    // Automatic resubmission (even with the same operation ID) is forbidden
+    // until the original receipt is confirmed by read-only reconciliation.
+    return {suspended:true,reason:'UNCONFIRMED_CLOUD_OUTCOME',
+     operationId:item.operation_id,acked,blocked,retried,pilotOnly:true};
+   }
+   // A definite 4xx rejection (not authentication or ambiguous transport)
+   // is recorded for operator review. 409 is a confirmed version conflict.
    const seconds=Math.min(900,2**Math.min(10,Number(item.attempts||0)+1));
    const result=await db.query(
     'UPDATE smd_cloud_stock_command_outbox SET attempts=attempts+1,'+
     'state=$6,last_error=$7,next_attempt_at=now()+($8::int*interval \'1 second\') '+
     'WHERE organisation_id=$1 AND local_user_id=$2 AND cloud_user_id=$3 '+
-    "AND device_id=$4 AND operation_id=$5 AND state='PENDING'",
-    [...actor,item.operation_id,retry?'PENDING':'BLOCKED',
-      String(error?.message||'Cloud command not accepted').slice(0,400),seconds]);
-   if(result.rowCount!==1)throw Error('Queued pilot command changed while retrying');
-   if(retry){retried++;break;} // Avoid hammering cloud when offline.
+    "AND device_id=$4 AND operation_id=$5 AND state='PENDING' "+
+    "AND last_error LIKE 'SMD_OUTCOME_UNCONFIRMED:%'",
+    [...actor,item.operation_id,'BLOCKED',
+      String(error?.message||'Cloud command rejected').slice(0,400),seconds]);
+   if(result.rowCount!==1)throw Error('Queued pilot command changed while recording rejection');
    blocked++;
   }
  }
