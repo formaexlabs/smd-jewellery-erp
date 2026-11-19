@@ -12,6 +12,19 @@
 - The JSON export serializes rupee amounts as **exact paise strings**, and the UI uses `BigInt`, not floating-point math, to format book costs.
 - No mutation buttons or live AI. This UI does not issue stock, receive return, upload photos, post accounts, verify subscriptions or talk to Cloudflare.
 
+## Market-informed modern SMD shell (visual milestone only)
+
+The isolated operator preview carries the existing feature contracts forward under a restrained **SMD midnight-ink / jade / brushed-brass** design, guided by publicly documented Mumbai jewellery trade workflows, not copied vendor UI code. It retains only two workspaces, with Stock/Jangad as real working modules.
+
+- Navigation uses consistent SMD numbering, readable active states and a compact fixed rail. The first screen remains the stock register, not a dashboard of decorative cards.
+- A small factual stock-context strip reads the same validated fictional snapshot: tagged articles, items in owner's custody, with parties, outstanding Jangad and photo gaps. It is **not** a booked financial statement or live count.
+- Tag photographs precede identity in the stock register; photo+tag stay sticky when wide tables scroll. The right inspector remains contextual. There are no fabricated merchandise images.
+- Three-level sorting is summarised in a one-click disclosure so the operator sees stock higher in the viewport; full options are available on demand. Advanced gold and diamond filters remain a separate clearly labelled disclosure.
+- Palette is defined in `v2/DESIGN.md`: dark SMD ink `#122D3A`, interaction emerald `#16685D`, brushed brass `#AF854D`, low-glare neutral canvas `#F4F7F5`.
+- **No new real modules** were created by this design pass. Manufacturing, diamond parcels, Rojmel/metal accounting, rate fixing, print hardware and secure photos still require their own validated data-and-workflow milestones.
+
+Visual release checklist: Windows 1440px, 1280px, 900px, 390px, 200% display scaling, keyboard-only sorting/filtering, sticky identity, clear warning states, no horizontal document overflow and no misleading financial totals. Until this passes, the visual PR stays draft.
+
 ## Native Windows evaluation
 
 Run under a normal non-administrator PowerShell, from the repository checkout:
