@@ -12,9 +12,14 @@ const dated=value=>{
 export default function LocalAccounting({api,principal}){
  const [snapshot,setSnapshot]=useState(null),[error,setError]=useState('');
  const [loading,setLoading]=useState(false),[revision,setRevision]=useState(0);
- const canRead=principal?.role==='ADMIN';
+ const organisationId=principal?.organisation_id??null;
+ const userId=principal?.user_id??null;
+ const canRead=principal?.role==='ADMIN'&&!!organisationId&&!!userId;
  useEffect(()=>{
-  if(!canRead){setSnapshot(null);return;}
+  // Clear the previous identity's balances before initiating a new request.
+  // The root also remounts this panel for each organisation+user pair.
+  setSnapshot(null);
+  if(!canRead){setLoading(false);setError('');return;}
   let valid=true;
   setLoading(true);setError('');
   api('/v1/accounting/local-ledger?limit=50')
@@ -29,7 +34,7 @@ export default function LocalAccounting({api,principal}){
    .catch(e=>{if(valid){setSnapshot(null);setError(e.message);}})
    .finally(()=>{if(valid)setLoading(false);});
   return()=>{valid=false;};
- },[api,canRead,revision]);
+ },[api,canRead,organisationId,userId,revision]);
  let accounts=[];
  let balancesValid=true;
  if(snapshot){
