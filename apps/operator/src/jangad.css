@@ -1,0 +1,30 @@
+/* Local-only Jangad custody register in the Windows operator workspace. */
+.jangad-workbench{display:grid;gap:18px;min-width:0}
+.jangad-safety{display:flex;align-items:flex-start;gap:12px;
+ background:#f3f6fa;border:1px solid #dfe6ef;border-radius:14px;
+ padding:14px 17px;color:#3a495d;font-size:13px;line-height:1.55}
+.jangad-safety svg{flex-shrink:0;margin-top:1px}
+.jangad-sub{display:block;font-size:12px;margin-top:4px;
+ color:#718093;font-weight:400}
+.jangad-error{padding:10px 16px;color:#963930;background:#fff3f1;
+ margin:8px 14px;border-radius:10px;font-size:13px}
+.jangad-empty{padding:26px 18px;text-align:center;color:#718093;
+ font-size:13px}
+.jangad-details{padding:22px;min-width:0}
+.jangad-detail-heading{display:flex;justify-content:space-between;
+ align-items:flex-start;gap:16px;margin-bottom:18px}
+.jangad-detail-heading h2{font-size:23px;letter-spacing:-.5px;margin:7px 0 4px}
+.jangad-detail-heading p{margin:0;color:#64748b;font-size:13px}
+.jangad-counts{display:flex;align-items:center;flex-wrap:wrap;
+ gap:12px;margin:0 0 18px}
+.jangad-counts span{display:inline-flex;align-items:center;gap:7px;
+ font-size:13px;color:#455368;background:#f2f5fa;border-radius:10px;
+ padding:9px 13px}
+.jangad-counts strong{color:#18253a;font-size:16px}
+.jangad-footnote{font-size:12px;line-height:1.5;
+ color:#657389;margin:17px 0 0}
+@media(max-width:800px){
+ .jangad-detail-heading{flex-direction:column}
+ .jangad-details{padding:14px}
+ .jangad-safety{padding:12px}
+}
