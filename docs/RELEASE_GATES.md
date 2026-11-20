@@ -426,3 +426,23 @@ This is not evidence of safe remote logout after forced shutdown.
       purchase/sale/jangad source documents, dual metal/INR balancing,
       GST/tax reporting, audit review, backup/restore and authoritative
       Supabase synchronization have passed actual acceptance.
+
+## Tag-level stock and Jangad history — acceptance
+
+- [ ] Against disposable PostgreSQL with migrations 001–010, prove an
+      issued tag has exactly one custody-issue history event, a verified
+      returned tag has one issue and one return, and an outstanding piece
+      has no return event.
+- [ ] Prove Jangad return never adds a second `RECEIVED` event or a
+      fabricated sale/INR posting. Preserve original recorded stock
+      measurements, original voucher identity and exact source actor.
+- [ ] Prove a second business cannot read either the issued piece's
+      history or its party and voucher metadata through stock history.
+- [ ] On Windows confirm the stock-history panel labels Jangad issue,
+      return, ordinary relocation and receipt separately, and safely
+      marks invalid source evidence unverified.
+- [ ] Switch business and operator identities during a pending history or
+      accounting request; old-tenant cached details must never appear in
+      the new session.
+- [ ] Benchmark item-history lookups after realistic business volumes and
+      confirm the tenant-first item-history index is used.
