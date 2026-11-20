@@ -3,6 +3,7 @@
 // A caller must supply a verified local principal; membership is locked and
 // revalidated in the SAME transaction before a journal can be written.
 import {createCanonicalPosting} from './canonical-posting.mjs';
+import {isDeepStrictEqual} from 'node:util';
 
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export class LedgerConflict extends Error {
@@ -73,7 +74,7 @@ export async function postIsolatedLocalLedger({db,principal,command}){
    if(prior.rowCount!==1||!prior.rows[0]?.sealed)
     fail('Ledger operation has an unconfirmed outcome');
    if(prior.rows[0].fingerprint!==fingerprint||
-      JSON.stringify(prior.rows[0].canonical)!==JSON.stringify(c))
+      !isDeepStrictEqual(prior.rows[0].canonical,c))
     fail('Operation ID was used with different journal content');
    await cx.query('COMMIT');began=false;
    return {...receipt(c,fingerprint),replayed:true};
