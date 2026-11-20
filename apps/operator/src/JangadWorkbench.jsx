@@ -11,9 +11,10 @@ export default function JangadWorkbench({api}){
  const [q,setQ]=useState(''),[state,setState]=useState('OPEN');
  const [items,setItems]=useState([]),[nextCursor,setNextCursor]=useState(null);
  const [detail,setDetail]=useState(null),[error,setError]=useState('');
+ const [reconciliation,setReconciliation]=useState(null);
  const [listLoading,setListLoading]=useState(false),[detailLoading,setDetailLoading]=useState(false);
  const [revision,setRevision]=useState(0);
- const listEpoch=useRef(0),detailEpoch=useRef(0);
+ const listEpoch=useRef(0),detailEpoch=useRef(0),reconEpoch=useRef(0);
  const queryRef=useRef({q:'',state:'OPEN'});
  queryRef.current={q,state};
  const fetchPage=useCallback(async(cursor=null)=>{
@@ -37,6 +38,14 @@ export default function JangadWorkbench({api}){
   const timer=setTimeout(()=>fetchPage(),q?250:0);
   return ()=>{clearTimeout(timer);++listEpoch.current;++detailEpoch.current;};
  },[q,state,revision,fetchPage]);
+ useEffect(()=>{
+  const epoch=++reconEpoch.current;
+  setReconciliation(null);
+  api('/v1/jangad/reconciliation').then(data=>{
+   if(epoch===reconEpoch.current)setReconciliation(data);
+  }).catch(e=>{if(epoch===reconEpoch.current)setError(e.message);});
+  return ()=>{++reconEpoch.current;};
+ },[api,revision]);
  async function inspect(id){
   const epoch=++detailEpoch.current;
   setDetail(null);setDetailLoading(true);setError('');
@@ -56,6 +65,25 @@ export default function JangadWorkbench({api}){
    <span>This register is local-only. It does not confirm cloud sync, payment, sale,
     signature, photograph or GST posting. Issued pieces remain owned but are not available stock.</span>
   </div>
+  {reconciliation&&<section className="panel jangad-reconciliation"
+    aria-label="Verified local Jangad custody totals">
+   <div className="jangad-counts">
+    <span>Originally issued <strong>{reconciliation.issued}</strong></span>
+    <span>Accepted returns <strong>{reconciliation.returned}</strong></span>
+    <span>Still out <strong>{reconciliation.outstanding}</strong></span>
+   </div>
+   <div className="jangad-metal-grid">
+    {reconciliation.metals.map(m=><div className="jangad-metal" key={m.metal}>
+     <strong>{m.metal.toLowerCase()} · {m.pieces} pieces</strong>
+     <span>Gross {grams(m.grossWeightG)}</span>
+     <span>Net {grams(m.netMetalWeightG)}</span>
+     <span>Fine {grams(m.fineMetalWeightG)}</span>
+    </div>)}
+   </div>
+   <p className="jangad-footnote">Exact measured weights of outstanding custody,
+    grouped by metal. These are owned physical pieces, not available-to-sell
+    stock or an accounting balance.</p>
+  </section>}
   <div className="panel inventory-panel">
    <div className="table-tools">
     <div className="search-field"><Search size={18}/>
