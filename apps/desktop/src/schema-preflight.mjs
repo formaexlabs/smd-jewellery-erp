@@ -32,6 +32,7 @@ export const CUSTODY_TRIGGERS=Object.freeze([
  // Exact PostgreSQL tgtype bits: ROW=1, BEFORE=2, INSERT=4,
  // DELETE=8, UPDATE=16. Missing or replaced guards must block startup.
  ['smd_jangad_active_items','smd_jangad_active_integrity',31],
+ ['smd_jangad_active_items','smd_jangad_bump_stock_version',13],
  ['smd_jangad_issue_lines','smd_jangad_capture_stock_snapshot',7],
  ['smd_jangad_issue_lines','smd_jangad_issue_reserve',5],
  ['inventory_items','smd_jangad_block_reserved_stock_edits',27],
