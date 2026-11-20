@@ -4,6 +4,7 @@ import {spawn} from 'node:child_process';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {assertDisposableDatabaseUrl} from '../apps/api/test/helpers/test-database-url.mjs';
+import {probeDisposablePostgres} from './postgres-readiness.mjs';
 
 export const POSTGRES_INTEGRATION_FILES=Object.freeze([
  'bootstrap-lock.integration.test.mjs',
@@ -15,9 +16,35 @@ export const POSTGRES_INTEGRATION_FILES=Object.freeze([
  'stones.integration.test.mjs'
 ]);
 
-export function assertPostgresTapAccepted(tap,exitCode){
+// Code-reviewed business integration cases actually touching PostgreSQL.
+// Node 22 can label an EMPTY test file as a passing file-level test.
+// An unregistered source-only test must not meet this required case contract.
+export const POSTGRES_REQUIRED_CASES=Object.freeze({
+ 'bootstrap-lock.integration.test.mjs':
+  'two PostgreSQL clients cannot hold the same bootstrap lock simultaneously',
+ 'cloud-stock-outbox.integration.test.mjs':
+  'SQL pilot queue: immutable original payload, matching identity and one-way acknowledgements',
+ 'inventory.integration.test.mjs':
+  'end-to-end receipt, idempotency, row locks, tenant isolation, immutable history, and controlled void',
+ 'isolated-local-ledger.integration.test.mjs':
+  'transactional local ledger, idempotency, inter-tenant FK and DB immutability',
+ 'manufacturing.integration.test.mjs':
+  'manufacturing: conserved source grams, quarantined scrap, admin variance and QC gate',
+ 'materials.integration.test.mjs':
+  'Source metal is conserved through jewellery, karigar issue and partial return',
+ 'stones.integration.test.mjs':
+  'stone packets conserve carats and pieces through split/merge/relocate with tenant and version controls'
+});
+export function assertPostgresTapAccepted(tap,exitCode,fileName){
  if(typeof tap!=='string'||!Number.isInteger(exitCode))
   throw Error('Missing PostgreSQL test process result');
+ if(!Object.hasOwn(POSTGRES_REQUIRED_CASES,fileName)||
+    !POSTGRES_INTEGRATION_FILES.includes(fileName))
+  throw Error('Unknown pinned PostgreSQL integration file');
+ const requiredCase=POSTGRES_REQUIRED_CASES[fileName];
+ const registered=[...tap.matchAll(/^# Subtest: (.+)\r?$/gm)].map(x=>x[1].trim());
+ if(!registered.includes(requiredCase))
+  throw Error('Required database integration case did not execute: '+fileName);
  const numbers=new Map();
  for(const [,name,value] of tap.matchAll(/^# (tests|pass|fail|cancelled|skipped|todo) ([0-9]+)\s*$/gm)){
   if(numbers.has(name))throw Error('Duplicated PostgreSQL TAP summary: '+name);
@@ -26,9 +53,9 @@ export function assertPostgresTapAccepted(tap,exitCode){
  for(const name of ['tests','pass','fail','cancelled','skipped','todo'])
   if(!numbers.has(name))throw Error('Missing PostgreSQL TAP summary: '+name);
  const tests=numbers.get('tests');
- // Every subprocess runs EXACTLY one pinned file. Requiring at least one
- // real test prevents a missing, empty, or silently disabled file from
- // inheriting success from unrelated integration files.
+ // Every subprocess runs one pinned file and must report the reviewed
+ // named integration case. Node's file-level test for an EMPTY source
+ // can produce tests=1/pass=1, so numerical TAP counts alone are unsafe.
  if(exitCode!==0||tests<1||
     numbers.get('pass')!==tests||numbers.get('fail')!==0||
     numbers.get('cancelled')!==0||numbers.get('skipped')!==0||
@@ -43,11 +70,19 @@ export function assertPostgresTapAccepted(tap,exitCode){
 }
 
 export async function runPostgresAcceptance({
- env=process.env,spawnImpl=spawn,timeoutMs=180000
+ env=process.env,spawnImpl=spawn,timeoutMs=180000,
+ probeImpl=probeDisposablePostgres
 }={}){
  const url=assertDisposableDatabaseUrl(env.SMD_TEST_DATABASE_URL);
  if(!Number.isSafeInteger(timeoutMs)||timeoutMs<1000||timeoutMs>300000)
   throw Error('Invalid PostgreSQL integration timeout');
+ // A passing mock or a zero-work source-only TAP result is not database
+ // acceptance. Confirm the actual test database on loopback, with all
+ // nine local migrations' required tables installed, BEFORE any suite runs.
+ const verified=await probeImpl(url);
+ if(verified?.database!=='smd_erp_test'||verified.loopbackVerified!==true||
+    verified.requiredSchemaPresent!==true)
+  throw Error('Disposable PostgreSQL readiness proof missing; installer blocked');
  const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
  // Node's TAP reporter shows test names, not necessarily the source
  // filename. A combined test process cannot prove that all seven pinned
@@ -92,7 +127,7 @@ export async function runPostgresAcceptance({
    });
   });
   try{
-   const result=assertPostgresTapAccepted(raw.output,raw.exitCode);
+   const result=assertPostgresTapAccepted(raw.output,raw.exitCode,name);
    total+=result.total;
    verifiedSuites++;
   }catch(error){
