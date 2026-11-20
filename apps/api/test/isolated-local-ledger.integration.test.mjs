@@ -11,20 +11,27 @@ if(!url){
  test('isolated ledger requires disposable local PostgreSQL smd_erp_test',{
   skip:'No SMD_TEST_DATABASE_URL — real database triggers NOT exercised'},()=>{});
 }else{
- const {Pool}=await import('pg');
+ const [{Pool},{default:argon2}]=await Promise.all([
+  import('pg'),import('argon2')]);
+ process.env.DATABASE_URL=url;
+ process.env.SMD_ALLOWED_ORIGIN='http://localhost:5173';
+ process.env.SMD_TEST_MODE='1';
+ const {app,db:apiDb}=await import('../src/server.mjs');
  const pool=new Pool({connectionString:url,max:6,statement_timeout:10000});
  const fresh=()=>randomUUID();
  async function createBusiness(){
   const organisationId=(await pool.query(
    'INSERT INTO organisations(name) VALUES($1) RETURNING id',
    ['SMD test ledger '+fresh()])).rows[0].id;
+  const email='ledger-'+fresh()+'@example.invalid';
+  const password='disposable-ledger-only-pass-321';
   const actorId=(await pool.query(
    'INSERT INTO users(email,password_hash) VALUES($1,$2) RETURNING id',
-   ['ledger-'+fresh()+'@example.invalid','isolated-test-no-login'])).rows[0].id;
+   [email,await argon2.hash(password)])).rows[0].id;
   await pool.query(
    "INSERT INTO memberships(organisation_id,user_id,role) VALUES($1,$2,'ADMIN')",
    [organisationId,actorId]);
-  return {organisationId,actorId,principal:{
+  return {organisationId,actorId,email,password,principal:{
    organisation_id:organisationId,user_id:actorId}};
  }
  async function account(org,code,unit='INR_PAISE'){
@@ -164,6 +171,38 @@ if(!url){
      'fingerprint,canonical) VALUES($1,$2,$3,$4,\'ACCOUNTING\',\'TEST\',$5,$6::jsonb)',
      [x.organisationId,fresh(),x.actorId,fresh(),'0'.repeat(64),'{}']),
     /cannot commit before sealing/i);
-  }finally{await pool.end();}
+  // Verify authenticated, administrator-only local accounting reads against
+  // committed PostgreSQL postings, including two-business isolation.
+  const login=async who=>{
+   const res=await app.inject({method:'POST',url:'/v1/auth/login',
+    payload:{email:who.email,password:who.password}});
+   assert.equal(res.statusCode,200,res.body);
+   return res.json().token;
+  };
+  const aToken=await login(x),bToken=await login(y);
+  const ledgerGet=token=>app.inject({method:'GET',
+   url:'/v1/accounting/local-ledger?limit=50',
+   headers:{authorization:'Bearer '+token}});
+  const xView=await ledgerGet(aToken);
+  assert.equal(xView.statusCode,200,xView.body);
+  assert.equal(xView.json().readOnly,true);
+  assert.equal(xView.json().cloudConfirmed,false);
+  const accountBalances=new Map(xView.json().accounts.map(v=>[
+   v.accountId,v.balanceAtoms]));
+  assert.equal(accountBalances.get(a),'250100');
+  assert.equal(accountBalances.get(b),'-250100');
+  assert.equal(xView.json().postings.length,2);
+  const yView=await ledgerGet(bToken);
+  assert.equal(yView.statusCode,200,yView.body);
+  assert.deepEqual(yView.json().accounts.map(v=>v.accountId),[foreign]);
+  assert.equal(yView.json().accounts[0].balanceAtoms,'0');
+  assert.equal(yView.json().postings.length,0);
+  const wrongOrg=await app.inject({method:'GET',
+   url:'/v1/accounting/local-ledger?organisationId='+y.organisationId,
+   headers:{authorization:'Bearer '+aToken}});
+  assert.equal(wrongOrg.statusCode,400);
+  assert.equal((await app.inject({method:'GET',
+   url:'/v1/accounting/local-ledger'})).statusCode,401);
+  }finally{await app.close();await apiDb.end();await pool.end();}
  });
 }
