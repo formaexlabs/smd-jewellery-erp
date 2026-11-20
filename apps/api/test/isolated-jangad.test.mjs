@@ -50,6 +50,8 @@ test('Jangad issues forbid duplicate tags, sparse input, invalid version and cro
   {organisationId:'not-a-uuid'},
   {actorId:'00000000-0000-0000-0000-000000000000'},
   {voucherCode:'bad lower case'},
+  {voucherCode:1234},
+  {voucherCode:false},
   {purpose:'SALE'},
   {note:'short'},
   {dueAt:'not-a-date'},
