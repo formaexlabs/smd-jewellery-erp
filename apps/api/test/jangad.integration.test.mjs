@@ -121,6 +121,20 @@ if(!url){
    assert.equal(otherSummary.statusCode,200,otherSummary.body);
    assert.equal(otherSummary.json().on_jangad.item_count,0);
    assert.equal(otherSummary.json().totals.item_count,1);
+   const listOpen=await get(tokenA,'/v1/jangad/vouchers?state=OPEN');
+   assert.equal(listOpen.statusCode,200,listOpen.body);
+   assert.ok(listOpen.json().items.some(v=>v.id===cmd.voucherId&&
+    v.issued===50&&v.outstanding===50));
+   const originalDetail=await get(tokenA,'/v1/jangad/vouchers/'+cmd.voucherId);
+   assert.equal(originalDetail.statusCode,200,originalDetail.body);
+   assert.equal(originalDetail.json().lines.length,50);
+   assert.equal(originalDetail.json().lines.filter(x=>x.custody_state==='OUTSTANDING').length,50);
+   assert.equal(originalDetail.json().salesPosted,false);
+   const otherDetail=await get(tokenB,'/v1/jangad/vouchers/'+cmd.voucherId);
+   assert.equal(otherDetail.statusCode,404);
+   const otherList=await get(tokenB,'/v1/jangad/vouchers?state=ALL');
+   assert.equal(otherList.statusCode,200,otherList.body);
+   assert.equal(otherList.json().items.some(v=>v.id===cmd.voucherId),false);
    assert.equal(issued.replayed,false);
    assert.equal(issued.revenuePosted,false);
    assert.equal(issued.ledgerPosted,false);
@@ -194,6 +208,10 @@ if(!url){
    const partialAway=await get(tokenA,'/v1/inventory?status=ON_JANGAD');
    assert.equal(partialAway.statusCode,200,partialAway.body);
    assert.equal(partialAway.json().items.length,5);
+   const partialDetail=await get(tokenA,'/v1/jangad/vouchers/'+cmd.voucherId);
+   assert.equal(partialDetail.statusCode,200,partialDetail.body);
+   assert.equal(partialDetail.json().voucher.outstanding,5);
+   assert.equal(partialDetail.json().lines.filter(x=>x.custody_state==='RETURNED').length,45);
    const historical=await db.query(
     "SELECT stock_snapshot->>'fineMetalWeightG' AS fine "+
     'FROM smd_jangad_issue_lines WHERE organisation_id=$1 '+
