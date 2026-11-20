@@ -172,3 +172,27 @@ test('this initial ledger writer cannot execute stock, karigar or invoice comman
   /Only isolated ACCOUNTING/);
  assert.equal(x.stats().opened,0);
 });
+
+test('two independent INR and fine-gold journals remain balanced in one atomic posting',async()=>{
+ const x=fixture();
+ const goldIn=U(8),goldOut=U(9);
+ x.accounts.set(goldIn,{id:goldIn,unit:'GOLD_FINE_MG',active:true,row_version:0});
+ x.accounts.set(goldOut,{id:goldOut,unit:'GOLD_FINE_MG',active:true,row_version:0});
+ const doc=request();
+ doc.expectedVersions.push(
+  {entityKind:'LEDGER_ACCOUNT',entityId:goldIn,version:0},
+  {entityKind:'LEDGER_ACCOUNT',entityId:goldOut,version:0}
+ );
+ doc.lines.push(
+  {accountId:goldIn,unit:'GOLD_FINE_MG',deltaAtoms:'9165'},
+  {accountId:goldOut,unit:'GOLD_FINE_MG',deltaAtoms:'-9165'}
+ );
+ const result=await postIsolatedLocalLedger({
+  db:x.db,principal,command:doc
+ });
+ assert.equal(result.linesCount,4);
+ assert.equal(x.saved.get(op).sealed,true);
+ for(const id of [a,b,goldIn,goldOut])
+  assert.equal(x.accounts.get(id).row_version,1);
+ assert.equal(x.trace.filter(x=>x.sql.includes('INSERT INTO smd_ledger_lines')).length,4);
+});
