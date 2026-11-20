@@ -86,7 +86,7 @@ CREATE INDEX smd_jangad_returns_voucher_idx
 -- immutable return. Direct SQL must not delete an outstanding reservation
 -- or recreate one after its recorded return.
 CREATE FUNCTION smd_jangad_active_integrity() RETURNS trigger
-LANGUAGE plpgsql AS $
+LANGUAGE plpgsql AS $$
 BEGIN
  IF TG_OP='UPDATE' THEN
   RAISE EXCEPTION 'Jangad active custody reservation cannot be modified';
@@ -105,7 +105,7 @@ BEGIN
    RAISE EXCEPTION 'Cannot release Jangad custody without an immutable return';
  END IF;
  RETURN OLD;
-END $;
+END $$;
 CREATE TRIGGER smd_jangad_active_integrity
  BEFORE INSERT OR UPDATE OR DELETE ON smd_jangad_active_items
  FOR EACH ROW EXECUTE FUNCTION smd_jangad_active_integrity();
@@ -121,7 +121,7 @@ CREATE TRIGGER smd_jangad_returns_immutable
 -- Preserve original measured jewellery attributes at the issue timestamp.
 -- This is captured from the locked inventory row, not trusted caller JSON.
 CREATE FUNCTION smd_jangad_capture_stock_snapshot() RETURNS trigger
-LANGUAGE plpgsql AS $
+LANGUAGE plpgsql AS $$
 DECLARE source_item record;
 BEGIN
  SELECT id,tag_code,row_version,status,category,metal,purity_permille,
@@ -146,7 +146,7 @@ BEGIN
   'location',source_item.location
  );
  RETURN NEW;
-END $;
+END $$;
 CREATE TRIGGER smd_jangad_capture_stock_snapshot
  BEFORE INSERT ON smd_jangad_issue_lines FOR EACH ROW
  EXECUTE FUNCTION smd_jangad_capture_stock_snapshot();
@@ -195,13 +195,13 @@ CREATE TRIGGER smd_jangad_block_reserved_stock_edits
 -- A forged directly-inserted "already sealed" voucher must never bypass
 -- the balance/source and active-reservation checks on the seal transition.
 CREATE FUNCTION smd_jangad_voucher_insert_guard() RETURNS trigger
-LANGUAGE plpgsql AS $
+LANGUAGE plpgsql AS $$
 BEGIN
  IF NEW.sealed THEN
   RAISE EXCEPTION 'New Jangad vouchers must begin unsealed';
  END IF;
  RETURN NEW;
-END $;
+END $$;
 CREATE TRIGGER smd_jangad_voucher_insert_guard
  BEFORE INSERT ON smd_jangad_vouchers FOR EACH ROW
  EXECUTE FUNCTION smd_jangad_voucher_insert_guard();
