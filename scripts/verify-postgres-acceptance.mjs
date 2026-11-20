@@ -11,6 +11,7 @@ export const POSTGRES_INTEGRATION_FILES=Object.freeze([
  'cloud-stock-outbox.integration.test.mjs',
  'inventory.integration.test.mjs',
  'isolated-local-ledger.integration.test.mjs',
+ 'jangad.integration.test.mjs',
  'manufacturing.integration.test.mjs',
  'materials.integration.test.mjs',
  'stones.integration.test.mjs'
@@ -28,6 +29,8 @@ export const POSTGRES_REQUIRED_CASES=Object.freeze({
   'end-to-end receipt, idempotency, row locks, tenant isolation, immutable history, and controlled void',
  'isolated-local-ledger.integration.test.mjs':
   'transactional local ledger, idempotency, inter-tenant FK and DB immutability',
+ 'jangad.integration.test.mjs':
+  'Jangad: 50 issued, 45 returned, 5 outstanding, no sale, tenant isolation and immutable reservations',
  'manufacturing.integration.test.mjs':
   'manufacturing: conserved source grams, quarantined scrap, admin variance and QC gate',
  'materials.integration.test.mjs':
