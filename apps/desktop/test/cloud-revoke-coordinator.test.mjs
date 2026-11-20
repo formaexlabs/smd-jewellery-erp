@@ -88,3 +88,57 @@ test('cloud re-pairing cannot silently clear an active Auth session',async()=>{
  assert.equal(x.stats().attempts,0);
  assert.equal((await x.coordinator.revokeCurrent()).revoked,true);
 });
+
+test('local logout during cloud sign-in is refused until pairing can finish safely',async()=>{
+ let releaseLogin;
+ const wait=new Promise(resolve=>{releaseLogin=resolve;});
+ let connected=false,revoked=0;
+ const cloud={
+  signIn:async()=>{await wait;connected=true;return {id:user,email};},
+  membership:async()=>({organisation_id:org,user_id:user,role:'ADMIN',active:true}),
+  registerDevice:async()=>true,disconnect:()=>{connected=false;},
+  revokeCurrentSession:async()=>{revoked++;connected=false;return {revoked:true};},
+  get connected(){return connected;},
+  changes:async()=>[],append:async()=>({sequence:1})
+ };
+ const db={query:async sql=>{
+  if(sql.includes('SELECT device_id,cloud_user_id'))return {rows:[]};
+  if(sql.includes('SELECT m.active AS member_active'))
+   return {rows:[{member_active:true,role:'ADMIN',user_active:true,email}]};
+  if(sql.includes('SELECT id,payload,attempts'))return {rows:[]};
+  if(sql.includes('SELECT cursor FROM smd_sync_bindings'))
+   return {rows:[{cursor:0}]};
+  return {rowCount:1,rows:[]};
+ }};
+ const coordinator=createSyncCoordinator({db,cloud,intervalMs:120000});
+ const linking=coordinator.link(local,{email,password:'fixture-only'});
+ await assert.rejects(coordinator.revokeCurrent(),/pairing is still in progress/);
+ releaseLogin();
+ await linking;
+ await new Promise(resolve=>setTimeout(resolve,0));
+ assert.equal((await coordinator.revokeCurrent()).revoked,true);
+ assert.equal(revoked,1);
+});
+test('failed cloud membership pairing preserves credentials until explicit revocation retry',async()=>{
+ let connected=false,attempts=0;
+ const cloud={
+  signIn:async()=>{connected=true;return {id:user,email};},
+  membership:async()=>null,
+  registerDevice:async()=>true,
+  disconnect:()=>{connected=false;},
+  get connected(){return connected;},
+  revokeCurrentSession:async()=>{
+   attempts++;
+   if(attempts===1)throw Error('network unavailable');
+   connected=false;return {revoked:true};
+  }
+ };
+ const coordinator=createSyncCoordinator({
+  db:{query:async()=>({rows:[]})},cloud,intervalMs:120000});
+ await assert.rejects(coordinator.link(local,{email,password:'fixture'}),
+  /secure server logout not confirmed/);
+ assert.equal(connected,true,'Do not abandon the Auth token after failed revoke');
+ assert.equal((await coordinator.revokeCurrent()).revoked,true);
+ assert.equal(connected,false);
+ assert.equal(attempts,2);
+});
