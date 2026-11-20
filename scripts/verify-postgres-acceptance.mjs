@@ -26,7 +26,10 @@ export function assertPostgresTapAccepted(tap,exitCode){
  for(const name of ['tests','pass','fail','cancelled','skipped','todo'])
   if(!numbers.has(name))throw Error('Missing PostgreSQL TAP summary: '+name);
  const tests=numbers.get('tests');
- if(exitCode!==0||tests<POSTGRES_INTEGRATION_FILES.length||
+ // Every subprocess runs EXACTLY one pinned file. Requiring at least one
+ // real test prevents a missing, empty, or silently disabled file from
+ // inheriting success from unrelated integration files.
+ if(exitCode!==0||tests<1||
     numbers.get('pass')!==tests||numbers.get('fail')!==0||
     numbers.get('cancelled')!==0||numbers.get('skipped')!==0||
     numbers.get('todo')!==0)
@@ -46,37 +49,62 @@ export async function runPostgresAcceptance({
  if(!Number.isSafeInteger(timeoutMs)||timeoutMs<1000||timeoutMs>300000)
   throw Error('Invalid PostgreSQL integration timeout');
  const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
- const files=POSTGRES_INTEGRATION_FILES.map(name=>
-  'apps/api/test/'+name);
- const raw=await new Promise((resolve,reject)=>{
-  const child=spawnImpl(process.execPath,[
-   '--test','--test-reporter=tap','--test-concurrency=1',...files
-  ],{cwd:root,env:{...env,SMD_TEST_DATABASE_URL:url},
-    windowsHide:true,timeout:timeoutMs});
-  let output='',size=0;
-  const collect=chunk=>{
-   size+=chunk.length;
-   if(size>2*1024*1024){
-    child.kill();reject(Error('PostgreSQL test output exceeded safe size'));
-    return;
-   }
-   output+=chunk.toString('utf8');
-  };
-  child.stdout.on('data',collect);
-  child.stderr.on('data',collect);
-  child.once('error',reject);
-  child.once('close',(code,signal)=>{
-   if(signal||!Number.isInteger(code))
-    reject(Error('PostgreSQL tests terminated before completion'));
-   else resolve({output,exitCode:code});
+ // Node's TAP reporter shows test names, not necessarily the source
+ // filename. A combined test process cannot prove that all seven pinned
+ // files actually executed if six files happen to contain >=7 tests.
+ // Run each pinned file separately and reject an empty/skipped result.
+ let total=0,verifiedSuites=0;
+ for(const name of POSTGRES_INTEGRATION_FILES){
+  const file='apps/api/test/'+name;
+  const raw=await new Promise((resolve,reject)=>{
+   let settled=false;
+   const stopWith=error=>{
+    if(settled)return;
+    settled=true;
+    try{child.kill();}catch{}
+    reject(error);
+   };
+   let child;
+   try{
+    child=spawnImpl(process.execPath,[
+     '--test','--test-reporter=tap','--test-concurrency=1',file
+    ],{cwd:root,env:{...env,SMD_TEST_DATABASE_URL:url},
+      windowsHide:true,timeout:timeoutMs});
+   }catch(error){reject(Error('PostgreSQL test process could not start'));return;}
+   let output='',size=0;
+   const collect=chunk=>{
+    size+=chunk.length;
+    if(size>2*1024*1024){
+     stopWith(Error('PostgreSQL test output exceeded safe size'));
+     return;
+    }
+    if(!settled)output+=chunk.toString('utf8');
+   };
+   child.stdout.on('data',collect);
+   child.stderr.on('data',collect);
+   child.once('error',()=>stopWith(Error('PostgreSQL test process failed')));
+   child.once('close',(code,signal)=>{
+    if(settled)return;
+    settled=true;
+    if(signal||!Number.isInteger(code))
+     reject(Error('PostgreSQL tests terminated before completion'));
+    else resolve({output,exitCode:code});
+   });
   });
- });
- try{return assertPostgresTapAccepted(raw.output,raw.exitCode);}
- catch(error){
-  // A test failure might expose a connection string or credentials in
-  // stack traces. Never print raw test output to the acceptance console.
-  throw Error(error.message);
+  try{
+   const result=assertPostgresTapAccepted(raw.output,raw.exitCode);
+   total+=result.total;
+   verifiedSuites++;
+  }catch(error){
+   // Never print TAP output: a database client may include connection
+   // metadata or credentials in a rejected query's stack trace.
+   throw Error('PostgreSQL suite '+name+' NOT ACCEPTED: '+error.message);
+  }
  }
+ return Object.freeze({
+  database:'smd_erp_test',total,passed:total,failed:0,skipped:0,
+  cancelled:0,verifiedSuites,disposableOnly:true
+ });
 }
 if(process.argv[1]&&
  path.resolve(process.argv[1])===fileURLToPath(import.meta.url)){
