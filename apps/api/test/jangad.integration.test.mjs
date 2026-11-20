@@ -1,0 +1,140 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+import {assertDisposableDatabaseUrl} from './helpers/test-database-url.mjs';
+import {issueIsolatedJangad,returnIsolatedJangadItem,readIsolatedJangadVoucher}
+ from '../src/isolated-jangad.mjs';
+
+// Source, photography and accounting are not yet integrated into a public UI.
+// This suite mutates only an explicitly opted-in disposable loopback database.
+const url=process.env.SMD_TEST_DATABASE_URL;
+if(url)assertDisposableDatabaseUrl(url);
+if(!url){
+ test('Jangad integration requires a disposable local PostgreSQL database',{
+  skip:'No local smd_erp_test; real database Jangad triggers NOT verified'},()=>{});
+}else{
+ const {Pool}=await import('pg');
+ const db=new Pool({connectionString:url,max:6,statement_timeout:20000});
+ const fresh=()=>randomUUID();
+ const createBusiness=async()=>{
+  const org=(await db.query('INSERT INTO organisations(name) VALUES($1) RETURNING id',
+   ['SMD disposable Jangad '+fresh()])).rows[0].id;
+  const actor=(await db.query('INSERT INTO users(email,password_hash) VALUES($1,$2) RETURNING id',
+   ['jangad-'+fresh()+'@example.invalid','disposable-nonlogin-hash'])).rows[0].id;
+  await db.query("INSERT INTO memberships(organisation_id,user_id,role) VALUES($1,$2,'ADMIN')",[org,actor]);
+  const party=(await db.query('INSERT INTO smd_jangad_parties('+
+   'organisation_id,party_code,display_name,created_by) VALUES($1,$2,$3,$4) RETURNING id',
+   [org,'PARTY-'+fresh().slice(0,10).toUpperCase(),'Synthetic exhibition party',actor])).rows[0].id;
+  return {org,actor,party,principal:{organisation_id:org,user_id:actor}};
+ };
+ const item=async(x,n,tagCode='JANGAD-'+n+'-'+fresh().slice(0,8).toUpperCase())=>{
+  const r=await db.query('INSERT INTO inventory_items('+
+   'organisation_id,tag_code,description,category,metal,purity_permille,'+
+   'gross_weight_g,deduction_weight_g,location,created_by) '+
+   "VALUES($1,$2,'Disposable tagged piece','Rings','GOLD',916.0,10.000,1.000,'Vault A',$3) "+
+   'RETURNING id,tag_code,row_version',
+   [x.org,tagCode,x.actor]);
+  return r.rows[0];
+ };
+ const issue=(x,items,extra={})=>({
+  schema:'SMD_JANGAD_ISSUE_V1',organisationId:x.org,voucherId:fresh(),
+  voucherCode:'JA-'+fresh().slice(0,10).toUpperCase(),
+  actorId:x.actor,partyId:x.party,purpose:'EXHIBITION',dueAt:null,
+  note:'Synthetic exhibition custody with no charge',
+  lines:items.map(it=>({itemId:it.id,tagCode:it.tag_code,
+   expectedVersion:it.row_version})),...extra
+ });
+ const returning=(x,command,stockItem,extra={})=>({
+  schema:'SMD_JANGAD_RETURN_V1',organisationId:x.org,
+  operationId:fresh(),voucherId:command.voucherId,itemId:stockItem.id,
+  actorId:x.actor,condition:'GOOD',
+  note:'Good condition verified synthetic custody return',...extra
+ });
+ test('Jangad: 50 issued, 45 returned, 5 outstanding, no sale, tenant isolation and immutable reservations',async()=>{
+  try{
+   assert.equal((await db.query('SELECT current_database() AS name')).rows[0].name,'smd_erp_test');
+   const r=await db.query("SELECT to_regclass('public.smd_jangad_vouchers') AS vouchers,"+
+    "to_regclass('public.smd_jangad_returns') AS returns");
+   assert.ok(r.rows[0].vouchers&&r.rows[0].returns,
+    'Apply local-only migration 010 to disposable PostgreSQL first');
+   const a=await createBusiness(),b=await createBusiness();
+   const pieces=[];
+   for(let n=0;n<50;n++)pieces.push(await item(a,n));
+   // The same tag may belong to a different business, never the same owner.
+   const foreign=await item(b,0,pieces[0].tag_code);
+   const cmd=issue(a,pieces);
+   const issued=await issueIsolatedJangad({db,principal:a.principal,command:cmd});
+   assert.equal(issued.issued,50);
+   assert.equal(issued.replayed,false);
+   assert.equal(issued.revenuePosted,false);
+   assert.equal(issued.ledgerPosted,false);
+   assert.equal(issued.cloudConfirmed,false);
+   const replay=await issueIsolatedJangad({db,principal:a.principal,command:cmd});
+   assert.equal(replay.replayed,true);
+   await assert.rejects(
+    issueIsolatedJangad({db,principal:a.principal,
+     command:{...cmd,note:'Different source voucher description'}}),
+    /different source/);
+   await assert.rejects(
+    db.query("UPDATE inventory_items SET location='Tray B' "+
+     'WHERE organisation_id=$1 AND id=$2',[a.org,pieces[46].id]),
+    /issued on Jangad/);
+   await assert.rejects(
+    issueIsolatedJangad({db,principal:a.principal,
+     command:issue(a,[pieces[46]])}),
+    /duplicate key|unique constraint|smd_jangad_active_items/i);
+   await assert.rejects(
+    issueIsolatedJangad({db,principal:a.principal,
+     command:issue(a,[foreign])}),
+    /missing or cross-business stock/);
+   for(let n=0;n<45;n++){
+    const event=returning(a,cmd,pieces[n]);
+    const returned=await returnIsolatedJangadItem({
+     db,principal:a.principal,command:event});
+    assert.equal(returned.returned,1);
+    assert.equal(returned.replayed,false);
+    if(n===0){
+     const same=await returnIsolatedJangadItem({
+      db,principal:a.principal,command:event});
+     assert.equal(same.replayed,true);
+     await assert.rejects(returnIsolatedJangadItem({
+      db,principal:a.principal,command:{...event,note:'Changed source note'}}),
+      /different source/);
+     await assert.rejects(returnIsolatedJangadItem({
+      db,principal:a.principal,command:returning(a,cmd,pieces[n])}),
+      /duplicate key|unique constraint|active issued custody/);
+    }
+   }
+   const tally=await readIsolatedJangadVoucher({
+    db,principal:a.principal,voucherId:cmd.voucherId});
+   assert.equal(tally.issued,50);
+   assert.equal(tally.returned,45);
+   assert.equal(tally.outstanding,5);
+   const other=await readIsolatedJangadVoucher({
+    db,principal:b.principal,voucherId:cmd.voucherId});
+   assert.equal(other,null);
+   const active=await db.query(
+    'SELECT count(*)::int AS outstanding FROM smd_jangad_active_items '+
+    'WHERE organisation_id=$1 AND voucher_id=$2',[a.org,cmd.voucherId]);
+   assert.equal(active.rows[0].outstanding,5);
+   const journals=await db.query(
+    'SELECT count(*)::int AS total FROM smd_ledger_postings WHERE organisation_id=$1',
+    [a.org]);
+   assert.equal(journals.rows[0].total,0,'Zero-charge Jangad must not post money');
+   await assert.rejects(db.query('DELETE FROM smd_jangad_issue_lines '+
+    'WHERE organisation_id=$1 AND voucher_id=$2',[a.org,cmd.voucherId]),
+    /immutable/);
+   await assert.rejects(db.query(
+    "UPDATE smd_jangad_returns SET note='Tampered' "+
+    'WHERE organisation_id=$1 AND voucher_id=$2',[a.org,cmd.voucherId]),
+    /immutable/);
+   const [one,two]=await Promise.allSettled(
+    [returning(a,cmd,pieces[45]),returning(a,cmd,pieces[45])].map(command=>
+     returnIsolatedJangadItem({db,principal:a.principal,command})));
+   assert.equal([one,two].filter(x=>x.status==='fulfilled').length,1);
+   assert.equal([one,two].filter(x=>x.status==='rejected').length,1);
+   assert.equal((await readIsolatedJangadVoucher({
+    db,principal:a.principal,voucherId:cmd.voucherId})).outstanding,4);
+  }finally{await db.end();}
+ });
+}
