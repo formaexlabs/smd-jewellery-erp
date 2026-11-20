@@ -83,3 +83,21 @@ the guarded PowerShell installer path now require the strict no-skips
 `test:postgres:acceptance` gate, running each pinned integration file
 separately. Eight isolated release-gate tests pass; the actual PostgreSQL
 suites remain unexecuted in the current environment.
+
+## Next complete business operation: Jangad → accounting
+
+The next targeted increase in product progress is **not** another
+standalone table or isolated test helper. It is the operator-usable,
+tenant-scoped source-to-settlement scenario in
+`docs/JANGAD_TO_ACCOUNTING_ACCEPTANCE.md`: 50 individually tagged
+pieces issued for zero charge on one Jangad, 45 safely returned, five
+reconciled outstanding, and explicit separate metal/INR accounting for
+any later authorized sale. This includes immutable vouchers, tag-level
+photo evidence, partial returns, duplicate/replay concurrency protection,
+zero-charge semantics, exact unit conservation, two-business isolation,
+Windows hardware, offline replay and authenticated cloud sync.
+
+**The score is unchanged at approximately 25%** until those workflows
+are actually implemented and verified against disposable PostgreSQL,
+Supabase staging and Windows. Development-only SQL and mock tests alone
+do not count as accepted product functionality.
