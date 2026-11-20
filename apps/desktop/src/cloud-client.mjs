@@ -118,7 +118,10 @@ export function createCloudClient(config,{fetchImpl=fetch,timeoutMs=12000}={}){
   async revokeCurrentSession(){
    if(!session)return {revoked:false,reason:'NO_CLOUD_SESSION'};
    const generation=sessionGeneration;
-   const token=await ensure();
+   // Use the ORIGINAL unrotated access JWT for lost-ACK proof. A
+   // proactive refresh can fail after Auth session deletion even while
+   // that original JWT is still valid for a read-only status lookup.
+   const token=session.access_token;
    if(generation!==sessionGeneration)throw Error('Cloud account changed during sign-out');
    let verifiedBy='auth-204';
    try{
