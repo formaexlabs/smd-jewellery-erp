@@ -280,8 +280,18 @@ app.post('/v1/auth/change-password',{preHandler:authenticate,config:{rateLimit:{
 app.get('/v1/inventory/summary',{preHandler:authenticate},async(req)=>{
   // Both dashboard aggregates share a single PostgreSQL statement snapshot.
   const result=await db.query(`WITH available AS MATERIALIZED (
-    SELECT category,metal,gross_weight_g,fine_metal_weight_g
-    FROM inventory_items WHERE organisation_id=$1 AND status='AVAILABLE'
+    SELECT i.category,i.metal,i.gross_weight_g,i.fine_metal_weight_g
+    FROM inventory_items i
+    WHERE i.organisation_id=$1 AND i.status='AVAILABLE'
+      AND NOT EXISTS (
+        SELECT 1 FROM smd_jangad_active_items custody
+        WHERE custody.organisation_id=i.organisation_id
+          AND custody.item_id=i.id
+      )
+  ), custody AS (
+    SELECT count(*)::int AS item_count
+    FROM smd_jangad_active_items j
+    WHERE j.organisation_id=$1
   ), totals AS (
     SELECT count(*)::int AS item_count,
       COALESCE(sum(gross_weight_g) FILTER (WHERE metal='GOLD'),0)::text AS gold_gross_g,
@@ -300,7 +310,8 @@ app.get('/v1/inventory/summary',{preHandler:authenticate},async(req)=>{
   )
   SELECT to_jsonb(totals.*) AS totals,
     (SELECT coalesce(jsonb_agg(to_jsonb(c.*) ORDER BY c.pieces DESC,c.category),'[]'::jsonb)
-     FROM top_categories c) AS categories
+     FROM top_categories c) AS categories,
+    (SELECT to_jsonb(custody.*) FROM custody) AS on_jangad
   FROM totals`,[req.principal.organisation_id]);
   return result.rows[0];
 });
@@ -309,12 +320,22 @@ app.get('/v1/inventory',{preHandler:authenticate},async(req)=>{
     q:z.string().trim().max(120).optional(),
     category:z.string().trim().max(64).optional(),
     metal:z.enum(['GOLD','SILVER','PLATINUM']).optional(),
-    status:z.enum(['AVAILABLE','VOIDED','QC_HOLD']).default('AVAILABLE'),
+    status:z.enum(['AVAILABLE','ON_JANGAD','VOIDED','QC_HOLD']).default('AVAILABLE'),
     limit:z.coerce.number().int().min(1).max(100).default(50),
     cursor:z.string().max(220).optional()
   }).parse(req.query);
-  const values=[req.principal.organisation_id,params.status];
+  const values=[req.principal.organisation_id,
+    params.status==='ON_JANGAD'?'AVAILABLE':params.status];
   let where='organisation_id=$1 AND status=$2';
+  // Custody is a physical availability overlay, not a change of ownership
+  // or a fabricated inventory status mutation.
+  const custodyPredicate=`EXISTS (
+    SELECT 1 FROM smd_jangad_active_items j
+    WHERE j.organisation_id=inventory_items.organisation_id
+      AND j.item_id=inventory_items.id
+  )`;
+  if(params.status==='AVAILABLE')where+=' AND NOT '+custodyPredicate;
+  if(params.status==='ON_JANGAD')where+=' AND '+custodyPredicate;
   if(params.q){
     const term='%'+params.q.replace(/[!%_]/g,c=>'!'+c)+'%';
     values.push(term);
@@ -336,7 +357,9 @@ app.get('/v1/inventory',{preHandler:authenticate},async(req)=>{
   values.push(params.limit+1);
   const result=await db.query(`SELECT id,tag_code,description,category,metal,purity_permille,
     gross_weight_g,deduction_weight_g,net_metal_weight_g,fine_metal_weight_g,
-    location,status,row_version,created_at,
+    location,
+    CASE WHEN ${custodyPredicate} THEN 'ON_JANGAD' ELSE status END AS status,
+    row_version,created_at,
     to_char(created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cursor_created_at
     FROM inventory_items
     WHERE ${where} ORDER BY created_at DESC,id DESC LIMIT $${values.length}`,values);
