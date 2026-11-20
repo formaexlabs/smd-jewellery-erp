@@ -80,6 +80,35 @@ CREATE TABLE smd_jangad_returns (
 CREATE INDEX smd_jangad_returns_voucher_idx
  ON smd_jangad_returns(organisation_id,voucher_id,returned_at DESC);
 
+-- Active reservations are derived from issued history minus an actual
+-- immutable return. Direct SQL must not delete an outstanding reservation
+-- or recreate one after its recorded return.
+CREATE FUNCTION smd_jangad_active_integrity() RETURNS trigger
+LANGUAGE plpgsql AS $
+BEGIN
+ IF TG_OP='UPDATE' THEN
+  RAISE EXCEPTION 'Jangad active custody reservation cannot be modified';
+ END IF;
+ IF TG_OP='INSERT' THEN
+  IF EXISTS(SELECT 1 FROM smd_jangad_returns
+    WHERE organisation_id=NEW.organisation_id AND voucher_id=NEW.voucher_id
+      AND item_id=NEW.item_id) THEN
+   RAISE EXCEPTION 'Already returned Jangad piece cannot be reserved again';
+  END IF;
+  RETURN NEW;
+ END IF;
+ IF NOT EXISTS(SELECT 1 FROM smd_jangad_returns
+    WHERE organisation_id=OLD.organisation_id AND voucher_id=OLD.voucher_id
+      AND item_id=OLD.item_id) THEN
+   RAISE EXCEPTION 'Cannot release Jangad custody without an immutable return';
+ END IF;
+ RETURN OLD;
+END $;
+CREATE TRIGGER smd_jangad_active_integrity
+ BEFORE INSERT OR UPDATE OR DELETE ON smd_jangad_active_items
+ FOR EACH ROW EXECUTE FUNCTION smd_jangad_active_integrity();
+
+
 CREATE TRIGGER smd_jangad_issues_immutable
  BEFORE UPDATE OR DELETE ON smd_jangad_issue_lines
  FOR EACH ROW EXECUTE FUNCTION smd_block_posted_changes();
