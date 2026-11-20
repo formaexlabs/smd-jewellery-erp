@@ -63,7 +63,7 @@ The Windows sync loop checks current local operator membership, account status
 and email and current Supabase membership on every cycle; previously captured
 roles do not grant permanent access. Cancelled logins and session refresh must
 not resurrect or swap cloud identities. A local account switch disconnects
-the cloud pairing. The historical event uploader is identified as a
+the cloud pairing only after a server-acknowledged local-scope Auth logout. Forced offline shutdown is best-effort and cannot guarantee remote revocation. The historical event uploader is identified as a
 `relay_user_id`, not the original stock actor.
 
 The connected SMD project's existing Supabase Auth security advisor flagged
