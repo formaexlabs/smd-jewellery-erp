@@ -50,7 +50,7 @@ export function canonicalJangadIssue(input){
   'actorId','partyId','purpose','dueAt','note','lines']);
  if(input.schema!=='SMD_JANGAD_ISSUE_V1')
   throw Error('Unsupported Jangad issue protocol');
- if(!CODE.test(input.voucherCode??''))
+ if(typeof input.voucherCode!=='string'||!CODE.test(input.voucherCode))
   throw Error('Invalid Jangad voucher code');
  if(!['SAMPLE','EXHIBITION','APPROVAL'].includes(input.purpose))
   throw Error('Invalid Jangad purpose');
