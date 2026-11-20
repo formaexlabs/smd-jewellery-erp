@@ -36,7 +36,7 @@ export default function KarigarCustody({api,canWrite,isAdmin,onNotice}){
   const seq=++karigarSequence.current;
   setKarigarLoading(true);
   try{
-   const q=new URLSearchParams({limit:'100'});
+   const q=new URLSearchParams({limit:'100',activeOnly:'true'});
    if(search.trim())q.set('q',search.trim());
    if(next)q.set('cursor',next);
    const result=await api('/v1/karigars?'+q);
