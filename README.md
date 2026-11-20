@@ -379,3 +379,17 @@ and limitations: `docs/P2_JANGAD_LOCAL_SLICE.md`.
 ## Jangad inventory availability (draft-only)
 
 The local inventory summary now excludes pieces with active Jangad custody reservations from physically **available** counts and metal weights; its separate `on_jangad.item_count` records outstanding pieces. Inventory search can filter `status=ON_JANGAD` as a computed read-side state; underlying ownership, stored stock status, measured metal and acquisition cost are unchanged. The new Windows Jangad custody panel provides **read-only** committed voucher/partial-return detail. It cannot issue, accept, sign, photograph, sell or settle custody. This requires local migration 010 and its triggers, so the desktop fails closed if the full 001–010 schema is missing. The read-side code and integration tests have not passed real PostgreSQL/Windows acceptance; do not use for customer operations.
+
+### Custody concurrency and local-only mutation pilot
+
+Draft migration 010 now writes the stock row's version on each Jangad
+issue and return, and locks that row before allowing reservation creation
+after an earlier return. This protects against stale
+`REPEATABLE READ` updates and concurrent return/reinsert races; those
+real PostgreSQL cases are pinned in the disposable integration suite but
+have **not yet been executed**. The three `/v1/jangad/pilot/*`
+mutation endpoints are disabled unless the test process explicitly opts
+in and uses the dedicated loopback `smd_erp_test`. They are not Windows
+operator functionality or customer release approval. The end-user Jangad
+panel remains read-only until the photo-backed signed-custody workflow,
+financial settlement and cloud authentication are completed.
