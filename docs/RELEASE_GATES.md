@@ -344,3 +344,22 @@ server-side logout, and retains the issued Auth token on failure. Manual
 local-only coordinator disconnect rejects an active Auth session. Ten
 targeted coordinator regression cases pass in an isolated harness.
 This is not evidence of safe remote logout after forced shutdown.
+
+## Isolated Jangad custody milestone (draft; not enabled)
+
+- [x] Add migration 010 with immutable per-business Jangad issue/return
+      records, exclusive tag reservations, inventory edit interlocks,
+      one-time sealing, no pre-sealed inserts and deferred must-seal checks
+- [x] Add internal-only deterministic issue/return writer and read-only
+      custody count; seven source-validation/rollback cases passed in an
+      isolated JavaScript harness
+- [x] Add eighth, named disposable PostgreSQL integration suite covering
+      50 issued / 45 returned / 5 outstanding, idempotency, tenant isolation,
+      direct SQL tampering, zero sale and simultaneous returns
+- [ ] **Execute** migrations 001–010 against a fresh disposable local
+      PostgreSQL server and run all eight real integration suites without
+      skipped tests; migration 010 has NOT been executed here
+- [ ] Build source photos/party vouchers/QC and show Jangad custody in ALL
+      stock read/relocate/void screens before enabling Jangad operations
+- [ ] Integrate independent exact metal/INR source-voucher accounting,
+      Supabase cross-tenant cloud sync, Windows hardware and backup/restore
