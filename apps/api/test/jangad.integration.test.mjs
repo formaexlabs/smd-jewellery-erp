@@ -80,6 +80,10 @@ if(!url){
      'WHERE organisation_id=$1 AND id=$2',[a.org,pieces[46].id]),
     /issued on Jangad/);
    await assert.rejects(
+    db.query('DELETE FROM smd_jangad_active_items '+
+     'WHERE organisation_id=$1 AND item_id=$2',[a.org,pieces[46].id]),
+    /Cannot release Jangad custody without an immutable return/);
+   await assert.rejects(
     issueIsolatedJangad({db,principal:a.principal,
      command:issue(a,[pieces[46]])}),
     /duplicate key|unique constraint|smd_jangad_active_items/i);
@@ -105,6 +109,10 @@ if(!url){
       /duplicate key|unique constraint|active issued custody/);
     }
    }
+   await assert.rejects(db.query(
+    'INSERT INTO smd_jangad_active_items(organisation_id,item_id,voucher_id) '+
+    'VALUES($1,$2,$3)',[a.org,pieces[0].id,cmd.voucherId]),
+    /Already returned Jangad piece/);
    const tally=await readIsolatedJangadVoucher({
     db,principal:a.principal,voucherId:cmd.voucherId});
    assert.equal(tally.issued,50);
