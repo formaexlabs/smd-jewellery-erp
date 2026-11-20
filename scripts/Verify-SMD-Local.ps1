@@ -10,6 +10,11 @@ param(
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
+# Fail BEFORE running npm builds or Windows packaging if the mandatory
+# real-database acceptance gate has not been requested.
+if ($BuildInstaller -and -not $RequireDatabase) {
+    throw "Building an SMD installer requires -RequireDatabase and zero-skipped PostgreSQL acceptance."
+}
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 Set-Location $repo
 if (-not (Test-Path (Join-Path $repo 'package.json'))) {
@@ -82,9 +87,6 @@ Run-Npm 'test:operator'
 Run-Npm 'test:staging:guards' # Mock-based; never logs into Supabase.
 Run-Npm 'build'
 if ($BuildInstaller) {
-    if (-not $RequireDatabase) {
-        throw "Use -RequireDatabase before -BuildInstaller so database integration tests are not silently skipped."
-    }
     Run-Npm 'desktop:win'
     Write-Host "Unsigned developer installer built locally; still requires Windows install/uninstall, backup/restore and two-device tests."
 }
