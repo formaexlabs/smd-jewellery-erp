@@ -1,7 +1,7 @@
 // Read-only local accounting register. It uses an isolated PostgreSQL
 // repeatable-read snapshot and NEVER claims to reconcile Supabase or real stock.
 // The ADMIN membership is rechecked within the same snapshot as all balances.
-const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export async function readIsolatedLocalLedger({
  db,principal,limit=50
