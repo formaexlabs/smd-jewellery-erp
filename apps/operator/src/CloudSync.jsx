@@ -209,6 +209,14 @@ export default function CloudSync({token,principal,api}){
        <div className="cloud-actions"><button className="btn primary" disabled={working||status.busy} onClick={manual}><RefreshCw size={16}/>{working?'Checking…':'Sync audit notices now'}</button>
         <button className="btn subtle" disabled={working} onClick={disconnect}>Disconnect</button></div>
       </div>
+     :status?.pendingCloudSignOut?<div className="cloud-warning" role="alert">
+       <AlertTriangle size={20}/>
+       <div><strong>Cloud pairing needs secure sign-out recovery</strong>
+        <p>The earlier cloud sign-in was not completed and remote session revocation has not been confirmed. Do not connect another account until Supabase confirms the original session is closed.</p>
+        <button type="button" className="btn subtle" disabled={working}
+         onClick={disconnect}>{working?'Verifying sign-out…':'Retry secure Supabase sign-out'}</button>
+       </div>
+      </div>
      :<form className="cloud-form" onSubmit={connect}>
        <p>Sign in using an invited Supabase Auth account belonging to this exact SMD business. Your email must match your local operator account.</p>
        <label>Verified cloud email<input type="email" required autoComplete="username" value={email} onChange={e=>setEmail(e.target.value)} /></label>
