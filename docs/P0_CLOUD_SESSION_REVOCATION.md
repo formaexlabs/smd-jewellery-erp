@@ -113,3 +113,23 @@ Client and coordinator logic was exercised with eight and six targeted
 isolated JavaScript cases respectively, including a simulated lost
 Auth acknowledgement, active-session denial, membership failure and
 pairing/logout race. **Real Supabase staging tests are still pending.**
+
+
+## Post-login verification failure hardening
+
+A subsequent CodeRabbit review identified a narrower race: Supabase
+could issue an Auth session during password grant, but the following
+`/auth/v1/user` identity check could fail before the paired business
+was activated. Clearing `session` in the cloud client at that point
+would abandon a still-live remote Auth session.
+
+The cloud transport now **retains issued tokens** on post-grant
+verification failure. The coordinator can revoke the session with a
+confirmed server response or preserve the original credentials and
+operator pairing for a secure retry. A failure before password grant
+does not invent a session.
+
+The expanded cloud-client mock suite passed **10/10 isolated cases**,
+including failing `/user` (HTTP 503 or different user), successful
+server revocation, and failed password grant. This is not proof of
+live Supabase Auth behavior or forced offline-shutdown recovery.
