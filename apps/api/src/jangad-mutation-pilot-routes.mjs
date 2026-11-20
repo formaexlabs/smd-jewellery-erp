@@ -29,8 +29,19 @@ export function requireDisposableJangadMutationPilot(env,HttpError){
  // development preview to enable this source-only integration pathway.
  if(env.SMD_TEST_MODE!=='1'||
     env.SMD_ENABLE_JANGAD_MUTATION_PILOT!=='1'||
-    env.SMD_EMBEDDED_MODE==='1')
+    env.SMD_EMBEDDED_MODE==='1'||
+    !env.DATABASE_URL||env.DATABASE_URL!==env.SMD_TEST_DATABASE_URL)
   throw new HttpError(404,'Jangad mutation pilot is unavailable');
+ let parsed;
+ try{parsed=new URL(env.DATABASE_URL);}catch{
+  throw new HttpError(404,'Jangad mutation pilot requires a disposable database');
+ }
+ // A connection-string query or fragment can override the apparent
+ // hostname or database through PostgreSQL client connection settings.
+ if(!['postgres:','postgresql:'].includes(parsed.protocol)||
+   !['127.0.0.1','localhost','[::1]'].includes(parsed.hostname)||
+   parsed.pathname!=='/smd_erp_test'||parsed.search!==''||parsed.hash!=='')
+  throw new HttpError(404,'Jangad mutation pilot requires local smd_erp_test');
 }
 function mustBeWriter(principal,HttpError){
  if(!principal||!['ADMIN','STOCK_OPERATOR'].includes(principal.role))
