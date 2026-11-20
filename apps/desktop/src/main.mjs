@@ -230,8 +230,9 @@ ipcMain.handle('smd:sync:disconnect',async(e,localToken)=>{
  if(!syncCoordinator)return {ok:true};
  const s=await syncCoordinator.status(local);
  if(!s.connected)throw new Error('Cloud connection belongs to another local operator');
- syncCoordinator.disconnect();
- return {ok:true};
+ const revoked=await syncCoordinator.revokeCurrent();
+ if(!revoked.revoked)throw new Error('Cloud session revocation was not confirmed');
+ return {ok:true,revoked:true};
 });
 ipcMain.handle('smd:stock-pilot:command',async(e,input)=>{
  checkSender(e);
@@ -267,6 +268,9 @@ ipcMain.handle('smd:request',async(e,data)=>{
  // The cloud pairing must be invalidated BEFORE awaiting any local
  // account switch, not after it has already completed.
  if(isLocalAuthTransitionPath(p.path)){
+   // On logout/account switch, revoke the paired Auth session first.
+   // Offline failure must not be mistaken for confirmed server sign-out.
+   if(syncCoordinator)await syncCoordinator.revokeCurrent();
    desktopAuthEpoch++;
    syncCoordinator?.disconnect();
  }
@@ -297,6 +301,10 @@ app.on('before-quit',e=>{
  if(!service||closing)return;
  e.preventDefault();closing=true;
  const old=service;service=null;
- syncCoordinator?.disconnect();syncCoordinator=null;syncInitPromise=null;
- Promise.allSettled([old.api.close(),old.db.end()]).then(()=>app.quit());
+ const linkedCloud=syncCoordinator;syncCoordinator=null;syncInitPromise=null;
+ // On OS shutdown/offline the remote Auth session may remain active.
+ // Attempt server revocation before clearing local credentials and exit.
+ const revoke=linkedCloud?linkedCloud.revokeCurrent()
+  .catch(()=>{linkedCloud.disconnect();}):Promise.resolve();
+ Promise.allSettled([revoke,old.api.close(),old.db.end()]).then(()=>app.quit());
 });
