@@ -5,7 +5,7 @@ import {auditJangadCustody} from '../src/jangad-reconciliation.mjs';
 const organisationId='11111111-1111-4111-8111-111111111111';
 const good=()=>({
  issued:'50',returned:'45',outstanding:'5',
- active_count:'5',inconsistent:'0',unsealed:'0',
+ active_count:'5',inconsistent:'0',unsealed:'0',bad_measurements:'0',
  metals:[{metal:'GOLD',pieces:5,
   gross_g:'50.000',net_g:'45.000',fine_g:'41.220'}]
 });
@@ -35,7 +35,7 @@ test('custody reconciliation preserves 50/45/5 and exact fine metal',async()=>{
 test('empty committed Jangad register is a genuine zero and not a fake positive fixture',async()=>{
  const result=await auditJangadCustody({db:mock({
   issued:'0',returned:'0',outstanding:'0',active_count:'0',
-  inconsistent:'0',unsealed:'0',metals:[]
+  inconsistent:'0',unsealed:'0',bad_measurements:'0',metals:[]
  }),organisationId});
  assert.equal(result.outstanding,0);
  assert.deepEqual(result.metals,[]);
@@ -43,7 +43,7 @@ test('empty committed Jangad register is a genuine zero and not a fake positive 
 test('outstanding custody must agree with original issue and immutable return history',async()=>{
  for(const change of [
   {outstanding:'4'},{active_count:'4'},{returned:'46'},
-  {inconsistent:'1'},{unsealed:'1'},
+  {inconsistent:'1'},{unsealed:'1'},{bad_measurements:'1'},
   {issued:'9007199254740992'},
   {metals:[{metal:'GOLD',pieces:4,gross_g:'50.000',
    net_g:'45.000',fine_g:'41.220'}]}
