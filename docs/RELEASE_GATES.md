@@ -374,3 +374,25 @@ This is not evidence of safe remote logout after forced shutdown.
       stock changes in the disposable PostgreSQL integration suite
 - [ ] Attach verifiable photos, gemstone composition and signed source
       acknowledgements before real business custody is enabled
+
+## Jangad custody concurrency and immutable material release
+
+- [ ] With migration 010 on a fresh, disposable PostgreSQL 16+,
+      prove a `REPEATABLE READ` stock edit opened before issue fails with
+      SQLSTATE `40001` when it attempts to edit an issued piece.
+- [ ] Prove both issue and verified return increment the real
+      `inventory_items.row_version`, so no cached row may silently
+      re-use its pre-custody expected version.
+- [ ] Force reservation reinsertion to race an uncommitted return.
+      A returned original line must never reappear as outstanding.
+- [ ] Deny direct stock modifications while an active reservation exists,
+      including nested trigger attempts to modify any field beyond the
+      internal stock row version and timestamp.
+- [ ] Verify the nine custody lifecycle functions and their enabled
+      trigger type mappings in the desktop preflight.
+- [ ] Run authenticated test-only Jangad party/issue/return API negative
+      controls, original-UUID replay, organisation isolation and exact
+      metal reconciliation on `smd_erp_test` without bypassed suites.
+- [ ] Never activate customer-facing issuance or return without
+      reviewed tag photographs, signatures/receipts, QC discrepancies,
+      liability controls and local/Supabase authority reconciliation.
