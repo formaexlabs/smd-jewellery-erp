@@ -30,6 +30,42 @@ const integerAtoms=value=>{
  return amount;
 };
 const sort=(a,b)=>a<b?-1:a>b?1:0; // ASCII-only keys: stable across ICU and OS versions
+const UNIT_PRECISION=Object.freeze({
+ INR_PAISE:2,GOLD_FINE_MG:3,SILVER_FINE_MG:3,
+ PLATINUM_FINE_MG:3,STONE_1E4_CT:4
+});
+
+// No float conversion and never silently rounds a financial/metal amount.
+export function decimalToPostingAtoms(unit,value){
+ if(!Object.prototype.hasOwnProperty.call(UNIT_PRECISION,unit))
+  throw Error('Unsupported posting unit');
+ if(typeof value!=='string'||!(/^-?(0|[1-9][0-9]{0,17})(?:\.[0-9]+)?$/).test(value))
+  throw Error('Amount must be an exact plain decimal string');
+ const precision=UNIT_PRECISION[unit];
+ const sign=value.startsWith('-')?-1n:1n;
+ const [whole,frac='']=value.replace(/^-/, '').split('.');
+ if(frac.length>precision)throw Error('Excess decimal precision; rounding forbidden');
+ const scale=10n**BigInt(precision);
+ const atoms=sign*(BigInt(whole)*scale+BigInt((frac.padEnd(precision,'0'))||'0'));
+ if(atoms>MAX_ATOMS||atoms< -MAX_ATOMS)
+  throw Error('Posting amount outside allowed exact-integer range');
+ if(atoms===0n&&sign<0n)throw Error('Negative zero amount forbidden');
+ return atoms.toString();
+}
+
+export function postingAtomsToDecimal(unit,value){
+ if(!Object.prototype.hasOwnProperty.call(UNIT_PRECISION,unit))
+  throw Error('Unsupported posting unit');
+ if(typeof value!=='string'||!(/^-?(0|[1-9][0-9]{0,17})$/).test(value))
+  throw Error('Invalid canonical atom string');
+ const atoms=BigInt(value);
+ if(atoms>MAX_ATOMS||atoms< -MAX_ATOMS||value==='-0')
+  throw Error('Invalid exact atom range');
+ const precision=UNIT_PRECISION[unit],scale=10n**BigInt(precision);
+ const magnitude=atoms<0n?-atoms:atoms;
+ return (atoms<0n?'-':'')+(magnitude/scale).toString()+'.'+
+  (magnitude%scale).toString().padStart(precision,'0');
+}
 
 // Balances each unit on its OWN ledger. Gold cannot compensate for an INR
 // imbalance, and a floating-point or scientific-notation input is rejected.
