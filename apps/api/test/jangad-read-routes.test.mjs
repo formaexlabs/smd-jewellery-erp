@@ -105,7 +105,7 @@ test('Jangad reconciliation route uses the authenticated organisation and exact 
   calls.push({sql,params});
   return {rowCount:1,rows:[{
    issued:'50',returned:'45',outstanding:'5',active_count:'5',
-   inconsistent:'0',unsealed:'0',
+   inconsistent:'0',unsealed:'0',bad_measurements:'0',
    metals:[{metal:'GOLD',pieces:5,
     gross_g:'50.000',net_g:'45.000',fine_g:'41.220'}]
   }]};
