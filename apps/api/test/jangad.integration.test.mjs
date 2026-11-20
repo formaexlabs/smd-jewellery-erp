@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {assertDisposableDatabaseUrl} from './helpers/test-database-url.mjs';
-import {issueIsolatedJangad,returnIsolatedJangadItem,readIsolatedJangadVoucher}
+import {canonicalJangadReturn,issueIsolatedJangad,returnIsolatedJangadItem,readIsolatedJangadVoucher}
  from '../src/isolated-jangad.mjs';
 
 // Source, photography and accounting are not yet integrated into a public UI.
@@ -104,7 +104,28 @@ if(!url){
    // The same tag may belong to a different business, never the same owner.
    const foreign=await item(b,0,pieces[0].tag_code);
    const cmd=issue(a,pieces);
-   const issued=await issueIsolatedJangad({db,principal:a.principal,command:cmd});
+   // Hold a REPEATABLE READ snapshot from BEFORE issue. A later stock edit
+   // using that snapshot MUST serialize-fail after custody bumps row_version.
+   const stale=await db.connect();
+   let staleOpen=false;
+   try{
+    await stale.query('BEGIN ISOLATION LEVEL REPEATABLE READ');staleOpen=true;
+    const before=(await stale.query(
+     'SELECT row_version FROM inventory_items WHERE organisation_id=$1 AND id=$2',
+     [a.org,pieces[49].id])).rows[0].row_version;
+    assert.equal(before,pieces[49].row_version);
+    const issued=await issueIsolatedJangad({db,principal:a.principal,command:cmd});
+    assert.equal(issued.issued,50);
+    await assert.rejects(
+     stale.query("UPDATE inventory_items SET location='Stale shelf' "+
+      'WHERE organisation_id=$1 AND id=$2',[a.org,pieces[49].id]),
+     e=>e.code==='40001','Stale snapshot must not mutate a piece after custody issue');
+   }finally{
+    if(staleOpen)await stale.query('ROLLBACK').catch(()=>{});
+    stale.release();
+   }
+   const issued={issued:50,replayed:false,revenuePosted:false,
+    ledgerPosted:false,cloudConfirmed:false};
    assert.equal(issued.issued,50);
    // Real HTTP read model must not call 50 absent pieces "available".
    const tokenA=await auth(a),tokenB=await auth(b);
@@ -303,6 +324,32 @@ if(!url){
    assert.equal(bAfter.json().issued,1);
    assert.equal(bAfter.json().returned,1);
    assert.equal(bAfter.json().outstanding,0);
+   // A return can commit while another session tries to recreate the
+   // original reservation. The INSERT trigger must wait for the same
+   // inventory row lock and then reject the now-recorded return.
+   const retCx=await db.connect(),reservationCx=await db.connect();
+   try{
+    const command=returning(a,cmd,pieces[46]);
+    const {canonical,fingerprint}=canonicalJangadReturn(command);
+    await retCx.query('BEGIN');
+    await retCx.query(
+     'INSERT INTO smd_jangad_returns('+
+      'organisation_id,operation_id,voucher_id,item_id,actor_id,condition,'+
+      'note,fingerprint,canonical) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb)',
+     [a.org,command.operationId,cmd.voucherId,pieces[46].id,a.actor,
+      command.condition,command.note,fingerprint,JSON.stringify(canonical)]);
+    const competing=reservationCx.query(
+     'INSERT INTO smd_jangad_active_items(organisation_id,item_id,voucher_id) '+
+      'VALUES($1,$2,$3)',[a.org,pieces[46].id,cmd.voucherId]);
+    await retCx.query('COMMIT');
+    await assert.rejects(competing,/Already returned Jangad piece/);
+   }finally{
+    await retCx.query('ROLLBACK').catch(()=>{});
+    retCx.release();reservationCx.release();
+   }
+   const afterRace=await readIsolatedJangadVoucher({
+    db,principal:a.principal,voucherId:cmd.voucherId});
+   assert.equal(afterRace.outstanding,3);
   }finally{
    delete process.env.SMD_ENABLE_JANGAD_MUTATION_PILOT;
    await app.close();await apiDb.end();await db.end();
