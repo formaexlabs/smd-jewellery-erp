@@ -40,6 +40,25 @@ BEGIN
     END IF;
   END LOOP;
 
+  -- The narrow lost-ACK recovery RPC must expose ONLY the status of
+  -- the caller's ORIGINAL JWT session, with no arbitrary user ID argument.
+  ident := to_regprocedure('public.smd_sync_current_session_active()');
+  IF ident IS NULL THEN
+    RAISE EXCEPTION 'Missing staged original-session recovery RPC';
+  END IF;
+  SELECT prosecdef,proconfig,prosrc
+    INTO is_definer,saved_path,body FROM pg_catalog.pg_proc WHERE oid=ident;
+  IF is_definer IS DISTINCT FROM true OR
+    NOT ('search_path='=ANY(coalesce(saved_path,ARRAY[]::text[]))) OR
+    position('auth.sessions' IN body)=0 OR
+    position('auth.uid()' IN body)=0 OR
+    position('session_id' IN body)=0 OR
+    position('v_session::uuid' IN body)=0 OR
+    has_function_privilege('anon',ident,'EXECUTE') OR
+    NOT has_function_privilege('authenticated',ident,'EXECUTE') THEN
+    RAISE EXCEPTION 'Unsafe original-session status RPC or grants';
+  END IF;
+
   IF EXISTS (
     SELECT 1 FROM pg_catalog.pg_class c
     JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace
