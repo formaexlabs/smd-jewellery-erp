@@ -338,7 +338,7 @@ for the remaining real PostgreSQL, Supabase and Windows release gates.
 
 The supported Windows installer command is `npm run desktop:win`. It now
 runs `test:postgres:acceptance` first, even if the PowerShell verification
-wrapper was bypassed. Each of the seven pinned PostgreSQL integration files runs separately,
+wrapper was bypassed. Each of the eight pinned PostgreSQL integration files runs separately,
 and Node TAP must report the specific code-reviewed integration case
 for that file. The gate first opens a **read-only connection** to confirm
 the real local `smd_erp_test` server and its required migrated tables.
