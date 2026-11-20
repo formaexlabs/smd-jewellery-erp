@@ -148,3 +148,69 @@ test('due timestamps must be exact real UTC calendar instants',()=>{
  assert.throws(()=>canonicalJangadIssue(
   issue({dueAt:'2026-02-30T10:00:00Z'})),/Invalid calendar date/);
 });
+
+
+test('successful isolated issue seals two sorted tags atomically, without ledger posting',async()=>{
+ const queries=[];
+ const db={connect:async()=>({
+  query:async(sql,params)=>{
+   queries.push(sql);
+   if(sql==='BEGIN'||sql==='COMMIT')return {rowCount:0,rows:[]};
+   if(sql.startsWith('SELECT id FROM organisations'))
+    return {rowCount:1,rows:[{id:org}]};
+   if(sql.startsWith('SELECT m.role'))
+    return {rowCount:1,rows:[{role:'STOCK_OPERATOR',
+     member_active:true,user_active:true}]};
+   if(sql.startsWith('INSERT INTO smd_jangad_vouchers'))
+    return {rowCount:1,rows:[{id:voucher}]};
+   if(sql.startsWith('SELECT id,tag_code,row_version,status FROM inventory_items'))
+    return {rowCount:2,rows:[
+     {id:itemA,tag_code:'J-A',row_version:1,status:'AVAILABLE'},
+     {id:itemB,tag_code:'J-B',row_version:3,status:'AVAILABLE'}
+    ]};
+   if(sql.startsWith('INSERT INTO smd_jangad_issue_lines'))
+    return {rowCount:1,rows:[]};
+   if(sql.startsWith('UPDATE smd_jangad_vouchers SET sealed'))
+    return {rowCount:1,rows:[{sealed:true}]};
+   throw Error('Unexpected SQL '+sql);
+  },
+  release:()=>{}
+ })};
+ const result=await issueIsolatedJangad({db,principal,command:issue()});
+ assert.equal(result.issued,2);
+ assert.equal(result.replayed,false);
+ assert.equal(result.ledgerPosted,false);
+ assert.equal(result.revenuePosted,false);
+ assert.equal(result.cloudConfirmed,false);
+ assert.equal(queries.filter(q=>q.startsWith('INSERT INTO smd_jangad_issue_lines')).length,2);
+ assert.equal(queries.at(-1),'COMMIT');
+ assert.equal(queries.some(q=>q.includes('smd_ledger_postings')),false);
+});
+
+test('an isolated GOOD return is one atomic event without financial side effects',async()=>{
+ const queries=[];
+ const db={connect:async()=>({
+  query:async sql=>{
+   queries.push(sql);
+   if(sql==='BEGIN'||sql==='COMMIT')return {rowCount:0,rows:[]};
+   if(sql.startsWith('SELECT id FROM organisations'))
+    return {rowCount:1,rows:[{id:org}]};
+   if(sql.startsWith('SELECT m.role'))
+    return {rowCount:1,rows:[{role:'ADMIN',member_active:true,user_active:true}]};
+   if(sql.startsWith('SELECT id FROM inventory_items'))
+    return {rowCount:1,rows:[{id:itemA}]};
+   if(sql.startsWith('INSERT INTO smd_jangad_returns'))
+    return {rowCount:1,rows:[{operation_id:'77777777-7777-4777-8777-777777777777'}]};
+   throw Error('Unexpected SQL '+sql);
+  },
+  release:()=>{}
+ })};
+ const command=ret({operationId:'77777777-7777-4777-8777-777777777777'});
+ const result=await returnIsolatedJangadItem({db,principal,command});
+ assert.equal(result.returned,1);
+ assert.equal(result.replayed,false);
+ assert.equal(result.revenuePosted,false);
+ assert.equal(result.ledgerPosted,false);
+ assert.equal(result.cloudConfirmed,false);
+ assert.equal(queries.at(-1),'COMMIT');
+});
