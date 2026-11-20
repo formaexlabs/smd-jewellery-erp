@@ -20,7 +20,7 @@ depends on execution of the disposable PostgreSQL acceptance test.
   replay of the identical issued/returned operation ID; and a tenant-scoped
   read-only count of issued, returned, outstanding.
 - \`apps/api/test/isolated-jangad.test.mjs\`:
-  seven targeted **isolated** validation/rollback tests. 7/7 passed in
+  eight targeted **isolated** validation/rollback tests. 8/8 passed in
   an isolated JavaScript harness; these are NOT PostgreSQL trigger tests.
 - \`apps/api/test/jangad.integration.test.mjs\`:
   opt-in database scenario with 50 originally issued tagged items,
