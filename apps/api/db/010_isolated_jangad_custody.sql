@@ -40,6 +40,8 @@ CREATE TABLE smd_jangad_issue_lines (
  line_index smallint NOT NULL CHECK(line_index BETWEEN 0 AND 99),
  tag_code varchar(64) NOT NULL,
  source_version integer NOT NULL CHECK(source_version>=1),
+ -- Authoritative snapshot captured by BEFORE INSERT trigger, never the client.
+ stock_snapshot jsonb NOT NULL,
  PRIMARY KEY(organisation_id,voucher_id,item_id),
  UNIQUE(organisation_id,voucher_id,line_index),
  FOREIGN KEY(organisation_id,voucher_id)
@@ -115,6 +117,39 @@ CREATE TRIGGER smd_jangad_issues_immutable
 CREATE TRIGGER smd_jangad_returns_immutable
  BEFORE UPDATE OR DELETE ON smd_jangad_returns
  FOR EACH ROW EXECUTE FUNCTION smd_block_posted_changes();
+
+-- Preserve original measured jewellery attributes at the issue timestamp.
+-- This is captured from the locked inventory row, not trusted caller JSON.
+CREATE FUNCTION smd_jangad_capture_stock_snapshot() RETURNS trigger
+LANGUAGE plpgsql AS $
+DECLARE source_item record;
+BEGIN
+ SELECT id,tag_code,row_version,status,category,metal,purity_permille,
+        gross_weight_g,deduction_weight_g,net_metal_weight_g,
+        fine_metal_weight_g,location
+ INTO source_item FROM inventory_items
+ WHERE organisation_id=NEW.organisation_id AND id=NEW.item_id FOR UPDATE;
+ IF NOT FOUND OR source_item.status<>'AVAILABLE' OR
+    source_item.tag_code IS DISTINCT FROM NEW.tag_code OR
+    source_item.row_version IS DISTINCT FROM NEW.source_version
+ THEN RAISE EXCEPTION 'Jangad stock source changed before snapshot'; END IF;
+ NEW.stock_snapshot:=jsonb_build_object(
+  'tagCode',source_item.tag_code,
+  'sourceVersion',source_item.row_version,
+  'category',source_item.category,
+  'metal',source_item.metal,
+  'purityPermille',source_item.purity_permille::text,
+  'grossWeightG',source_item.gross_weight_g::text,
+  'deductionWeightG',source_item.deduction_weight_g::text,
+  'netMetalWeightG',source_item.net_metal_weight_g::text,
+  'fineMetalWeightG',source_item.fine_metal_weight_g::text,
+  'location',source_item.location
+ );
+ RETURN NEW;
+END $;
+CREATE TRIGGER smd_jangad_capture_stock_snapshot
+ BEFORE INSERT ON smd_jangad_issue_lines FOR EACH ROW
+ EXECUTE FUNCTION smd_jangad_capture_stock_snapshot();
 
 -- Serialize custody reservations with inventory relocate/void updates.
 CREATE FUNCTION smd_jangad_issue_reserve() RETURNS trigger
