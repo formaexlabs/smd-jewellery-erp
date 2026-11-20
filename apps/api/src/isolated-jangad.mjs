@@ -54,10 +54,17 @@ export function canonicalJangadIssue(input){
   throw Error('Invalid Jangad voucher code');
  if(!['SAMPLE','EXHIBITION','APPROVAL'].includes(input.purpose))
   throw Error('Invalid Jangad purpose');
- if(input.dueAt!==null&&(typeof input.dueAt!=='string'||
-   !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,3})?Z$/.test(input.dueAt)||
-   Number.isNaN(Date.parse(input.dueAt))))
-  throw Error('Invalid Jangad due timestamp');
+ if(input.dueAt!==null){
+  if(typeof input.dueAt!=='string'||
+    !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,3})?Z$/.test(input.dueAt)||
+    Number.isNaN(Date.parse(input.dueAt)))
+   throw Error('Invalid Jangad due timestamp');
+  const normalized=new Date(input.dueAt).toISOString();
+  const supplied=input.dueAt.replace(/(?:\.(\d{1,3}))?Z$/,
+   (_,ms='')=>'.'+ms.padEnd(3,'0')+'Z');
+  if(supplied!==normalized)
+   throw Error('Invalid calendar date or non-canonical Jangad due timestamp');
+ }
  if(!Array.isArray(input.lines)||input.lines.length<1||input.lines.length>100)
   throw Error('Jangad requires 1–100 tagged pieces');
  const seen=new Set(),lines=[];
