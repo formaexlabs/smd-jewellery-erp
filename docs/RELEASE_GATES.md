@@ -363,3 +363,14 @@ This is not evidence of safe remote logout after forced shutdown.
       stock read/relocate/void screens before enabling Jangad operations
 - [ ] Integrate independent exact metal/INR source-voucher accounting,
       Supabase cross-tenant cloud sync, Windows hardware and backup/restore
+
+
+### Jangad historical measurements
+
+- [x] Add a `BEFORE INSERT` PostgreSQL stock snapshot trigger that locks
+      the original inventory row and captures physical metal/purity/weight
+      values into immutable Jangad issue history
+- [ ] Prove historical snapshots survive returns and subsequent permitted
+      stock changes in the disposable PostgreSQL integration suite
+- [ ] Attach verifiable photos, gemstone composition and signed source
+      acknowledgements before real business custody is enabled
