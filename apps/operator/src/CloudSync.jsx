@@ -138,6 +138,14 @@ export default function CloudSync({token,principal,api}){
   setWorking(true);setError('');setMirrorReport(null);
   try{
    const report=await window.smdDesktop.syncVerifyPilotMirror(token);
+   // Remote-versus-inbox matching alone is insufficient: the projected rows
+   // must ALSO match that verified immutable inbox at the identical cursor.
+   if(report.verified){
+    const local=await api('/v1/sync/pilot-integrity');
+    if(!local.consistent||local.status!=='SHADOW_VERIFIED'||
+       local.cursor!==report.localCursor)
+     throw Error('Pilot projection and authoritative journal were not verified at one cursor');
+   }
    if(mounted.current&&owner===integrityEpoch.current)setMirrorReport(report);
   }catch(e){
    if(mounted.current&&owner===integrityEpoch.current)
@@ -234,7 +242,7 @@ export default function CloudSync({token,principal,api}){
      </div>}
     {mirrorReport&&<div className="cloud-pilot-description" role="status">
       {mirrorReport.verified
-       ?'Confirmed: local QC pilot events match the cloud event log through sequence '+
+       ?'Confirmed at checked snapshot: Supabase events, local pilot journal and projected QC cache match through sequence '+
          mirrorReport.localCursor+' at the checked snapshot. Business inventory is NOT synchronized.'
        :mirrorReport.reason==='CLOUD_AHEAD'
         ?'Local QC pilot is behind Supabase. Next missing sequence: '+
