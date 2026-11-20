@@ -229,7 +229,8 @@ ipcMain.handle('smd:sync:disconnect',async(e,localToken)=>{
  const local=await localPrincipal(localToken);
  if(!syncCoordinator)return {ok:true};
  const s=await syncCoordinator.status(local);
- if(!s.connected)throw new Error('Cloud connection belongs to another local operator');
+ if(!s.connected&&!s.pendingCloudSignOut)
+  throw new Error('Cloud connection belongs to another local operator');
  const revoked=await syncCoordinator.revokeCurrent();
  if(!revoked.revoked)throw new Error('Cloud session revocation was not confirmed');
  return {ok:true,revoked:true};
