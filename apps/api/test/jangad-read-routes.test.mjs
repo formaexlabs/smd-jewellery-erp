@@ -116,5 +116,5 @@ test('Jangad reconciliation route uses the authenticated organisation and exact 
  assert.equal(result.metals[0].fineMetalWeightG,'41.220');
  assert.equal(result.cloudConfirmed,false);
  assert.deepEqual(calls[0].params,[org]);
- assert.match(calls[0].sql,/WHERE l\\.organisation_id=\\$1/);
+ assert.ok(calls[0].sql.includes('WHERE l.organisation_id=$1'))
 });
