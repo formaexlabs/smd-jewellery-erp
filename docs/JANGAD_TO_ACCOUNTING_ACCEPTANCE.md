@@ -1,8 +1,10 @@
 # SMD Jewellery ERP — End-to-End Jewellery Custody and Accounting Acceptance
 
-**Design and acceptance contract only. Not implemented or production-enabled.**
-The current operator navigation still marks Jangad and Accounting as
-unavailable. This contract prevents confusing an isolated schema/helper
+**Acceptance contract and partial draft implementation only; not production-enabled.**
+The operator now has a read-only local Jangad custody register and isolated
+issue/return source code, but no complete operator-facing issue/return action,
+photo-backed/signed voucher, settlement, tax posting or cloud-confirmed custody.
+Accounting remains unavailable as a finished workflow. This contract prevents confusing an isolated schema/helper
 with a complete usable jewellery ERP. No customer data or Supabase schema
 is changed by this document.
 
