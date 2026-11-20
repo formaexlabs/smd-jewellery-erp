@@ -45,6 +45,44 @@ test('skipped, todo, failed, missing and partial databases can never pass',()=>{
  }
 });
 
+test('Node 22 empty file false-pass is rejected even with tests=1, pass=1',()=>{
+ const name=POSTGRES_INTEGRATION_FILES[0];
+ const sourcePath='/tmp/smd/apps/api/test/'+name;
+ const output=[
+  'TAP version 13',
+  '# Subtest: '+sourcePath,
+  'ok 1 - '+sourcePath,
+  '1..1','# tests 1','# suites 0','# pass 1','# fail 0',
+  '# cancelled 0','# skipped 0','# todo 0'
+ ].join('\n')+'\n';
+ assert.throws(()=>assertPostgresTapAccepted(output,0,name),
+  /Required database integration case did not execute/);
+ assert.throws(()=>assertPostgresTapAccepted(
+  tap({tests:1,pass:1},POSTGRES_INTEGRATION_FILES[1]),0,name
+ ),/Required database integration case/);
+ // Legitimate registered single-test suites remain supported.
+ const legit=assertPostgresTapAccepted(tap({tests:1,pass:1},name),0,name);
+ assert.equal(legit.passed,1);
+});
+
+test('real disposable PostgreSQL readiness is mandatory before any suite spawns',async()=>{
+ let starts=0;
+ const spawnImpl=()=>{starts++;throw Error('Must not run');};
+ for(const probeImpl of [
+  async()=>null,
+  async()=>({database:'customer',loopbackVerified:true,requiredSchemaPresent:true}),
+  async()=>({database:'smd_erp_test',loopbackVerified:false,requiredSchemaPresent:true}),
+  async()=>({database:'smd_erp_test',loopbackVerified:true,requiredSchemaPresent:false}),
+  async()=>{throw Error('PostgreSQL connection unavailable');}
+ ]){
+  await assert.rejects(runPostgresAcceptance({
+   env:{SMD_TEST_DATABASE_URL:'postgres://localhost/smd_erp_test'},
+   spawnImpl,probeImpl
+  }));
+ }
+ assert.equal(starts,0);
+});
+
 test('the gate rejects customer and remote database URLs before spawning tests',async()=>{
  const urls=[
   'postgres://example.com/smd_erp_test',
