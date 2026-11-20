@@ -208,6 +208,22 @@ ipcMain.handle('smd:sync:run',async(e,localToken)=>{
  if(!s.connected)throw new Error('Connect the matching cloud operator account first');
  return engine.syncOnce();
 });
+ipcMain.handle('smd:sync:verify-pilot-mirror',async(e,localToken)=>{
+  checkSender(e);
+  if(!dev||process.env.SMD_ENABLE_CLOUD_STOCK_PILOT!=='1')
+    throw new Error('Canonical stock audit is available only in SMD developer builds');
+  const authenticatedEpoch=desktopAuthEpoch;
+  const local=await localPrincipal(localToken);
+  if(authenticatedEpoch!==desktopAuthEpoch)
+    throw new Error('Local account changed while starting cloud audit');
+  const engine=await syncEngine();
+  if(authenticatedEpoch!==desktopAuthEpoch)
+    throw new Error('Local account changed while preparing cloud audit');
+  const verified=await engine.verifyPilotMirror(local);
+  if(authenticatedEpoch!==desktopAuthEpoch)
+    throw new Error('Local account changed during cloud audit');
+  return verified;
+});
 ipcMain.handle('smd:sync:disconnect',async(e,localToken)=>{
  checkSender(e);
  const local=await localPrincipal(localToken);
