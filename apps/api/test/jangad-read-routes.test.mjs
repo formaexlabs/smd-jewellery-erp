@@ -16,7 +16,7 @@ const capture=db=>{
   handlers.set(path,handler);
  }};
  registerJangadReadRoutes(app,{db,authenticate:async()=>{},HttpError});
- assert.equal(handlers.size,2);
+ assert.equal(handlers.size,3);
  return handlers;
 };
 const issueRow={
@@ -98,4 +98,23 @@ test('Cross-tenant Jangad detail denial rolls back and releases its client',asyn
  await assert.rejects(get({principal,params:{id:voucher}}),e=>e.status===404);
  assert.equal(queries.at(-1),'ROLLBACK');
  assert.equal(released,true);
+});
+
+test('Jangad reconciliation route uses the authenticated organisation and exact totals',async()=>{
+ const calls=[],db={query:async(sql,params)=>{
+  calls.push({sql,params});
+  return {rowCount:1,rows:[{
+   issued:'50',returned:'45',outstanding:'5',active_count:'5',
+   inconsistent:'0',unsealed:'0',
+   metals:[{metal:'GOLD',pieces:5,
+    gross_g:'50.000',net_g:'45.000',fine_g:'41.220'}]
+  }]};
+ }};
+ const reconcile=capture(db).get('/v1/jangad/reconciliation');
+ const result=await reconcile({principal});
+ assert.deepEqual([result.issued,result.returned,result.outstanding],[50,45,5]);
+ assert.equal(result.metals[0].fineMetalWeightG,'41.220');
+ assert.equal(result.cloudConfirmed,false);
+ assert.deepEqual(calls[0].params,[org]);
+ assert.match(calls[0].sql,/WHERE l\\.organisation_id=\\$1/);
 });
