@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createCanonicalPosting} from '../src/canonical-posting.mjs';
+import {createCanonicalPosting,decimalToPostingAtoms,postingAtomsToDecimal} from '../src/canonical-posting.mjs';
 
 const U=n=>String(n).repeat(8)+'-'+String(n).repeat(4)+'-4'+String(n).repeat(3)+
  '-8'+String(n).repeat(3)+'-'+String(n).repeat(12);
@@ -69,4 +69,19 @@ test('rejects empty and oversized ledgers, nil UUID, and prototype objects',()=>
  assert.throws(()=>createCanonicalPosting(b));
  const c=Object.create({role:'ADMIN'});Object.assign(c,request());
  assert.throws(()=>createCanonicalPosting(c));
+});
+
+test('rupees, grams and carats convert to canonical atoms without floating point',()=>{
+ assert.equal(decimalToPostingAtoms('INR_PAISE','999.95'),'99995');
+ assert.equal(decimalToPostingAtoms('GOLD_FINE_MG','10.001'),'10001');
+ assert.equal(decimalToPostingAtoms('STONE_1E4_CT','0.0001'),'1');
+ assert.equal(decimalToPostingAtoms('SILVER_FINE_MG','-0.005'),'-5');
+ assert.equal(postingAtomsToDecimal('GOLD_FINE_MG','10001'),'10.001');
+ assert.equal(postingAtomsToDecimal('INR_PAISE','-5'),'-0.05');
+});
+test('decimal helpers fail closed on excess precision, exponents, whitespace and negative zero',()=>{
+ for(const value of ['1.001','1e3',' 1','01','-0','-0.00','0.000','12345678901234567890'])
+  assert.throws(()=>decimalToPostingAtoms('INR_PAISE',value));
+ assert.throws(()=>postingAtomsToDecimal('STONE_1E4_CT','-0'));
+ assert.throws(()=>decimalToPostingAtoms('USD','1.00'));
 });
