@@ -77,3 +77,14 @@ test('simultaneous revocation cannot start two server logout requests',async()=>
  assert.equal((await first).revoked,true);
  assert.equal(x.stats().attempts,1);
 });
+
+test('cloud re-pairing cannot silently clear an active Auth session',async()=>{
+ const x=setup();
+ await x.coordinator.link(local,{email,password:'fixture-only'});
+ await settle(x.coordinator);
+ await assert.rejects(x.coordinator.link(local,{email,password:'another-password'}),
+  /Securely disconnect/);
+ assert.equal((await x.coordinator.status(local)).connected,true);
+ assert.equal(x.stats().attempts,0);
+ assert.equal((await x.coordinator.revokeCurrent()).revoked,true);
+});
