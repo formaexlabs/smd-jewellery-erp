@@ -25,6 +25,8 @@ customer-data/
 private-data/
 certs/
 secrets/
+photos/
+tag-photos/
 uploads/
 
 # Generated Windows desktop staging and installers
