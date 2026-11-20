@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {assertDisposableDatabaseUrl} from './helpers/test-database-url.mjs';
 import {postIsolatedLocalLedger} from '../src/isolated-local-ledger.mjs';
+import {createCanonicalPosting} from '../src/canonical-posting.mjs';
 
 const url=process.env.SMD_TEST_DATABASE_URL;
 if(url)assertDisposableDatabaseUrl(url);
@@ -105,6 +106,47 @@ if(!url){
     'WHERE organisation_id=$1 AND id=ANY($2::uuid[]) ORDER BY id',
     [x.organisationId,[a,b]])).rows;
    assert.deepEqual(after.map(r=>r.row_version),[2,2]);
+   // An attacker using direct SQL must not seal mathematically balanced
+   // lines if the stored source command identifies another item, party,
+   // business, operator, intent or exact quantity.
+   async function assertUnsealable(source,receiptIntent,amounts,expectedError){
+    const cx=await pool.connect();
+    try{
+     await cx.query('BEGIN');
+     const operation=source.operationId;
+     await cx.query(
+      'INSERT INTO smd_ledger_postings('+
+      'organisation_id,operation_id,actor_id,device_id,domain,intent,'+
+      'fingerprint,canonical) VALUES($1,$2,$3,$4,$5,$6,$7,$8::jsonb)',
+      [x.organisationId,operation,x.actorId,source.deviceId,'ACCOUNTING',
+       receiptIntent,'a'.repeat(64),JSON.stringify(source)]);
+     for(let i=0;i<source.lines.length;i++){
+      const l=source.lines[i];
+      await cx.query(
+       'INSERT INTO smd_ledger_lines('+
+       'organisation_id,operation_id,line_index,account_id,unit,delta_atoms) '+
+       'VALUES($1,$2,$3,$4,$5,$6::numeric(19,0))',
+       [x.organisationId,operation,i,l.accountId,l.unit,amounts?.[i]??l.deltaAtoms]);
+     }
+     await assert.rejects(
+      cx.query('UPDATE smd_ledger_postings SET sealed=true '+
+       'WHERE organisation_id=$1 AND operation_id=$2',
+       [x.organisationId,operation]),expectedError);
+    }finally{
+     await cx.query('ROLLBACK').catch(()=>{});
+     cx.release();
+    }
+   }
+   const correct=createCanonicalPosting(command(x,a,b)).canonical;
+   await assertUnsealable(correct,'FORGED_INTENT',null,/metadata.*disagree/i);
+   const anotherBusiness={...createCanonicalPosting(command(x,a,b)).canonical,
+    organisationId:y.organisationId};
+   await assertUnsealable(anotherBusiness,'ACCOUNT_TRANSFER',null,
+    /metadata.*disagree/i);
+   const offset=createCanonicalPosting(command(x,a,b)).canonical;
+   await assertUnsealable(offset,'ACCOUNT_TRANSFER',
+    offset.lines.map(l=>l.deltaAtoms.startsWith('-')?'-125051':'125051'),
+    /lines disagree/i);
    // Inserting an already-sealed receipt must not bypass the
    // balance validation and immutability machinery.
    await assert.rejects(
