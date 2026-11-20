@@ -319,3 +319,28 @@ the PostgreSQL suites themselves remain UNEXECUTED.
 The lower-level `electron-builder` executable can still be invoked by
 someone outside our guarded npm script. This draft makes no claim to
 cryptographically enforce packaging policy against arbitrary tooling.
+
+
+## November 20 review hardening — no false green on empty Node suites
+
+- [x] Confirm actual Node 22 TAP behavior: an empty `.test.mjs` may
+      produce `tests=1/pass=1` while not registering a test
+- [x] Require the **specific named, code-reviewed integration test**
+      in each pinned file, not merely a positive TAP count
+- [x] Probe a genuine disposable migrated `smd_erp_test` through a
+      **read-only PostgreSQL connection**; assert the server and database
+      are loopback and necessary ledger/sync tables exist
+- [x] Reject missing/changed required cases, empty files, remote DB URLs,
+      failed preflight, skipped/failing suites and incomplete TAP summaries
+- [x] Validate the gate with 11/11 isolated runner cases and 4/4 isolated
+      loopback-probe cases, including the real Node 22 empty-file TAP form
+- [ ] Run all seven integration test files with an actual local PostgreSQL
+      server and review the real queries executed; still NOT completed
+- [ ] Implement persistent, encrypted recovery for unconfirmed Supabase
+      logout after an offline Windows shutdown
+
+Cloud membership/access loss now stops outgoing sync, attempts confirmed
+server-side logout, and retains the issued Auth token on failure. Manual
+local-only coordinator disconnect rejects an active Auth session. Ten
+targeted coordinator regression cases pass in an isolated harness.
+This is not evidence of safe remote logout after forced shutdown.
