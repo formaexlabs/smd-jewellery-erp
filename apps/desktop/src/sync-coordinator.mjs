@@ -1,6 +1,7 @@
 import {randomUUID} from 'node:crypto';
 import {pullCloudStock} from './cloud-stock-projection.mjs';
 import {enqueuePilotStock,flushPilotStock,reconcilePilotStock} from './cloud-stock-outbox.mjs';
+import {verifyPilotCloudMirror} from './cloud-mirror-verification.mjs';
 
 // Durable audit-notice synchronization for the Windows application.
 // Deliberately DOES NOT replay remote financial/stock changes into local tables.
@@ -264,6 +265,37 @@ export function createSyncCoordinator({db,cloud,intervalMs=15000,enablePilotStoc
   if(!enablePilotStock)throw new Error('Cloud stock command pilot is not enabled');
   return enqueuePilotStock({db,local,operationId,command});
  };
+ // Explicit manual, read-only cloud-versus-local PILOT event integrity check.
+ // Must never run against actual business stock or for revoked memberships.
+ const verifyPilotMirror=async local=>{
+  identityAllowed(local);
+  if(!enablePilotStock)
+   throw new Error('Canonical QC stock mirror verification is development-only');
+  const linked=active,current=epoch;
+  if(!linked||linked.organisationId!==local.organisation_id||
+     linked.localUserId!==local.user_id)
+   throw new Error('Reconnect the original cloud operator first');
+  const verifiedLocal=(await db.query(
+   'SELECT m.role,m.active AS member_active,u.active AS user_active,u.email '+
+   'FROM memberships m JOIN users u ON u.id=m.user_id '+
+   'WHERE m.organisation_id=$1 AND m.user_id=$2',
+   [local.organisation_id,local.user_id])).rows[0];
+  if(!isActive(current)||
+     !verifiedLocal?.member_active||!verifiedLocal?.user_active||
+     verifiedLocal.role!=='ADMIN'||
+     trimmed(verifiedLocal.email)!==trimmed(linked.cloudEmail))
+   throw new Error('Current local administrator access is required');
+  const membership=await cloud.membership(linked.organisationId,linked.cloudUserId);
+  if(!isActive(current)||!membership?.active||membership.role!=='ADMIN'||
+     membership.organisation_id!==linked.organisationId||
+     membership.user_id!==linked.cloudUserId)
+   throw new Error('Current cloud administrator membership is required');
+  const outcome=await verifyPilotCloudMirror({
+   db,cloud,organisationId:linked.organisationId});
+  if(!isActive(current))
+   throw new Error('Operator changed during cloud mirror verification');
+  return outcome;
+ };
  const status=async local=>{
   identityAllowed(local);
   const counts=(await db.query(`SELECT
@@ -315,5 +347,5 @@ export function createSyncCoordinator({db,cloud,intervalMs=15000,enablePilotStoc
      ?'Separate QC-held cloud command pilot only; not sellable local stock'
      :'Audit notices only; inventory, ledgers and manufacturing data are NOT yet synchronized'};
  };
- return {link,disconnect:stop,status,syncOnce,queuePilotCommand};
+ return {link,disconnect:stop,status,syncOnce,queuePilotCommand,verifyPilotMirror};
 }
