@@ -142,6 +142,29 @@ if(!url){
    assert.equal(awayAfterIssue.statusCode,200,awayAfterIssue.body);
    assert.equal(awayAfterIssue.json().items.length,50);
    assert.ok(awayAfterIssue.json().items.every(x=>x.status==='ON_JANGAD'));
+   const reserved=awayAfterIssue.json().items.find(x=>x.id===pieces[46].id);
+   assert.ok(reserved,'The reserved piece must be visible in the custody register');
+   const blockedMove=await pilotPost(tokenA,
+    '/v1/inventory/'+reserved.id+'/relocate',{
+     expectedVersion:reserved.row_version,
+     location:'Showroom tray after attempted invalid movement',
+     note:'Custody prohibits stock movement'
+    },fresh());
+   assert.equal(blockedMove.statusCode,409,blockedMove.body);
+   assert.match(blockedMove.json().error,/issued on Jangad/);
+   const blockedVoid=await pilotPost(tokenA,
+    '/v1/inventory/'+reserved.id+'/void',{
+     expectedVersion:reserved.row_version,
+     reason:'Custody prevents voiding this issue'
+    },fresh());
+   assert.equal(blockedVoid.statusCode,409,blockedVoid.body);
+   assert.match(blockedVoid.json().error,/issued on Jangad/);
+   const noPhantomMoves=await db.query(
+    "SELECT count(*)::int AS n FROM inventory_events "+
+     "WHERE organisation_id=$1 AND item_id=$2 AND type IN ('VOIDED','RELOCATED')",
+    [a.org,reserved.id]);
+   assert.equal(noPhantomMoves.rows[0].n,0,
+    'Rejected custody edit must leave no movement or void history');
    const notAvailable=await get(tokenA,'/v1/inventory?status=AVAILABLE&limit=100');
    assert.equal(notAvailable.statusCode,200,notAvailable.body);
    assert.equal(notAvailable.json().items.length,0);
