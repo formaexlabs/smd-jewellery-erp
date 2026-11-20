@@ -30,6 +30,7 @@ export function createCloudClient(config,{fetchImpl=fetch,timeoutMs=12000}={}){
  let deadline=0;
  let updating=null;
  let sessionGeneration=0;
+ let signingIn=false;
  const http=async(path,{method='GET',body,token=session?.access_token,expectedStatus=null}={})=>{
   const headers={apikey:publishableKey,Accept:'application/json'};
   if(token)headers.Authorization='Bearer '+token;
@@ -74,8 +75,10 @@ export function createCloudClient(config,{fetchImpl=fetch,timeoutMs=12000}={}){
     method:'POST',body:{refresh_token:session.refresh_token},token:null});
    if(generation!==sessionGeneration)throw new Error('Cloud session was disconnected');
    if(result?.user?.id!==expectedUserId){
-    sessionGeneration++;session=null;deadline=0;
-    throw new Error('Cloud refresh returned a different user; sign in again');
+    // Do not discard the original session even if a refresh endpoint
+    // unexpectedly returns a different identity. Preserve the original
+    // access token for explicit server revocation and stop all writes.
+    throw new Error('Cloud refresh changed identity; secure sign-out required');
    }
    return setSession(result,generation);
   })();
@@ -95,6 +98,10 @@ export function createCloudClient(config,{fetchImpl=fetch,timeoutMs=12000}={}){
    // A new login cannot orphan a previously valid Supabase Auth session.
    // Require the confirmed local-scope server logout first.
    if(session)throw Error('Securely sign out of the current cloud account before signing in again');
+   // Reserve BEFORE awaiting the password grant: two overlapping logins
+   // must not mint different remote sessions and abandon the first.
+   if(signingIn)throw Error('Another cloud sign-in is already in progress');
+   signingIn=true;
    const generation=++sessionGeneration;
    session=null;deadline=0;
    try{
@@ -116,7 +123,7 @@ export function createCloudClient(config,{fetchImpl=fetch,timeoutMs=12000}={}){
      sessionGeneration++;deadline=0;
     }
     throw error;
-   }
+   }finally{signingIn=false;}
   },
   // Unlike disconnect(), this makes the authoritative Supabase Auth
   // /logout?scope=local request. A failed request preserves credentials for
