@@ -13,7 +13,7 @@ test('Jangad migration uses balanced, valid PL/pgSQL dollar-quoted bodies',async
  const definitions=[...sql.matchAll(
   /^CREATE FUNCTION (smd_jangad_[a-z_]+)\(\) RETURNS trigger\s+LANGUAGE plpgsql AS \$\$/gm
  )].map(match=>match[1]);
- assert.equal(definitions.length,8,'All eight custody trigger functions must be quoted');
+ assert.equal(definitions.length,9,'All nine custody trigger functions must be quoted');
  assert.equal(new Set(definitions).size,definitions.length);
  assert.equal((sql.match(/^END \$\$;$/gm)||[]).length,definitions.length,
   'Each PL/pgSQL body must have a matching dollar-quote terminator');
@@ -28,6 +28,7 @@ test('Jangad custody mutation barriers remain declared in migration 010',async()
   'smd_jangad_capture_stock_snapshot',
   'smd_jangad_issue_reserve',
   'smd_jangad_block_reserved_stock_edits',
+  'smd_jangad_bump_stock_version',
   'smd_jangad_voucher_insert_guard',
   'smd_jangad_seal_guard',
   'smd_jangad_must_seal',
@@ -40,4 +41,12 @@ test('Jangad custody mutation barriers remain declared in migration 010',async()
  assert.match(sql,/DEFERRABLE INITIALLY DEFERRED/);
  assert.match(sql,/UNIQUE\(organisation_id,voucher_id,item_id\)/);
  assert.match(sql,/PRIMARY KEY\(organisation_id,item_id\)/);
+ assert.match(sql,/PERFORM 1 FROM inventory_items[\s\S]*?FOR UPDATE;/,
+  'Active reservation insert must lock inventory before checking returns');
+ assert.match(sql,/pg_trigger_depth\(\)>1/,
+  'Only nested custody version-only writes may bypass stock guard');
+ assert.match(sql,/NEW\.row_version=OLD\.row_version\+1/,
+  'Custody transitions must invalidate preissue stock versions');
+ assert.match(sql,/AFTER INSERT OR DELETE ON smd_jangad_active_items/,
+  'Both issue and return require an inventory row version bump');
 });
