@@ -2,6 +2,7 @@
 // Dedicated snapshot reads never turn custody into financial stock.
 import {z} from 'zod';
 import {readIsolatedJangadVoucher} from './isolated-jangad.mjs';
+import {auditJangadCustody} from './jangad-reconciliation.mjs';
 
 const paramsSchema=z.strictObject({
  q:z.string().trim().max(120).optional(),
@@ -20,6 +21,8 @@ function decodeCursor(value,HttpError){
  }catch{throw new HttpError(400,'Invalid Jangad page cursor');}
 }
 export function registerJangadReadRoutes(app,{db,authenticate,HttpError}){
+ app.get('/v1/jangad/reconciliation',{preHandler:authenticate},async req=>
+  auditJangadCustody({db,organisationId:req.principal.organisation_id}));
  app.get('/v1/jangad/vouchers',{preHandler:authenticate},async req=>{
   const p=paramsSchema.parse(req.query);
   const cursor=decodeCursor(p.cursor,HttpError);
