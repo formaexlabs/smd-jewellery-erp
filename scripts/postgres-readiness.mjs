@@ -6,7 +6,10 @@ import {assertDisposableDatabaseUrl} from '../apps/api/test/helpers/test-databas
 export async function probeDisposablePostgres(url,{ClientClass}={}){
  const connectionString=assertDisposableDatabaseUrl(url);
  const Client=ClientClass??createRequire(new URL('../apps/api/package.json',import.meta.url))('pg').Client;
- const cx=new Client({connectionString,connectionTimeoutMillis:4000,statement_timeout:5000});
+ // Client-side query_timeout bounds suspended backend/network responses;
+// server-side statement_timeout alone is not a deadline for the caller.
+ const cx=new Client({connectionString,connectionTimeoutMillis:4000,
+  statement_timeout:5000,query_timeout:5000});
  let connected=false;
  try{
   await cx.connect();connected=true;
