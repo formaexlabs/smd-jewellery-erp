@@ -7,7 +7,7 @@ const config={
  publishableKey:'sb_publishable_'+('a'.repeat(40))
 };
 const user='22222222-2222-4222-8222-222222222222';
-function fixture({logoutStatus=204,failOnce=false,sessionExists=null}={}){
+function fixture({logoutStatus=204,failOnce=false,sessionExists=null,userStatus=200,userId=user}={}){
  const calls=[];
  let attempts=0;
  const fetchImpl=async(url,opts)=>{
@@ -21,8 +21,9 @@ function fixture({logoutStatus=204,failOnce=false,sessionExists=null}={}){
    }),{status:200,headers:{'content-type':'application/json'}});
   }
   if(parsed.pathname==='/auth/v1/user'){
-   return new Response(JSON.stringify({id:user,email:'operator@example.test'}),
-    {status:200,headers:{'content-type':'application/json'}});
+   return new Response(JSON.stringify(
+    userStatus===200?{id:userId,email:'operator@example.test'}:{error:'identity check unavailable'}),
+    {status:userStatus,headers:{'content-type':'application/json'}});
   }
   if(parsed.pathname==='/auth/v1/logout'){
    attempts++;
@@ -119,4 +120,34 @@ test('missing staged session-status RPC never falsely confirms revoked credentia
  await cloud.signIn('operator@example.test','sample-fixture-password');
  await assert.rejects(cloud.revokeCurrentSession(),/expired/);
  assert.equal(cloud.connected,true);
+});
+
+test('failed post-login identity verification retains issued Auth session for revocation',async()=>{
+ for(const options of [
+  {userStatus:503},
+  {userId:'99999999-9999-4999-8999-999999999999'}
+ ]){
+  const x=fixture(options);
+  const cloud=createCloudClient(config,{fetchImpl:x.fetchImpl});
+  await assert.rejects(cloud.signIn('operator@example.test','sample-fixture-password'));
+  assert.equal(cloud.connected,true,
+   'The newly issued server Auth session must remain available for revocation');
+  assert.equal(x.calls.filter(c=>c.path==='/auth/v1/token').length,1);
+  const receipt=await cloud.revokeCurrentSession();
+  assert.equal(receipt.revoked,true);
+  assert.equal(cloud.connected,false);
+ }
+});
+
+test('failed password grant does not fabricate a cloud session',async()=>{
+ let calls=0;
+ const fetchImpl=async(url)=>{
+  calls++;
+  return new Response(JSON.stringify({error:'invalid_credentials'}),
+   {status:400,headers:{'content-type':'application/json'}});
+ };
+ const cloud=createCloudClient(config,{fetchImpl});
+ await assert.rejects(cloud.signIn('operator@example.test','bad-password'));
+ assert.equal(cloud.connected,false);
+ assert.equal(calls,1);
 });
