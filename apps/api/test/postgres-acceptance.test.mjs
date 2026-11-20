@@ -3,18 +3,23 @@ import assert from 'node:assert/strict';
 import {EventEmitter} from 'node:events';
 import {readFile} from 'node:fs/promises';
 import {
- POSTGRES_INTEGRATION_FILES,assertPostgresTapAccepted,runPostgresAcceptance
+ POSTGRES_INTEGRATION_FILES,POSTGRES_REQUIRED_CASES,
+ assertPostgresTapAccepted,runPostgresAcceptance
 } from '../../../scripts/verify-postgres-acceptance.mjs';
 
-const tap=(values={})=>{
+const acceptedProof=async()=>({
+ database:'smd_erp_test',loopbackVerified:true,requiredSchemaPresent:true
+});
+const tap=(values={},fileName=POSTGRES_INTEGRATION_FILES[0])=>{
  const counts={tests:7,pass:7,fail:0,cancelled:0,skipped:0,todo:0,
   ...values};
- return 'TAP version 13\nok 1 - local PostgreSQL run\n'+
+ return 'TAP version 13\n# Subtest: '+POSTGRES_REQUIRED_CASES[fileName]+
+  '\nok 1 - '+POSTGRES_REQUIRED_CASES[fileName]+'\n'+
   Object.entries(counts).map(([name,n])=>'# '+name+' '+n).join('\n')+'\n';
 };
 
 test('strict database gate approves a complete zero-skip result only',()=>{
- const result=assertPostgresTapAccepted(tap(),0);
+ const result=assertPostgresTapAccepted(tap(),0,POSTGRES_INTEGRATION_FILES[0]);
  assert.deepEqual(result,{
   database:'smd_erp_test',total:7,passed:7,failed:0,skipped:0,
   cancelled:0,disposableOnly:true
@@ -35,7 +40,7 @@ test('skipped, todo, failed, missing and partial databases can never pass',()=>{
   ['cancelled',tap({pass:6,cancelled:1}),0],
   ['numeric mismatch',tap({pass:8}),0]
  ]){
-  assert.throws(()=>assertPostgresTapAccepted(output,exit),
+  assert.throws(()=>assertPostgresTapAccepted(output,exit,POSTGRES_INTEGRATION_FILES[0]),
    undefined,name);
  }
 });
@@ -86,13 +91,13 @@ test('the process runner calls all pinned test files with serial Node TAP execut
   child.stderr=new EventEmitter();
   child.kill=()=>{throw Error('Unexpected test kill');};
   queueMicrotask(()=>{
-   child.stdout.emit('data',Buffer.from(tap()));
+   child.stdout.emit('data',Buffer.from(tap({},POSTGRES_INTEGRATION_FILES[invocations.length-1])));
    child.emit('close',0,null);
   });
   return child;
  };
  const env={SMD_TEST_DATABASE_URL:'postgres://127.0.0.1:5432/smd_erp_test'};
- const receipt=await runPostgresAcceptance({env,spawnImpl});
+ const receipt=await runPostgresAcceptance({env,spawnImpl,probeImpl:acceptedProof});
  assert.equal(receipt.passed,7*POSTGRES_INTEGRATION_FILES.length);
  assert.equal(receipt.verifiedSuites,POSTGRES_INTEGRATION_FILES.length);
  assert.equal(invocations.length,POSTGRES_INTEGRATION_FILES.length);
@@ -120,7 +125,7 @@ test('the process runner rejects a successful exit with skipped database tests',
  };
  await assert.rejects(runPostgresAcceptance({
   env:{SMD_TEST_DATABASE_URL:'postgres://localhost/smd_erp_test'},
-  spawnImpl
+  spawnImpl,probeImpl:acceptedProof
  }),/skipped=1/);
 });
 
@@ -135,9 +140,9 @@ test('one skipped or empty pinned PostgreSQL file stops the entire release gate'
    child.kill=()=>{};
    queueMicrotask(()=>{
     const out=index===2
-     ?faulty==='skipped'?tap({tests:1,pass:0,skipped:1}):
-      tap({tests:0,pass:0})
-     :tap({tests:1,pass:1});
+     ?faulty==='skipped'?tap({tests:1,pass:0,skipped:1},POSTGRES_INTEGRATION_FILES[index]):
+      tap({tests:0,pass:0},POSTGRES_INTEGRATION_FILES[index])
+     :tap({tests:1,pass:1},POSTGRES_INTEGRATION_FILES[index]);
     child.stdout.emit('data',Buffer.from(out));
     child.emit('close',0,null);
    });
@@ -145,7 +150,7 @@ test('one skipped or empty pinned PostgreSQL file stops the entire release gate'
   };
   await assert.rejects(runPostgresAcceptance({
    env:{SMD_TEST_DATABASE_URL:'postgres://localhost/smd_erp_test'},
-   spawnImpl
+   spawnImpl,probeImpl:acceptedProof
   }),/PostgreSQL suite.*NOT ACCEPTED/);
   assert.equal(calls,3,'Must not run later suites after a bad file');
  }
