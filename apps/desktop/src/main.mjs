@@ -270,7 +270,11 @@ ipcMain.handle('smd:request',async(e,data)=>{
  if(isLocalAuthTransitionPath(p.path)){
    // On logout/account switch, revoke the paired Auth session first.
    // Offline failure must not be mistaken for confirmed server sign-out.
-   if(syncCoordinator)await syncCoordinator.revokeCurrent();
+   if(syncCoordinator){
+    const logout=await syncCoordinator.revokeCurrent();
+    if(!logout.revoked&&logout.reason!=='NO_PAIRED_CLOUD_SESSION')
+     throw new Error('Cloud Auth revocation was not confirmed');
+   }
    desktopAuthEpoch++;
    syncCoordinator?.disconnect();
  }
