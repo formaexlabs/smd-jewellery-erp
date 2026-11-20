@@ -28,3 +28,12 @@
  .jangad-details{padding:14px}
  .jangad-safety{padding:12px}
 }
+
+.jangad-reconciliation{padding:18px 20px}
+.jangad-reconciliation .jangad-counts{margin-bottom:12px}
+.jangad-metal-grid{display:grid;grid-template-columns:repeat(auto-fit,
+ minmax(200px,1fr));gap:10px}
+.jangad-metal{display:grid;gap:5px;padding:13px;border-radius:11px;
+ border:1px solid #dce4ec;background:#f8fafc;font-size:12px;color:#526276}
+.jangad-metal strong{font-size:13px;color:#1c2c41;text-transform:capitalize}
+.jangad-metal span{font-variant-numeric:tabular-nums}
