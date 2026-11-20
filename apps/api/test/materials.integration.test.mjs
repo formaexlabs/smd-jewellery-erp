@@ -186,6 +186,65 @@ if(!url){
         db.query('DELETE FROM karigar_issues WHERE organisation_id=$1',[owner.org]),/immutable/i);
       await assert.rejects(
         db.query('DELETE FROM bullion_jewellery_allocations WHERE organisation_id=$1',[owner.org]),/immutable/i);
+
+      // 110 newer wrong-assay lots must not hide an older available 916‰
+      // source behind the unfiltered first page.
+      const lotPrefix='TST-PAGE-'+uid().slice(0,8).toUpperCase()+'-';
+      await db.query(`INSERT INTO bullion_lots(
+        organisation_id,lot_code,metal,purity_permille,received_weight_g,
+        available_weight_g,location,note,created_by)
+        SELECT $1,$2||lpad(n::text,4,'0'),'GOLD',999.0,
+          1.000,1.000,'Test tray','Synthetic alternate assay lot',$3
+        FROM generate_series(1,110) n`,
+        [owner.org,lotPrefix,owner.id]);
+      const unfiltered=await call(owner,'GET','/v1/bullion/lots?metal=GOLD&limit=100');
+      assert.equal(unfiltered.statusCode,200,unfiltered.body);
+      assert.equal(unfiltered.json().items.some(x=>x.id===lotId),false);
+      const eligible=await call(owner,'GET',
+        '/v1/bullion/lots?metal=GOLD&purityPermille=916.0&availableOnly=true&limit=100');
+      assert.equal(eligible.statusCode,200,eligible.body);
+      assert.equal(eligible.json().items.some(x=>x.id===lotId),true,
+        'A valid older same-assay source must still be discoverable');
+      assert.ok(eligible.json().items.every(x=>String(x.purity_permille)==='916.0'&&
+        Number(x.available_weight_g)>0));
+      const unrelatedLots=await call(unrelated,'GET',
+        '/v1/bullion/lots?metal=GOLD&purityPermille=999.0&availableOnly=true');
+      assert.equal(unrelatedLots.statusCode,200);
+      assert.equal(unrelatedLots.json().items.length,0);
+
+      // 205 additional craftspersons + the original must all appear via
+      // stable tenant-scoped cursor navigation, including the last one.
+      const craftPrefix='TST-K-'+uid().slice(0,8).toUpperCase()+'-';
+      await db.query(`INSERT INTO karigars(
+        organisation_id,karigar_code,name,created_by)
+        SELECT $1,$2||lpad(n::text,4,'0'),
+          'Synthetic Craftsperson '||lpad(n::text,4,'0'),$3
+        FROM generate_series(1,205) n`,
+        [owner.org,craftPrefix,owner.id]);
+      const seen=new Set();let cursor=null;
+      for(let page=0;page<4;page++){
+        const qp=new URLSearchParams({limit:'100'});
+        if(cursor)qp.set('cursor',cursor);
+        const response=await call(owner,'GET','/v1/karigars?'+qp);
+        assert.equal(response.statusCode,200,response.body);
+        for(const artisan of response.json().items){
+          assert.equal(seen.has(artisan.id),false,'Keyset cursor may not repeat a karigar');
+          seen.add(artisan.id);
+        }
+        cursor=response.json().nextCursor;
+        if(!cursor)break;
+      }
+      assert.equal(seen.size,206);
+      assert.equal(cursor,null,'Karigar register must reach the last page');
+      const lastArtisan=await call(owner,'GET',
+        '/v1/karigars?q='+encodeURIComponent('Synthetic Craftsperson 0205'));
+      assert.equal(lastArtisan.statusCode,200,lastArtisan.body);
+      assert.equal(lastArtisan.json().items.length,1);
+      assert.equal(lastArtisan.json().items[0].name,'Synthetic Craftsperson 0205');
+      const foreignArtisan=await call(unrelated,'GET',
+        '/v1/karigars?q='+encodeURIComponent('Synthetic Craftsperson 0205'));
+      assert.equal(foreignArtisan.statusCode,200);
+      assert.equal(foreignArtisan.json().items.length,0);
     }finally{
       await app.close();await db.end();
     }
