@@ -233,3 +233,22 @@ Current status: foundation phase. A login and working internal inventory registe
 - [ ] Do not enable packaged Windows cloud stock pilot or real two-way
       financial/physical stock before canonical domain commands,
       immutable accounting postings and audited recovery are implemented
+
+
+## P0 Auth session revocation acceptance (20 November 2026)
+
+- [ ] Run `apps/desktop/test/cloud-signout.test.mjs` and
+      `apps/desktop/test/cloud-revoke-coordinator.test.mjs` under actual
+      Node 22 and Electron; isolated source mocks alone are insufficient
+- [ ] In isolated SMD Supabase staging, prove the local-scope logout
+      revokes only the intended device session and previously issued
+      tokens cannot execute guarded stock/sync RPCs
+- [ ] Simulate HTTPS 503, unexpected 200, network loss, token refresh,
+      app shutdown and concurrent disconnect; never report unconfirmed
+      server-side revocation as successful
+- [ ] Verify local account logout and cloud identity switch await remote
+      Auth acknowledgement and never silently orphan existing sessions
+- [ ] Design and test encrypted offline pending-revocation recovery or a
+      security-reviewed equivalent for customer Windows installations
+- [ ] Audit revoked-session PostgREST SELECT access until JWT expiry,
+      independently of protected write RPCs
