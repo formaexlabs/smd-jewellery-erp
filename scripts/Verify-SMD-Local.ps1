@@ -71,6 +71,12 @@ function Run-Npm([string]$task) {
     if ($LASTEXITCODE -ne 0) { throw "SMD $task failed; stop before installer or deployment." }
 }
 Run-Npm 'test'
+if ($RequireDatabase) {
+    # npm test alone can exit 0 even with skipped integration suites.
+    # This additional gate requires every pinned PostgreSQL integration
+    # suite to finish successfully with exactly ZERO skipped tests.
+    Run-Npm 'test:postgres:acceptance'
+}
 Run-Npm 'test:desktop'
 Run-Npm 'test:operator'
 Run-Npm 'test:staging:guards' # Mock-based; never logs into Supabase.
