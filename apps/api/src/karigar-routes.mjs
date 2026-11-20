@@ -47,9 +47,11 @@ export function registerKarigarRoutes(app,{db,tx,once,authenticate,canWrite,requ
       WHERE organisation_id=$1
         AND ($2::text IS NULL OR name ILIKE $2 ESCAPE '!'
           OR karigar_code ILIKE $2 ESCAPE '!')
-        AND ($3::uuid IS NULL OR (name,id)>(
-          SELECT name,id FROM karigars
-          WHERE organisation_id=$1 AND id=$3))
+        AND ($3::uuid IS NULL OR EXISTS (
+          SELECT 1 FROM karigars anchor
+          WHERE anchor.organisation_id=$1 AND anchor.id=$3
+            AND (karigars.name,karigars.id)>(anchor.name,anchor.id)
+        ))
       ORDER BY name ASC,id ASC LIMIT $4`,
       [org(req),pattern,p.cursor??null,p.limit+1])).rows;
     const more=rows.length>p.limit,items=rows.slice(0,p.limit);
