@@ -92,7 +92,9 @@ export function createCloudClient(config,{fetchImpl=fetch,timeoutMs=12000}={}){
   async signIn(email,password){
    if(typeof email!=='string'||email.length>254||typeof password!=='string'||password.length>1024)
     throw new Error('Invalid cloud sign-in fields');
-   // Invalidate all previous credentials before beginning a new login.
+   // A new login cannot orphan a previously valid Supabase Auth session.
+   // Require the confirmed local-scope server logout first.
+   if(session)throw Error('Securely sign out of the current cloud account before signing in again');
    const generation=++sessionGeneration;
    session=null;deadline=0;
    try{
