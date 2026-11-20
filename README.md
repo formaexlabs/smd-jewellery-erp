@@ -219,14 +219,14 @@ From a PowerShell terminal in the SMD repository on the draft branch, install de
 .\scripts\Verify-SMD-Local.ps1
 ```
 
-This checks Node >=22.12, the expected draft branch, the API unit tests, desktop unit tests, newly added karigar selection tests and a React/Vite operator build. Database suites may **skip** unless `SMD_TEST_DATABASE_URL` is defined. For integration tests, migrate an expendable local PostgreSQL database named exactly `smd_erp_test` through 001–008 and run `.\scripts\Verify-SMD-Local.ps1 -RequireDatabase`; the script rejects remote or production DB URLs. A local unsigned installer is an optional separate step: `-RequireDatabase -BuildInstaller`. No script applies cloud migrations, signs software, or deploys to a customer. Supabase isolation, Windows install/uninstall, backups and two-device financial correctness remain independent release gates.
+This checks Node >=22.12, the expected draft branch, the API unit tests, desktop unit tests, newly added karigar selection tests and a React/Vite operator build. Database suites may **skip** unless `SMD_TEST_DATABASE_URL` is defined. For integration tests, migrate an expendable local PostgreSQL database named exactly `smd_erp_test` through 001–010 and run `.\scripts\Verify-SMD-Local.ps1 -RequireDatabase`; the script rejects remote or production DB URLs. A local unsigned installer is an optional separate step: `-RequireDatabase -BuildInstaller`. No script applies cloud migrations, signs software, or deploys to a customer. Supabase isolation, Windows install/uninstall, backups and two-device financial correctness remain independent release gates.
 
 ## Stage 12 — Database test-target and indeterminate cloud-write safety (draft only)
 
 **Production and customer records remain untouched.** The Windows verification
 script rejects PostgreSQL connection-string URL query parameters and fragments,
 including `?host=...` overrides that can redirect `pg` away from the apparent
-loopback host. Crucially, **each of the five local PostgreSQL integration suites**
+loopback host. Crucially, **each of the eight pinned local PostgreSQL integration suites**
 now invokes the same `assertDisposableDatabaseUrl` guard even when run
 directly without the PowerShell script. Only a literal loopback PostgreSQL
 host and the exact disposable database name `smd_erp_test` may be used.
@@ -311,7 +311,7 @@ expiration-policy review remain mandatory release blockers. See
 
 ## Isolated local journal (development)
 
-Migration `009_local_ledger.sql` and `isolated-local-ledger.mjs` add an exact, transactionally sealed journal behind internal-only code. No customer API, real jewellery movements, or remote posting route uses it. The disposable PostgreSQL testing instructions and limitations are documented in `docs/P1_LOCAL_LEDGER_SLICE.md`.
+Migration `009_local_ledger.sql` and `isolated-local-ledger.mjs` add an exact, transactionally sealed journal. The rebuild now also has a **local administrator-only, read-only** API and operator register; it displays exact balances and immutable posting references but **cannot create purchases, sales, GST invoices, live stock settlements or cloud-synchronized financial statements**. No externally exposed customer posting API or remote posting route uses it. The disposable PostgreSQL testing instructions and limitations are documented in `docs/P1_LOCAL_LEDGER_SLICE.md`.
 
 
 ## Database-backed release verification
@@ -371,8 +371,7 @@ been executed in this environment. All eight pinned PostgreSQL suites,
 migrations 001–010, Windows packaging, photography and Supabase staging
 must pass before this is allowed to affect actual jewellery.
 
-The operator UI does not currently show custody reservations, and the
-internal Jangad writer is intentionally **not registered as an API route**.
+The operator UI shows a **read-only** Jangad custody register and the separate outstanding inventory filter. The isolated writer is not enabled for customer operations; its authenticated mutation pilot is restricted to an explicitly guarded disposable test database.
 Do not interpret a source commit as an enabled feature. Full constraints
 and limitations: `docs/P2_JANGAD_LOCAL_SLICE.md`.
 
@@ -393,3 +392,29 @@ in and uses the dedicated loopback `smd_erp_test`. They are not Windows
 operator functionality or customer release approval. The end-user Jangad
 panel remains read-only until the photo-backed signed-custody workflow,
 financial settlement and cloud authentication are completed.
+
+
+## Karigar and bullion catalogue discovery (draft-only)
+
+The operator can now search and paginate the full organisation-specific
+karigar register when assigning a work order; inactive artisans are filtered
+before the page limit. The bullion source selector filters exact metal,
+assay and positive remaining weight **in PostgreSQL**, so a valid older
+lot cannot disappear behind one hundred newer incompatible lots. Both
+selectors support continuation, and the bullion selector refreshes after
+a successful metal-source allocation. Synthetic >200-name and 110-lot
+PostgreSQL acceptance cases are authored but **not executed**.
+
+## Preliminary local Accounting register (draft-only)
+
+The Windows operator includes an **administrator-only read-only**
+`Accounting register` sourced from the separate migration-009 ledger.
+`GET /v1/accounting/local-ledger` uses a repeatable-read PostgreSQL
+snapshot, rechecks current administrator membership and rejects incomplete,
+unbalanced or canonical-source-inconsistent journal evidence. Balances
+are exact signed atom strings, formatted with `BigInt` for INR paise,
+fine gold/silver/platinum milligrams and stone 1/10,000 carats. This panel
+cannot post, approve, settle, invoice, file GST or reconcile with
+Supabase or physically traded stock. The integration suite includes a
+two-business authenticated HTTP test definition; it has **not** passed
+actual PostgreSQL acceptance. No production books were changed.
