@@ -85,3 +85,18 @@ test('decimal helpers fail closed on excess precision, exponents, whitespace and
  assert.throws(()=>postingAtomsToDecimal('STONE_1E4_CT','-0'));
  assert.throws(()=>decimalToPostingAtoms('USD','1.00'));
 });
+
+test('sparse arrays cannot bypass balancing or expected entity validation',()=>{
+ const sparse=request();
+ sparse.lines=new Array(2);
+ assert.throws(()=>createCanonicalPosting(sparse),/Sparse posting lines/);
+ const partial=request();
+ delete partial.lines[1];
+ assert.throws(()=>createCanonicalPosting(partial),/Sparse posting lines/);
+ const versions=request();
+ versions.expectedVersions=new Array(1);
+ assert.throws(()=>createCanonicalPosting(versions),/Sparse expected entity versions/);
+ const versionHole=request();
+ versionHole.expectedVersions.length=2;
+ assert.throws(()=>createCanonicalPosting(versionHole),/Sparse expected entity versions/);
+});
