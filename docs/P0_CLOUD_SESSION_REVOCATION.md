@@ -133,3 +133,11 @@ The expanded cloud-client mock suite passed **10/10 isolated cases**,
 including failing `/user` (HTTP 503 or different user), successful
 server revocation, and failed password grant. This is not proof of
 live Supabase Auth behavior or forced offline-shutdown recovery.
+
+
+A further integration-style regression now uses the actual client and
+coordinator source together: a successful mocked password grant followed
+by a 503 from `/auth/v1/user` causes a scoped Auth revocation rather
+than silently abandoning the token. The coordinator suite now has
+**7/7 isolated tests** passing. This is still not a live Supabase
+session test.
