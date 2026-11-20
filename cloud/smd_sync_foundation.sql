@@ -170,7 +170,8 @@ DECLARE v_uid uuid := (SELECT auth.uid());
         v_source text;
 BEGIN
  IF v_uid IS NULL THEN RAISE EXCEPTION 'Sign in required' USING ERRCODE='42501'; END IF;
- -- App logout invalidates the session even before the signed JWT expires.
+ -- Only a server-ACKNOWLEDGED Supabase Auth logout revokes this session.
+ -- Clearing desktop tokens or quitting while offline does NOT revoke it.
  IF v_session_text IS NULL OR
     v_session_text !~* '^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$'
  THEN RAISE EXCEPTION 'Invalid cloud Auth session identifier'
