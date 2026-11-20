@@ -124,7 +124,7 @@ export default function CloudSync({token,principal,api}){
   if(working||!status?.pilotProjectionEnabled||principal?.role!=='ADMIN')return;
   const owner=integrityEpoch.current;
   const work=++workEpoch.current;
-  setWorking(true);setError('');setIntegrity(null);
+  setWorking(true);setError('');setIntegrity(null);setMirrorReport(null);
   try{
    const report=await api('/v1/sync/pilot-integrity');
    if(mounted.current&&owner===integrityEpoch.current)setIntegrity(report);
@@ -140,7 +140,7 @@ export default function CloudSync({token,principal,api}){
      principal?.role!=='ADMIN'||!window.smdDesktop?.syncVerifyPilotMirror)return;
   const owner=integrityEpoch.current;
   const work=++workEpoch.current;
-  setWorking(true);setError('');setMirrorReport(null);
+  setWorking(true);setError('');setMirrorReport(null);setIntegrity(null);
   try{
    const report=await verifyPilotMirrorChain({
     readRemote:()=>window.smdDesktop.syncVerifyPilotMirror(token),
