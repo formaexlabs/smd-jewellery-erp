@@ -150,7 +150,8 @@ BEGIN
            WHERE organisation_id=OLD.organisation_id AND item_id=OLD.id) THEN
   RAISE EXCEPTION 'Stock item is issued on Jangad; reconcile custody first';
  END IF;
- RETURN COALESCE(NEW,OLD);
+ IF TG_OP='DELETE' THEN RETURN OLD; END IF;
+ RETURN NEW;
 END $$;
 CREATE TRIGGER smd_jangad_block_reserved_stock_edits
  BEFORE UPDATE OR DELETE ON inventory_items FOR EACH ROW
