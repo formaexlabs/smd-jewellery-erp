@@ -105,6 +105,15 @@ if(!url){
     'WHERE organisation_id=$1 AND id=ANY($2::uuid[]) ORDER BY id',
     [x.organisationId,[a,b]])).rows;
    assert.deepEqual(after.map(r=>r.row_version),[2,2]);
+   // Inserting an already-sealed receipt must not bypass the
+   // balance validation and immutability machinery.
+   await assert.rejects(
+    pool.query('INSERT INTO smd_ledger_postings('+
+     'organisation_id,operation_id,actor_id,device_id,domain,intent,'+
+     'fingerprint,canonical,sealed) VALUES($1,$2,$3,$4,\'ACCOUNTING\','+
+     '\'TEST\',$5,$6::jsonb,true)',
+     [x.organisationId,fresh(),x.actorId,fresh(),'0'.repeat(64),'{}']),
+    /must begin unsealed/i);
    // The deferred database constraint also refuses a forged unsealed
    // posting, even if somebody bypassed the Node posting function.
    await assert.rejects(
