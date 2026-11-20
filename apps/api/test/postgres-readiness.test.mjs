@@ -6,7 +6,8 @@ const url='postgresql://test-role:fixture-secret@127.0.0.1:5432/smd_erp_test';
 const good={name:'smd_erp_test',server_addr:'127.0.0.1',
  organisations:'organisations',ledger:'smd_ledger_postings',
  lines:'smd_ledger_lines',outbox:'smd_sync_outbox',
- jangad:'smd_jangad_vouchers',jangad_returns:'smd_jangad_returns'};
+ jangad:'smd_jangad_vouchers',jangad_returns:'smd_jangad_returns',
+ jangad_active:'smd_jangad_active_items',jangad_lines:'smd_jangad_issue_lines'};
 
 const fake=(row,events=[],connectError=false)=>class {
  constructor(config){
@@ -46,6 +47,8 @@ test('read-only probe fails closed for wrong DB, nonlocal server and absent sche
   {...good,outbox:null},
   {...good,jangad:null},
   {...good,jangad_returns:null},
+  {...good,jangad_active:null},
+  {...good,jangad_lines:null},
   null
  ]){
   const events=[];
