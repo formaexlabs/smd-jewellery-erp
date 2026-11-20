@@ -53,6 +53,7 @@ test('Jangad issues forbid duplicate tags, sparse input, invalid version and cro
   {purpose:'SALE'},
   {note:'short'},
   {dueAt:'not-a-date'},
+  {dueAt:'2026-02-30T10:00:00Z'},
   {lines:[]},
   {costPaise:'0'}
  ])assert.throws(()=>canonicalJangadIssue(issue(changes)));
@@ -138,4 +139,12 @@ test('issue requires an atomic seal; a failed seal rolls the reservation back',a
 test('a Jangad command cannot fabricate a sale by passing extra financial fields',()=>{
  assert.throws(()=>canonicalJangadIssue({...issue(),invoiceId:randomUUID()}));
  assert.throws(()=>canonicalJangadReturn({...ret(),gstRate:'18'}));
+});
+
+
+test('due timestamps must be exact real UTC calendar instants',()=>{
+ const c=canonicalJangadIssue(issue({dueAt:'2026-12-15T15:30:00Z'}));
+ assert.equal(c.canonical.dueAt,'2026-12-15T15:30:00.000Z');
+ assert.throws(()=>canonicalJangadIssue(
+  issue({dueAt:'2026-02-30T10:00:00Z'})),/Invalid calendar date/);
 });
