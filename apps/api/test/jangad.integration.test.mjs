@@ -212,6 +212,22 @@ if(!url){
    assert.equal(partialDetail.statusCode,200,partialDetail.body);
    assert.equal(partialDetail.json().voucher.outstanding,5);
    assert.equal(partialDetail.json().lines.filter(x=>x.custody_state==='RETURNED').length,45);
+   const proof=await get(tokenA,'/v1/jangad/reconciliation');
+   assert.equal(proof.statusCode,200,proof.body);
+   assert.equal(proof.json().issued,50);
+   assert.equal(proof.json().returned,45);
+   assert.equal(proof.json().outstanding,5);
+   assert.deepEqual(proof.json().metals,[{
+    metal:'GOLD',pieces:5,grossWeightG:'50.000',
+    netMetalWeightG:'45.000',fineMetalWeightG:'41.220'
+   }]);
+   assert.equal(proof.json().monetaryPosting,false);
+   assert.equal(proof.json().cloudConfirmed,false);
+   const otherProof=await get(tokenB,'/v1/jangad/reconciliation');
+   assert.equal(otherProof.statusCode,200,otherProof.body);
+   assert.equal(otherProof.json().issued,0);
+   assert.equal(otherProof.json().outstanding,0);
+   assert.deepEqual(otherProof.json().metals,[]);
    const historical=await db.query(
     "SELECT stock_snapshot->>'fineMetalWeightG' AS fine "+
     'FROM smd_jangad_issue_lines WHERE organisation_id=$1 '+
