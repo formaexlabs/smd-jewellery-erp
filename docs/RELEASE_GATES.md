@@ -281,3 +281,20 @@ See `docs/P1_LOCAL_LEDGER_SLICE.md`. This internal slice is not a production fin
 - [ ] Reconcile ledger receipts with original signed source documents and
       full multi-device cloud authority before customer use
 
+
+## Strict PostgreSQL test execution gate
+
+- [x] Define pinned database integration files with serial Node TAP execution
+- [x] Fail the acceptance command on skipped, cancelled, todo, failed,
+      incomplete or missing test summaries, even if the child exits zero
+- [x] Reject remote/overridden database URLs before spawning tests
+- [x] Wire strict `test:postgres:acceptance` to Windows
+      `-RequireDatabase` verification, and pre-block installer work
+      without that switch
+- [ ] Actually run the pinned database suites against a freshly migrated
+      `smd_erp_test`; no skipped result counts as acceptance
+- [ ] Run the real Windows developer installer, schema preflight,
+      offline/logout recovery, printer/scale and two-machine validations
+
+The strict release-gate helper has **7/7 isolated tests passing**;
+the PostgreSQL suites themselves remain UNEXECUTED.
