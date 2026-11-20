@@ -28,6 +28,7 @@ export function validateRemoteEvent(row,organisationId,expectedSequence){
 export function createSyncCoordinator({db,cloud,intervalMs=15000,enablePilotStock=false,notify=()=>{}}){
  let active=null,busy=false,timer=null,epoch=0,lastError=null,lastSuccess=null,pairing=false;
  let lastPilotSuspension=null,pilotRecoveryCursor=null;
+ let revoking=false;
  const isActive=(current)=>active!==null&&epoch===current;
  const updateStatus=()=>notify({connected:!!active,busy,lastError,lastSuccess});
  const stop=()=>{
@@ -105,6 +106,7 @@ export function createSyncCoordinator({db,cloud,intervalMs=15000,enablePilotStoc
  };
  const syncOnce=async()=>{
   if(!active)throw new Error('Cloud account not connected');
+  if(revoking)throw new Error('Cloud sign-out is being confirmed');
   if(busy)return {skipped:true,reason:'Another sync cycle is active'};
   busy=true;updateStatus();
   const current=epoch;
@@ -260,6 +262,33 @@ export function createSyncCoordinator({db,cloud,intervalMs=15000,enablePilotStoc
   }finally{if(isActive(current)){busy=false;updateStatus();}}
  };
  // Offline command is only a pending cloud request; it never alters stock.
+ // Confirm Supabase Auth revocation BEFORE claiming that cloud disconnect
+ // completed. The legacy disconnect() is local-only and must not claim this.
+ const revokeCurrent=async()=>{
+  if(revoking)throw new Error('A cloud session revocation is already in progress');
+  if(!active){cloud.disconnect();return {revoked:false,reason:'NO_PAIRED_CLOUD_SESSION'};}
+  if(busy)throw new Error('Cloud sync is still processing; retry secure sign-out');
+  revoking=true;
+  const priorEpoch=epoch,hadTimer=timer!==null;
+  if(timer!==null)clearInterval(timer);
+  timer=null;
+  try{
+   if(typeof cloud.revokeCurrentSession!=='function')
+    throw new Error('Cloud Auth revocation is unavailable');
+   const result=await cloud.revokeCurrentSession();
+   if(!result?.revoked||epoch!==priorEpoch)
+    throw new Error('Supabase Auth sign-out not confirmed for original session');
+   stop();
+   return {revoked:true,scope:'local'};
+  }catch(error){
+   // Retain original cloud credentials if network/server did not confirm.
+   if(epoch===priorEpoch&&active&&hadTimer){
+    timer=setInterval(()=>{if(isActive(priorEpoch))void syncOnce().catch(()=>{});},intervalMs);
+    timer.unref?.();
+   }
+   throw Error('Supabase Auth logout was not confirmed; retry secure disconnect');
+  }finally{revoking=false;updateStatus();}
+ };
  const queuePilotCommand=async(local,operationId,command)=>{
   identityAllowed(local);
   if(!enablePilotStock)throw new Error('Cloud stock command pilot is not enabled');
@@ -347,5 +376,5 @@ export function createSyncCoordinator({db,cloud,intervalMs=15000,enablePilotStoc
      ?'Separate QC-held cloud command pilot only; not sellable local stock'
      :'Audit notices only; inventory, ledgers and manufacturing data are NOT yet synchronized'};
  };
- return {link,disconnect:stop,status,syncOnce,queuePilotCommand,verifyPilotMirror};
+ return {link,disconnect:stop,revokeCurrent,status,syncOnce,queuePilotCommand,verifyPilotMirror};
 }
