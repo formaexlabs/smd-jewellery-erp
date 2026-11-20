@@ -39,12 +39,14 @@ export function registerKarigarRoutes(app,{db,tx,once,authenticate,canWrite,requ
     const p=z.strictObject({
       q:z.string().trim().max(120).optional(),
       limit:z.coerce.number().int().min(1).max(200).default(100),
+      activeOnly:z.enum(['true','false']).optional(),
       cursor:z.uuid().optional()
     }).parse(req.query);
     const pattern=p.q?'%'+p.q.replace(/[!%_]/g,c=>'!'+c)+'%':null;
     const rows=(await db.query(`SELECT id,karigar_code,name,active,created_at
       FROM karigars
       WHERE organisation_id=$1
+        AND ($5::boolean IS NOT TRUE OR active=true)
         AND ($2::text IS NULL OR name ILIKE $2 ESCAPE '!'
           OR karigar_code ILIKE $2 ESCAPE '!')
         AND ($3::uuid IS NULL OR EXISTS (
@@ -53,7 +55,7 @@ export function registerKarigarRoutes(app,{db,tx,once,authenticate,canWrite,requ
             AND (karigars.name,karigars.id)>(anchor.name,anchor.id)
         ))
       ORDER BY name ASC,id ASC LIMIT $4`,
-      [org(req),pattern,p.cursor??null,p.limit+1])).rows;
+      [org(req),pattern,p.cursor??null,p.limit+1,p.activeOnly==='true'])).rows;
     const more=rows.length>p.limit,items=rows.slice(0,p.limit);
     return {items,nextCursor:more?items.at(-1)?.id??null:null};
   });
