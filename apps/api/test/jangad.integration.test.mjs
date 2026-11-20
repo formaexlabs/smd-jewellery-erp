@@ -106,6 +106,7 @@ if(!url){
    const cmd=issue(a,pieces);
    // Hold a REPEATABLE READ snapshot from BEFORE issue. A later stock edit
    // using that snapshot MUST serialize-fail after custody bumps row_version.
+   let issued;
    const stale=await db.connect();
    let staleOpen=false;
    try{
@@ -114,7 +115,7 @@ if(!url){
      'SELECT row_version FROM inventory_items WHERE organisation_id=$1 AND id=$2',
      [a.org,pieces[49].id])).rows[0].row_version;
     assert.equal(before,pieces[49].row_version);
-    const issued=await issueIsolatedJangad({db,principal:a.principal,command:cmd});
+    issued=await issueIsolatedJangad({db,principal:a.principal,command:cmd});
     assert.equal(issued.issued,50);
     await assert.rejects(
      stale.query("UPDATE inventory_items SET location='Stale shelf' "+
@@ -124,8 +125,7 @@ if(!url){
     if(staleOpen)await stale.query('ROLLBACK').catch(()=>{});
     stale.release();
    }
-   const issued={issued:50,replayed:false,revenuePosted:false,
-    ledgerPosted:false,cloudConfirmed:false};
+   assert.equal(issued.issued,50);
    assert.equal(issued.issued,50);
    // Real HTTP read model must not call 50 absent pieces "available".
    const tokenA=await auth(a),tokenB=await auth(b);
