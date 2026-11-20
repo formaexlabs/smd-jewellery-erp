@@ -130,7 +130,7 @@ The unmerged draft now distinguishes **physical availability** from ownership:
 - Inventory search accepts `ON_JANGAD` as a *read-side projection*; it does not overwrite the underlying item status or remove source ownership.
 - The Windows operator offers an **Out on Jangad** stock filter, disables normal move/void/BOM writes for those visible records, and labels available metrics accurately.
 - The read-only `/v1/jangad/vouchers` and `/v1/jangad/vouchers/:id` API supports per-business committed vouchers, balances, cursor pagination and consistent, photograph-unverified source-tag snapshots. A new read-only Jangad operator panel uses these endpoints; it cannot issue or return vouchers yet.
-- Desktop schema preflight checks 27 required local tables, 14 immutable-history triggers and eight additional Jangad lifecycle triggers. The disposable PostgreSQL preflight also demands the active-custody and issue-line tables.
+- Desktop schema preflight checks 27 required local tables, 14 immutable-history triggers and nine additional Jangad lifecycle triggers. The disposable PostgreSQL preflight also demands the active-custody and issue-line tables.
 - Source-level regression cases and additional real-PostgreSQL *test definitions* cover the 50/45/5 scenario, business isolation, custody visibility and read-only voucher details.
 
 **Verification boundary:** these are committed changes and source-read-back checks,
@@ -140,3 +140,36 @@ disposable local migrations 001–010, Windows installation or Supabase staging.
 Photo evidence, signed vouchers, user-facing issue/return actions, actual
 Jangad settlement, fiscal accounting and cloud-authoritative custody remain
 unfinished. Keep the product score at **approximately 25%** and PR #29 unmerged.
+
+## 20 November: Jangad concurrency and gated HTTP pilot
+
+The review identified two important source-level race conditions:
+a reservation reinsert could observe an old return snapshot, and a
+`REPEATABLE READ` stock edit could miss a newly issued reservation.
+Migration 010 now locks the inventory row before verifying return history,
+and increments the SAME inventory `row_version` for every issue/return
+custody transition. A strict nested trigger guard permits only version-only
+transition writes; location, weight, ownership and status edits remain blocked.
+Desktop schema preflight now requires all **nine** custody guard functions
+and the new active-reservation version bump trigger.
+
+A development-only, disabled-by-default authenticated mutation pilot now
+contains party registration, original-ID issue and verified-GOOD return
+operations. It is restricted to explicitly opted-in Node test mode with
+matched loopback `smd_erp_test` URLs; packaged Electron and normal
+operator environments cannot activate it. The Windows Jangad workbench
+remains read-only; photographic evidence and signed vouchers remain
+mandatory unfinished product tasks.
+
+Read-only custody reconciliation checks original issued/returned/active
+counts, missing reservations and exact per-metal gross/net/fine weight.
+Ten targeted source-module scenarios passed under an isolated JavaScript
+evaluator. This is NOT a PostgreSQL integration result or a production
+financial authorization.
+
+**Mandatory remaining verification:** execute the real 001–010
+migration suite on disposable PostgreSQL, the 50/45/5 test, the
+concurrent return/reinsert negative case, the stale snapshot 40001
+check, authenticated pilot requests, Windows UI builds and two-tenant
+Supabase staging tests. PR #29 stays DRAFT and the overall progress
+estimate stays **approximately 25%**.
