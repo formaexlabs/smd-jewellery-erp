@@ -108,7 +108,13 @@ export function createCloudClient(config,{fetchImpl=fetch,timeoutMs=12000}={}){
       throw new Error('Cloud identity could not be verified');
     return user;
    }catch(error){
-    if(generation===sessionGeneration){sessionGeneration++;session=null;deadline=0;}
+    // If the password grant already issued a server-side Auth session,
+    // clearing these tokens here would orphan a live remote session.
+    // The coordinator must revoke it or preserve it for an explicit retry.
+    // Only failures BEFORE a session was issued can discard local state.
+    if(generation===sessionGeneration&&!session){
+     sessionGeneration++;deadline=0;
+    }
     throw error;
    }
   },
