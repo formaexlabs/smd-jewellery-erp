@@ -115,7 +115,7 @@ test('local logout during cloud sign-in is refused until pairing can finish safe
  await assert.rejects(coordinator.revokeCurrent(),/pairing is still in progress/);
  releaseLogin();
  await linking;
- await new Promise(resolve=>setTimeout(resolve,0));
+ await settle(coordinator);
  assert.equal((await coordinator.revokeCurrent()).revoked,true);
  assert.equal(revoked,1);
 });
