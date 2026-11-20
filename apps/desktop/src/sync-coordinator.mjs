@@ -33,6 +33,11 @@ export function createSyncCoordinator({db,cloud,intervalMs=15000,enablePilotStoc
  const isActive=(current)=>active!==null&&epoch===current;
  const updateStatus=()=>notify({connected:!!active,busy,lastError,lastSuccess});
  const stop=()=>{
+  // Never silently abandon a server-issued token from UI, IPC or polling.
+  // Caller must complete revokeCurrent() first, or use the guarded access-
+  // loss suspension which retains the pending remote session for retry.
+  if(cloud.connected)
+   throw Error('Secure remote cloud sign-out is required before disconnect');
   epoch++;
   if(timer!==null)clearInterval(timer);
   timer=null;active=null;pendingPairingOwner=null;busy=false;lastPilotSuspension=null;pilotRecoveryCursor=null;
