@@ -9,7 +9,11 @@ const good={name:'smd_erp_test',server_addr:'127.0.0.1',
  jangad:'smd_jangad_vouchers',jangad_returns:'smd_jangad_returns'};
 
 const fake=(row,events=[],connectError=false)=>class {
- constructor(config){events.push(['constructed',config.connectionTimeoutMillis]);}
+ constructor(config){
+  assert.equal(config.connectionTimeoutMillis,4000);
+  assert.equal(config.query_timeout,5000);
+  events.push(['constructed',config.connectionTimeoutMillis]);
+ }
  async connect(){events.push(['connect']);if(connectError)throw Error('confidential fixture credential');}
  async query(statement){
   events.push(['query']);
@@ -81,4 +85,31 @@ test('probe masks database connection errors and never prints credentials',async
   }
  );
  assert.equal(events.some(x=>x[0]==='query'),false);
+});
+
+
+test('a stalled backend query has a finite client deadline and masked failure',async()=>{
+ let ended=false;
+ class HungBackendClient{
+  constructor(config){
+   assert.equal(config.query_timeout,5000,
+    'Client-side timeout required even if backend ignores statement_timeout');
+  }
+  async connect(){}
+  async query(){
+   // The pg client's client-side deadline rejects the unresolved query;
+   // simulate that timeout signal in this isolated mock.
+   await new Promise(resolve=>setTimeout(resolve,1));
+   throw Error('Query read timeout; fixture-secret must remain private');
+  }
+  async end(){ended=true;}
+ }
+ await assert.rejects(
+  probeDisposablePostgres(url,{ClientClass:HungBackendClient}),
+  error=>{
+   assert.match(error.message,/readiness not confirmed/);
+   assert.doesNotMatch(error.message,/fixture-secret|Query read timeout/);
+   return true;
+  });
+ assert.equal(ended,true,'Timed-out PostgreSQL client must be closed');
 });
