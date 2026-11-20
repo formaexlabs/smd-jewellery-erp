@@ -30,7 +30,7 @@ export function createCloudClient(config,{fetchImpl=fetch,timeoutMs=12000}={}){
  let deadline=0;
  let updating=null;
  let sessionGeneration=0;
- const http=async(path,{method='GET',body,token=session?.access_token}={})=>{
+ const http=async(path,{method='GET',body,token=session?.access_token,expectedStatus=null}={})=>{
   const headers={apikey:publishableKey,Accept:'application/json'};
   if(token)headers.Authorization='Bearer '+token;
   if(body!==undefined)headers['Content-Type']='application/json';
@@ -51,6 +51,8 @@ export function createCloudClient(config,{fetchImpl=fetch,timeoutMs=12000}={}){
    err.status=response.status;
    throw err;
   }
+  if(expectedStatus!==null&&response.status!==expectedStatus)
+   throw Error('Cloud Auth did not acknowledge secure sign-out');
   return decodeJson(response);
  };
  const setSession=(value,generation=sessionGeneration)=>{
@@ -107,6 +109,22 @@ export function createCloudClient(config,{fetchImpl=fetch,timeoutMs=12000}={}){
     if(generation===sessionGeneration){sessionGeneration++;session=null;deadline=0;}
     throw error;
    }
+  },
+  // Unlike disconnect(), this makes the authoritative Supabase Auth
+  // /logout?scope=local request. A failed request preserves credentials for
+  // explicit retry instead of pretending that the session was revoked.
+  async revokeCurrentSession(){
+   if(!session)return {revoked:false,reason:'NO_CLOUD_SESSION'};
+   const generation=sessionGeneration;
+   const token=await ensure();
+   if(generation!==sessionGeneration)throw Error('Cloud account changed during sign-out');
+   await http('/auth/v1/logout?scope=local',{
+    method:'POST',token,expectedStatus:204
+   });
+   if(generation!==sessionGeneration)
+    throw Error('Cloud account changed while revoking its session');
+   sessionGeneration++;session=null;deadline=0;
+   return {revoked:true,scope:'local'};
   },
   disconnect(){sessionGeneration++;session=null;deadline=0;},
   async membership(organisationId,userId){
