@@ -141,3 +141,28 @@ by a 503 from `/auth/v1/user` causes a scoped Auth revocation rather
 than silently abandoning the token. The coordinator suite now has
 **7/7 isolated tests** passing. This is still not a live Supabase
 session test.
+
+## Concurrent login and anomalous-refresh protection
+
+A later source review found two additional Auth risks. Overlapping
+password grants could mint multiple remote sessions before the first
+login completed, and an anomalous refresh response for a different
+identity could discard the original revocable tokens.
+
+The cloud client now reserves a `signingIn` slot **before** its first
+network await. A second login rejects until the first grant resolves.
+If a refresh unexpectedly reports another user, the client retains
+the **original** token, sets an Auth safety lock and denies all
+subsequent cloud operations until a server-confirmed local-scope
+revocation completes. This prevents retry from silently resuming
+writes with an untrusted identity.
+
+The Electron bridge's post-pairing local-account epoch check now
+requires remote revocation instead of calling local-only disconnect.
+If revocation cannot be confirmed, it refuses to report success.
+
+The enlarged Auth transport suite passes **12/12 isolated regression
+tests**, including two overlapping grants and a mismatched refresh
+followed by blocked subsequent operations and original-token logout.
+Real Supabase Auth, Windows process shutdown and two-device verification
+remain release blockers.
