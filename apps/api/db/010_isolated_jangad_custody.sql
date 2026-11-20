@@ -50,6 +50,11 @@ CREATE TABLE smd_jangad_issue_lines (
    REFERENCES inventory_items(organisation_id,id)
 );
 -- A single tagged piece cannot be out on two different Jangads at once.
+-- A tag's full custody history must remain searchable without a
+-- scan across every voucher issued by the same organisation.
+CREATE INDEX smd_jangad_item_history_idx
+ ON smd_jangad_issue_lines(organisation_id,item_id,voucher_id);
+
 CREATE TABLE smd_jangad_active_items (
  organisation_id uuid NOT NULL,
  item_id uuid NOT NULL,
