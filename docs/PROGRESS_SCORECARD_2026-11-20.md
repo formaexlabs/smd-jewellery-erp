@@ -1,0 +1,85 @@
+# SMD Jewellery ERP — Engineering progress scorecard
+
+**As of 20 November 2026 | Draft PR #29 | Not a production approval**
+
+**Approximate complete-product progress: 25% (roughly 26.3% weighted,
+rounded to the nearest 5%).** This is a human engineering estimate,
+NOT an automatic measurement of code volume, completed tickets, reliability,
+or the quantity of tests passed. No deadline or delivery guarantee is
+implied. Update when a domain passes an actual business acceptance scenario,
+not when another unintegrated source file lands.
+
+| Workstream | Share of product | Estimated implemented+validated portion | Weighted points |
+| --- | ---: | ---: | ---: |
+| Local architecture, data models and tenant/security foundations | 18% | 60% | 10.8 |
+| Serialized jewellery inventory and stock trail | 16% | 45% | 7.2 |
+| Bullion, stones, fine-weight and item composition workflows | 12% | 25% | 3.0 |
+| Karigar, manufacturing, Jangad and custody lifecycle | 14% | 15% | 2.1 |
+| Dual metal/INR accounting, GST, invoices and reporting | 14% | 10% | 1.4 |
+| Offline-first local/Supabase operation sync and isolation | 12% | 5% | 0.6 |
+| Native Windows operator UX, photography and hardware | 8% | 15% | 1.2 |
+| Real database E2E, Windows QA, backup/recovery and release | 6% | 0% | 0.0 |
+| **Total** | **100%** | | **26.3 / 100** |
+
+## Evidence that the estimate is not zero
+
+- Nine local SQL migration source files cover organisation/operator identities,
+  serialized jewellery, gemstone packet records, bullion/karigar structures,
+  manufacturing conservation, local sync, separate cloud-stock pilot views and
+  an *isolated* exact-INR/fine-metal ledger.
+- The operator React application has accessible inventory receive, movement,
+  search, history, bullion, stone, karigar, role and Cloud Sync views.
+- The embedded Electron shell enforces local API-only access, session checks,
+  read-only schema-preflight and an initial Windows packaging workflow.
+- Canonical posting validation uses exact integer atom amounts. An isolated
+  ledger writer, guarded receipt seals, operation IDs, replay and read-only
+  balance model have targeted isolated tests.
+- The cloud design includes pilot audit/stock events, staged row-level policies,
+  per-organisation cursors, and pending command recovery, but not live
+  complete financial and inventory synchronization.
+
+## Evidence that it is **not** 50%, 75% or production-ready
+
+- In the actual operator navigation, **Manufacturing, Jangad & approvals,
+  Accounting, Excel migration and Reports & insights are not yet enabled
+  as complete user workflows**. SQL schema or a pure helper does not make
+  these finished features.
+- The local ledger `009` is internal and not available through a
+  source-voucher, compliant tax/accounting or cloud-authoritative UI.
+- Cloud audit/pilot is deliberately isolated from sellable stock.
+  Continuous local+Supabase business ledger/stock synchronization,
+  multi-user isolation, power-loss and offline conflict recovery remain open.
+- Jewellery entry/photo capture, printers, scanners, weighing scales,
+  advanced sorting and manufacturer acceptance are not E2E certified.
+- All real PostgreSQL migrations 001–009, their transaction/concurrency tests,
+  isolated Supabase Auth/RLS cross-business tests, and Windows installer,
+  backup/restore and clean uninstall are **unverified** in a disposable E2E
+  environment. The draft is not merged or deployed.
+- The app's two-workspace product architecture and iOS-inspired Windows-native
+  visual language still require design consolidation and operator testing.
+
+## Release gating and next verifiable milestones
+
+1. Complete all seven pinned integration suites using a **fresh disposable
+   local `smd_erp_test`**, with zero skipped cases and verified migrations
+   001–009. Test conflicting account versions, idempotent replay, wrong
+   tenant, journal tampering and rollback on real PostgreSQL.
+2. In an approved isolated Supabase staging environment, prove two separate
+   businesses cannot read or write each other's records, verify real Auth
+   revocation and two-device event replay and offline restart.
+3. Build and install an unsigned Windows developer EXE on an actual Windows
+   machine, test packaging integrity, schema preflight, sign-in/out,
+   crash/restoration, photo, barcode/print and weighing scale interactions.
+4. Integrate remaining business source-voucher workflows, then close the
+   accounting, manufacturing, Jangad and reporting acceptance matrices,
+   with independent review and dual INR/metal reconciliation.
+
+**Release verdict:** development only. No customer financial operations
+until signed-off local DB, cloud isolation, Windows reliability, security,
+and legal/accounting requirements are validated.
+
+**New release check:** both the standard `npm run desktop:win` path and
+the guarded PowerShell installer path now require the strict no-skips
+`test:postgres:acceptance` gate, running each pinned integration file
+separately. Eight isolated release-gate tests pass; the actual PostgreSQL
+suites remain unexecuted in the current environment.
