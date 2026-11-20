@@ -48,7 +48,7 @@ export async function provisionDisposableTestDatabase(env=process.env){
    '005_manufacturing.sql','006_local_sync.sql',
    '007_cloud_stock_projection.sql',
    '008_cloud_stock_command_outbox.sql',
-   '009_local_ledger.sql'
+   '009_local_ledger.sql','010_isolated_jangad_custody.sql'
   ];
   for(const migration of migrations){
    const sql=await fs.readFile(path.join(base,migration),'utf8');
@@ -62,8 +62,9 @@ export async function provisionDisposableTestDatabase(env=process.env){
   }
   const check=await cx.query(
    "SELECT to_regclass('public.organisations') AS org, "+
-   "to_regclass('public.smd_ledger_postings') AS ledger");
-  if(!check.rows[0]?.org||!check.rows[0]?.ledger)
+   "to_regclass('public.smd_ledger_postings') AS ledger, "+
+   "to_regclass('public.smd_jangad_vouchers') AS jangad");
+  if(!check.rows[0]?.org||!check.rows[0]?.ledger||!check.rows[0]?.jangad)
    throw Error('Disposable schema verification failed after migrations');
   return {database:'smd_erp_test',migrationsApplied:migrations.length,
    disposableOnly:true};
