@@ -75,6 +75,19 @@ CREATE TRIGGER smd_ledger_lines_immutable
 BEFORE UPDATE OR DELETE ON smd_ledger_lines FOR EACH ROW
 EXECUTE FUNCTION smd_block_posted_changes();
 
+-- A forged already-sealed INSERT must never skip the balance check.
+CREATE FUNCTION smd_ledger_posting_insert_guard() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+ IF NEW.sealed THEN
+   RAISE EXCEPTION 'New ledger postings must begin unsealed';
+ END IF;
+ RETURN NEW;
+END $$;
+CREATE TRIGGER smd_ledger_posting_insert_guard
+BEFORE INSERT ON smd_ledger_postings FOR EACH ROW
+EXECUTE FUNCTION smd_ledger_posting_insert_guard();
+
 -- A posting can transition exactly once from unsealed -> sealed. This
 -- validates balance and row count inside the database, not just Node.
 CREATE FUNCTION smd_ledger_posting_seal_guard() RETURNS trigger
