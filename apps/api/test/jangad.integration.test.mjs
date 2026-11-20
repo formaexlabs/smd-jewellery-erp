@@ -90,6 +90,19 @@ if(!url){
    assert.equal(issued.revenuePosted,false);
    assert.equal(issued.ledgerPosted,false);
    assert.equal(issued.cloudConfirmed,false);
+   // PostgreSQL captures physical amounts directly from the locked
+   // inventory row. History must retain them after custody is returned.
+   const sourceSnapshot=await db.query(
+    "SELECT stock_snapshot->>'metal' AS metal,"+
+    "stock_snapshot->>'grossWeightG' AS gross,"+
+    "stock_snapshot->>'fineMetalWeightG' AS fine,"+
+    "stock_snapshot->>'location' AS location "+
+    'FROM smd_jangad_issue_lines WHERE organisation_id=$1 '+
+    'AND voucher_id=$2 AND item_id=$3',
+    [a.org,cmd.voucherId,pieces[0].id]);
+   assert.deepEqual(sourceSnapshot.rows,[{
+    metal:'GOLD',gross:'10.000',fine:'8.244',location:'Vault A'
+   }]);
    const replay=await issueIsolatedJangad({db,principal:a.principal,command:cmd});
    assert.equal(replay.replayed,true);
    await assert.rejects(
@@ -139,6 +152,12 @@ if(!url){
    assert.equal(tally.issued,50);
    assert.equal(tally.returned,45);
    assert.equal(tally.outstanding,5);
+   const historical=await db.query(
+    "SELECT stock_snapshot->>'fineMetalWeightG' AS fine "+
+    'FROM smd_jangad_issue_lines WHERE organisation_id=$1 '+
+    'AND voucher_id=$2 AND item_id=$3',
+    [a.org,cmd.voucherId,pieces[0].id]);
+   assert.equal(historical.rows[0].fine,'8.244');
    const other=await readIsolatedJangadVoucher({
     db,principal:b.principal,voucherId:cmd.voucherId});
    assert.equal(other,null);
