@@ -101,3 +101,12 @@ Windows hardware, offline replay and authenticated cloud sync.
 are actually implemented and verified against disposable PostgreSQL,
 Supabase staging and Windows. Development-only SQL and mock tests alone
 do not count as accepted product functionality.
+
+## November 20 isolated custody implementation
+
+A local Jangad issue/return writer and migration 010 have been authored, with
+seven passing isolated JavaScript contract/rollback checks. A real PostgreSQL
+integration suite for 50 issued / 45 returned is now included in the strict
+eight-file acceptance runner but has **not** executed; there is no operator
+UI, photo-backed signed voucher, ledger integration or Supabase sync.
+**The approximate complete-product score remains 25%.**
