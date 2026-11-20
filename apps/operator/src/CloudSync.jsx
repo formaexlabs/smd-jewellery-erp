@@ -13,6 +13,7 @@ export default function CloudSync({token,principal,api}){
  const [email,setEmail]=useState(principal?.email||''),[password,setPassword]=useState('');
  const [working,setWorking]=useState(false),[error,setError]=useState('');
  const [integrity,setIntegrity]=useState(null);
+ const [mirrorReport,setMirrorReport]=useState(null);
  const mounted=useRef(true),request=useRef(0),auditFlight=useRef(null),
   auditIdentity=useRef(0),auditConnected=useRef(false),
   blockedOffsetRef=useRef(blockedOffset),firstOffsetRender=useRef(true),
@@ -27,12 +28,14 @@ export default function CloudSync({token,principal,api}){
    if(!mounted.current||id!==request.current)return;
    setStatus(next);
    setIntegrity(old=>old&&Number(next.pilotCursor)!==old.cursor?null:old);
+   setMirrorReport(old=>old&&Number(next.pilotCursor)!==old.localCursor?null:old);
    // A pairing transition invalidates ownership of any earlier audit read.
    // Ordinary polling and pagination do NOT invalidate it.
    if(auditConnected.current!==!!next.connected){
     auditConnected.current=!!next.connected;
     auditIdentity.current++;
     auditFlight.current=null;
+    integrityEpoch.current++;setMirrorReport(null);
    }
    // Local pilot queue and projection remain readable without internet.
    // Only the cloud audit inbox requires an active cloud pairing.
@@ -84,6 +87,7 @@ export default function CloudSync({token,principal,api}){
   mounted.current=true;auditConnected.current=false;auditIdentity.current++;
   integrityEpoch.current++;
   setIntegrity(null); // An earlier operator's results must not survive sign-out.
+  setMirrorReport(null);
   void refresh();
   const timer=setInterval(()=>void refresh(),10000);
   return()=>{
@@ -123,6 +127,21 @@ export default function CloudSync({token,principal,api}){
   }catch(e){
    if(mounted.current&&owner===integrityEpoch.current)
     setError(e.message||'Shadow cloud stock integrity check failed');
+  }finally{
+   if(mounted.current&&owner===integrityEpoch.current)setWorking(false);
+  }
+ }
+ async function verifyRemoteMirror(){
+  if(working||!status?.pilotProjectionEnabled||!status.connected||
+     principal?.role!=='ADMIN'||!window.smdDesktop?.syncVerifyPilotMirror)return;
+  const owner=integrityEpoch.current;
+  setWorking(true);setError('');setMirrorReport(null);
+  try{
+   const report=await window.smdDesktop.syncVerifyPilotMirror(token);
+   if(mounted.current&&owner===integrityEpoch.current)setMirrorReport(report);
+  }catch(e){
+   if(mounted.current&&owner===integrityEpoch.current)
+    setError(e.message||'Cloud pilot mirror verification failed');
   }finally{
    if(mounted.current&&owner===integrityEpoch.current)setWorking(false);
   }
@@ -209,6 +228,20 @@ export default function CloudSync({token,principal,api}){
       <button className="btn subtle" type="button" disabled={working}
        onClick={verifyIntegrity}><ShieldCheck size={16}/>Verify pilot event consistency</button>
       <small>Read-only local shadow register check — not an audit of actual business stock.</small>
+      {connected&&window.smdDesktop?.syncVerifyPilotMirror&&
+       <button type="button" className="btn subtle" disabled={working}
+        onClick={verifyRemoteMirror}><Cloud size={16}/>Compare with Supabase pilot events</button>}
+     </div>}
+    {mirrorReport&&<div className="cloud-pilot-description" role="status">
+      {mirrorReport.verified
+       ?'Confirmed: local QC pilot events match the cloud event log through sequence '+
+         mirrorReport.localCursor+' at the checked snapshot. Business inventory is NOT synchronized.'
+       :mirrorReport.reason==='CLOUD_AHEAD'
+        ?'Local QC pilot is behind Supabase. Next missing sequence: '+
+          mirrorReport.nextSequence+'. Run the regular pilot projection, then compare again.'
+        :mirrorReport.reason==='AUDIT_BOUND_EXCEEDED'
+         ?'Comparison incomplete: this pilot has more events than the bounded audit allows. No integrity approval issued.'
+         :'No cloud QC pilot events exist. This is not evidence of synchronized business stock.'}
      </div>}
     {integrity&&<div className="cloud-pilot-description" role="status">
       {integrity.consistent
