@@ -265,3 +265,19 @@ Current status: foundation phase. A login and working internal inventory registe
 - [ ] Validate the real Windows installer and staged Supabase cross-business isolation before any customer financial posting
 
 See `docs/P1_LOCAL_LEDGER_SLICE.md`. This internal slice is not a production financial feature.
+
+
+## Additional local ledger integrity acceptance — source hardening
+
+- [x] Database seal compares immutable canonical command identity and
+      each original exact-atom line with the stored physical ledger lines
+- [x] Read-only ledger view verifies stored journal/source identity before
+      displaying apparently balanced business totals
+- [x] Execute four **SELECT-only synthetic** PostgreSQL cases for the
+      exact audit query: correct, quantity drift, wrong actor, missing lines
+- [ ] Run direct-SQL seal-bypass attempts on disposable PostgreSQL with
+      migration 009, including forged business/actor metadata and balanced
+      substituted quantities; no mocks or read-only SQL can prove triggers
+- [ ] Reconcile ledger receipts with original signed source documents and
+      full multi-device cloud authority before customer use
+
