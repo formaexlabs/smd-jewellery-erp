@@ -13,19 +13,34 @@ if(!url){
  test('Jangad integration requires a disposable local PostgreSQL database',{
   skip:'No local smd_erp_test; real database Jangad triggers NOT verified'},()=>{});
 }else{
- const {Pool}=await import('pg');
+ const [{Pool},{default:argon2}]=await Promise.all([import('pg'),import('argon2')]);
+ process.env.DATABASE_URL=url;
+ process.env.SMD_ALLOWED_ORIGIN='http://localhost:5173';
+ process.env.SMD_TEST_MODE='1';
+ const {app,db:apiDb}=await import('../src/server.mjs');
  const db=new Pool({connectionString:url,max:6,statement_timeout:20000});
+ const auth=async(x)=>{
+  const response=await app.inject({method:'POST',url:'/v1/auth/login',
+   payload:{email:x.email,password:x.password}});
+  assert.equal(response.statusCode,200,response.body);
+  return response.json().token;
+ };
+ const get=async(token,urlPath)=>app.inject({method:'GET',url:urlPath,
+  headers:{authorization:'Bearer '+token}});
  const fresh=()=>randomUUID();
  const createBusiness=async()=>{
   const org=(await db.query('INSERT INTO organisations(name) VALUES($1) RETURNING id',
    ['SMD disposable Jangad '+fresh()])).rows[0].id;
+  const email='jangad-'+fresh()+'@example.invalid';
+  const password='disposable-jangad-test-password-123';
   const actor=(await db.query('INSERT INTO users(email,password_hash) VALUES($1,$2) RETURNING id',
-   ['jangad-'+fresh()+'@example.invalid','disposable-nonlogin-hash'])).rows[0].id;
+   [email,await argon2.hash(password)])).rows[0].id;
   await db.query("INSERT INTO memberships(organisation_id,user_id,role) VALUES($1,$2,'ADMIN')",[org,actor]);
   const party=(await db.query('INSERT INTO smd_jangad_parties('+
    'organisation_id,party_code,display_name,created_by) VALUES($1,$2,$3,$4) RETURNING id',
    [org,'PARTY-'+fresh().slice(0,10).toUpperCase(),'Synthetic exhibition party',actor])).rows[0].id;
-  return {org,actor,party,principal:{organisation_id:org,user_id:actor}};
+  return {org,actor,party,email,password,
+   principal:{organisation_id:org,user_id:actor}};
  };
  const item=async(x,n,tagCode='JANGAD-'+n+'-'+fresh().slice(0,8).toUpperCase())=>{
   const r=await db.query('INSERT INTO inventory_items('+
@@ -86,6 +101,26 @@ if(!url){
    const cmd=issue(a,pieces);
    const issued=await issueIsolatedJangad({db,principal:a.principal,command:cmd});
    assert.equal(issued.issued,50);
+   // Real HTTP read model must not call 50 absent pieces "available".
+   const tokenA=await auth(a),tokenB=await auth(b);
+   const availableAfterIssue=await get(tokenA,'/v1/inventory/summary');
+   assert.equal(availableAfterIssue.statusCode,200,availableAfterIssue.body);
+   assert.equal(availableAfterIssue.json().totals.item_count,0);
+   assert.equal(availableAfterIssue.json().on_jangad.item_count,50);
+   const awayAfterIssue=await get(tokenA,'/v1/inventory?status=ON_JANGAD&limit=100');
+   assert.equal(awayAfterIssue.statusCode,200,awayAfterIssue.body);
+   assert.equal(awayAfterIssue.json().items.length,50);
+   assert.ok(awayAfterIssue.json().items.every(x=>x.status==='ON_JANGAD'));
+   const notAvailable=await get(tokenA,'/v1/inventory?status=AVAILABLE&limit=100');
+   assert.equal(notAvailable.statusCode,200,notAvailable.body);
+   assert.equal(notAvailable.json().items.length,0);
+   const otherAway=await get(tokenB,'/v1/inventory?status=ON_JANGAD');
+   assert.equal(otherAway.statusCode,200,otherAway.body);
+   assert.equal(otherAway.json().items.length,0);
+   const otherSummary=await get(tokenB,'/v1/inventory/summary');
+   assert.equal(otherSummary.statusCode,200,otherSummary.body);
+   assert.equal(otherSummary.json().on_jangad.item_count,0);
+   assert.equal(otherSummary.json().totals.item_count,1);
    assert.equal(issued.replayed,false);
    assert.equal(issued.revenuePosted,false);
    assert.equal(issued.ledgerPosted,false);
@@ -152,6 +187,13 @@ if(!url){
    assert.equal(tally.issued,50);
    assert.equal(tally.returned,45);
    assert.equal(tally.outstanding,5);
+   const partialSummary=await get(tokenA,'/v1/inventory/summary');
+   assert.equal(partialSummary.statusCode,200,partialSummary.body);
+   assert.equal(partialSummary.json().totals.item_count,45);
+   assert.equal(partialSummary.json().on_jangad.item_count,5);
+   const partialAway=await get(tokenA,'/v1/inventory?status=ON_JANGAD');
+   assert.equal(partialAway.statusCode,200,partialAway.body);
+   assert.equal(partialAway.json().items.length,5);
    const historical=await db.query(
     "SELECT stock_snapshot->>'fineMetalWeightG' AS fine "+
     'FROM smd_jangad_issue_lines WHERE organisation_id=$1 '+
@@ -183,6 +225,6 @@ if(!url){
    assert.equal([one,two].filter(x=>x.status==='rejected').length,1);
    assert.equal((await readIsolatedJangadVoucher({
     db,principal:a.principal,voucherId:cmd.voucherId})).outstanding,4);
-  }finally{await db.end();}
+  }finally{await app.close();await apiDb.end();await db.end();}
  });
 }
