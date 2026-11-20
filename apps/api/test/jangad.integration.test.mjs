@@ -58,6 +58,27 @@ if(!url){
    assert.ok(r.rows[0].vouchers&&r.rows[0].returns,
     'Apply local-only migration 010 to disposable PostgreSQL first');
    const a=await createBusiness(),b=await createBusiness();
+   // Direct SQL must not create a fake sealed voucher without any
+   // source-checked reserved pieces (pre-sealed INSERT bypass).
+   await assert.rejects(db.query(
+    'INSERT INTO smd_jangad_vouchers('+
+    'organisation_id,id,voucher_code,party_id,purpose,note,actor_id,'+
+    'fingerprint,canonical,sealed) '+
+    "VALUES($1,$2,$3,$4,'SAMPLE',$5,$6,$7,$8::jsonb,true)",
+    [a.org,fresh(),'JA-'+fresh().slice(0,10).toUpperCase(),a.party,
+     'Direct SQL must not bypass custody checks',a.actor,
+     'f'.repeat(64),'{}']),
+    /must begin unsealed/);
+   // Deferred constraint must stop an unsealed voucher from committing.
+   await assert.rejects(db.query(
+    'INSERT INTO smd_jangad_vouchers('+
+    'organisation_id,id,voucher_code,party_id,purpose,note,actor_id,'+
+    'fingerprint,canonical) '+
+    "VALUES($1,$2,$3,$4,'SAMPLE',$5,$6,$7,$8::jsonb)",
+    [a.org,fresh(),'JA-'+fresh().slice(0,10).toUpperCase(),a.party,
+     'Direct SQL unsealed custody must not commit',a.actor,
+     'f'.repeat(64),'{}']),
+    /cannot commit unsealed/);
    const pieces=[];
    for(let n=0;n<50;n++)pieces.push(await item(a,n));
    // The same tag may belong to a different business, never the same owner.
