@@ -31,6 +31,7 @@ export function createCloudClient(config,{fetchImpl=fetch,timeoutMs=12000}={}){
  let updating=null;
  let sessionGeneration=0;
  let signingIn=false;
+ let authSuspended=false;
  const http=async(path,{method='GET',body,token=session?.access_token,expectedStatus=null}={})=>{
   const headers={apikey:publishableKey,Accept:'application/json'};
   if(token)headers.Authorization='Bearer '+token;
@@ -62,6 +63,7 @@ export function createCloudClient(config,{fetchImpl=fetch,timeoutMs=12000}={}){
   if(!value?.access_token||!value?.refresh_token||!UUID.test(value.user?.id||''))
    throw new Error('Supabase Auth returned an invalid session');
   session=value;
+  authSuspended=false;
   deadline=Date.now()+Math.max(0,Number(value.expires_in||0)-60)*1000;
   return {id:value.user.id,email:String(value.user.email||'').toLowerCase()};
  };
@@ -78,6 +80,7 @@ export function createCloudClient(config,{fetchImpl=fetch,timeoutMs=12000}={}){
     // Do not discard the original session even if a refresh endpoint
     // unexpectedly returns a different identity. Preserve the original
     // access token for explicit server revocation and stop all writes.
+    authSuspended=true;
     throw new Error('Cloud refresh changed identity; secure sign-out required');
    }
    return setSession(result,generation);
@@ -85,6 +88,7 @@ export function createCloudClient(config,{fetchImpl=fetch,timeoutMs=12000}={}){
   try{return await updating;}finally{updating=null;}
  };
  const ensure=async()=>{
+  if(authSuspended)throw Error('Cloud Auth identity safety lock; securely sign out before reconnecting');
   if(!session)throw new Error('Cloud sign-in is required');
   if(Date.now()>=deadline)await refresh();
   return session.access_token;
@@ -158,10 +162,10 @@ export function createCloudClient(config,{fetchImpl=fetch,timeoutMs=12000}={}){
    }
    if(generation!==sessionGeneration)
     throw Error('Cloud account changed while revoking its session');
-   sessionGeneration++;session=null;deadline=0;
+   sessionGeneration++;session=null;deadline=0;authSuspended=false;
    return {revoked:true,scope:'local',verifiedBy};
   },
-  disconnect(){sessionGeneration++;session=null;deadline=0;},
+  disconnect(){sessionGeneration++;session=null;deadline=0;authSuspended=false;},
   async membership(organisationId,userId){
    if(!UUID.test(organisationId)||!UUID.test(userId))throw new Error('Invalid business identity');
    const token=await ensure();
