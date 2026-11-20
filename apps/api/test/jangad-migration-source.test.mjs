@@ -49,4 +49,6 @@ test('Jangad custody mutation barriers remain declared in migration 010',async()
   'Custody transitions must invalidate preissue stock versions');
  assert.match(sql,/AFTER INSERT OR DELETE ON smd_jangad_active_items/,
   'Both issue and return require an inventory row version bump');
+ assert.match(sql,/CREATE INDEX smd_jangad_item_history_idx\s+ON smd_jangad_issue_lines\(organisation_id,item_id,voucher_id\)/,
+  'History by tag requires a tenant-prefixed immutable custody index');
 });
