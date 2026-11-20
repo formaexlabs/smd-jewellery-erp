@@ -352,3 +352,26 @@ testing and Windows installer acceptance remain necessary.
 These are development release gates; they do not yet establish that the
 installer works on a Windows workstation or that cloud sync is safe for
 customer accounting. Do not use the current preview for live stock.
+
+
+## Isolated local Jangad custody (draft; not operator-enabled)
+
+Local migration `010_isolated_jangad_custody.sql` and
+`apps/api/src/isolated-jangad.mjs` introduce a first internal-only
+issue/return transaction path for tagged pieces. Issued items acquire an
+exclusive custody reservation, which prevents normal stock editing while
+outstanding; returning a piece once releases that reservation. Voucher and
+return history is immutable, and one unmodified operation ID can be replayed
+after a lost response. This is **NOT** a sale, GST invoice, accounting
+journal or cloud-confirmed stock movement.
+
+The disposable `jangad.integration.test.mjs` exercises **50 issued /
+45 clean returned / 5 outstanding** on real PostgreSQL, but has **not**
+been executed in this environment. All eight pinned PostgreSQL suites,
+migrations 001–010, Windows packaging, photography and Supabase staging
+must pass before this is allowed to affect actual jewellery.
+
+The operator UI does not currently show custody reservations, and the
+internal Jangad writer is intentionally **not registered as an API route**.
+Do not interpret a source commit as an enabled feature. Full constraints
+and limitations: `docs/P2_JANGAD_LOCAL_SLICE.md`.
