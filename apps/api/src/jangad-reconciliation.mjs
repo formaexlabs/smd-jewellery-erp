@@ -41,7 +41,33 @@ export async function auditJangadCustody({db,organisationId}){
     count(*) FILTER(WHERE returned)::bigint AS returned,
     count(*) FILTER(WHERE reserved)::bigint AS outstanding,
     count(*) FILTER(WHERE returned=reserved)::bigint AS inconsistent,
-    count(*) FILTER(WHERE NOT sealed)::bigint AS unsealed
+    count(*) FILTER(WHERE NOT sealed)::bigint AS unsealed,
+    count(*) FILTER(WHERE reserved AND CASE
+     WHEN stock_snapshot->>'metal' IS NULL OR
+       stock_snapshot->>'metal' NOT IN ('GOLD','SILVER','PLATINUM') OR
+       COALESCE(stock_snapshot->>'grossWeightG','') !~
+         '^(0|[1-9][0-9]*)[.][0-9]{3}$' OR
+       COALESCE(stock_snapshot->>'deductionWeightG','') !~
+         '^(0|[1-9][0-9]*)[.][0-9]{3}$' OR
+       COALESCE(stock_snapshot->>'netMetalWeightG','') !~
+         '^(0|[1-9][0-9]*)[.][0-9]{3}$' OR
+       COALESCE(stock_snapshot->>'fineMetalWeightG','') !~
+         '^(0|[1-9][0-9]*)[.][0-9]{3}$' OR
+       COALESCE(stock_snapshot->>'purityPermille','') !~
+         '^[0-9]{1,4}[.][0-9]$'
+     THEN true
+     ELSE
+       (stock_snapshot->>'grossWeightG')::numeric <= 0 OR
+       (stock_snapshot->>'deductionWeightG')::numeric < 0 OR
+       (stock_snapshot->>'purityPermille')::numeric <= 0 OR
+       (stock_snapshot->>'purityPermille')::numeric > 1000 OR
+       (stock_snapshot->>'netMetalWeightG')::numeric <>
+        (stock_snapshot->>'grossWeightG')::numeric -
+        (stock_snapshot->>'deductionWeightG')::numeric OR
+       (stock_snapshot->>'fineMetalWeightG')::numeric <>
+        round((stock_snapshot->>'netMetalWeightG')::numeric *
+          (stock_snapshot->>'purityPermille')::numeric / 1000,3)
+     END)::bigint AS bad_measurements
    FROM evidence
   ), weights AS (
    SELECT stock_snapshot->>'metal' AS metal,
@@ -64,8 +90,10 @@ export async function auditJangadCustody({db,organisationId}){
   outstanding=nonnegative(row.outstanding,'outstanding'),
   active=nonnegative(row.active_count,'active count'),
   inconsistent=nonnegative(row.inconsistent,'inconsistent lines'),
-  unsealed=nonnegative(row.unsealed,'unsealed vouchers');
- if(inconsistent||unsealed||outstanding!==active||issued!==returned+outstanding)
+  unsealed=nonnegative(row.unsealed,'unsealed vouchers'),
+  badMeasurements=nonnegative(row.bad_measurements,'source measurements');
+ if(inconsistent||unsealed||badMeasurements||
+   outstanding!==active||issued!==returned+outstanding)
   throw Error('Jangad custody source and active reservations disagree');
  if(!Array.isArray(row.metals)||row.metals.length>METALS.size)
   throw Error('Invalid Jangad metal reconciliation groups');
