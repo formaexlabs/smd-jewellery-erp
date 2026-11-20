@@ -82,3 +82,12 @@ depends on execution of the disposable PostgreSQL acceptance test.
 **Progress scoring:** the overall estimate remains ~25%. An isolated
 implementation plus unexecuted real-DB tests is not an accepted completed
 business workflow.
+
+### Direct SQL bypass resistance
+
+The new migration also rejects forged pre-sealed voucher INSERTs, refuses an
+unsealed voucher at commit, checks source lines and canonical metadata on
+the sole permitted sealing transition, and prevents active custody records
+from being deleted without an immutable return. The disposable PostgreSQL
+suite includes direct-SQL bypass attempts. These controls have **not** yet
+been verified on a real PostgreSQL instance.
