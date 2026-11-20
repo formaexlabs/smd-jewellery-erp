@@ -312,3 +312,23 @@ expiration-policy review remain mandatory release blockers. See
 ## Isolated local journal (development)
 
 Migration `009_local_ledger.sql` and `isolated-local-ledger.mjs` add an exact, transactionally sealed journal behind internal-only code. No customer API, real jewellery movements, or remote posting route uses it. The disposable PostgreSQL testing instructions and limitations are documented in `docs/P1_LOCAL_LEDGER_SLICE.md`.
+
+
+## Database-backed release verification
+
+An optional `npm test` run can return success while the PostgreSQL
+integration suites are **SKIPPED**. For actual database acceptance, use
+`npm run test:postgres:acceptance` with a fresh, local-only disposable
+`SMD_TEST_DATABASE_URL` pointing to database `smd_erp_test`.
+The command pins seven integration files and fails on **any**
+skipped, failed, todo, cancelled or incomplete TAP test result.
+It never connects to production Supabase or executes remote migrations.
+
+On Windows, use `scripts/Verify-SMD-Local.ps1 -RequireDatabase` to
+enforce the strict gate as part of the full source/build check.
+`-BuildInstaller` now requires that flag **before** any build work starts.
+These controls do not make the unsigned developer EXE suitable for
+real jewellery inventory or financial operations.
+
+See `docs/P1_LOCAL_LEDGER_SLICE.md` and `docs/RELEASE_GATES.md`
+for the remaining real PostgreSQL, Supabase and Windows release gates.
