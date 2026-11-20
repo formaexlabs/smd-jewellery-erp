@@ -51,7 +51,7 @@ export async function auditShadowStock({db,organisationId}){
 
   const current=(await cx.query(
    'WITH newest AS ('+
-   ' SELECT DISTINCT ON (item_id) item_id,sequence,row_version,snapshot '+
+   ' SELECT DISTINCT ON (item_id) organisation_id,item_id,sequence,row_version,snapshot '+
    ' FROM smd_cloud_stock_inbox WHERE organisation_id=$1 '+
    ' ORDER BY item_id,sequence DESC'+
    '), projected AS ('+
@@ -59,6 +59,9 @@ export async function auditShadowStock({db,organisationId}){
    ') SELECT count(*)::text AS broken FROM projected p '+
    ' FULL OUTER JOIN newest e USING (item_id) '+
    ' WHERE p.item_id IS NULL OR e.item_id IS NULL '+
+   ' OR p.organisation_id IS DISTINCT FROM e.organisation_id '+
+   " OR e.snapshot->>'id' IS DISTINCT FROM e.item_id::text"+
+   " OR e.snapshot->>'organisation_id' IS DISTINCT FROM e.organisation_id::text"+
    ' OR p.cloud_sequence<>e.sequence OR p.row_version<>e.row_version '+
    " OR p.tag_code IS DISTINCT FROM e.snapshot->>'tag_code'"+
    " OR p.description IS DISTINCT FROM e.snapshot->>'description'"+
