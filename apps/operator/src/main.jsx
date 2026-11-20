@@ -54,8 +54,11 @@ function App(){
     },cache:'no-store'});
     data=await response.json().catch(()=>({}));status=response.status;
   }
-  if(status<200||status>=300)
-    throw new Error(data.error || (data.details?.map(i=>i.message).join('; ')) || 'Request failed');
+  if(status<200||status>=300){
+    const error=new Error(data.error || (data.details?.map(i=>i.message).join('; ')) || 'Request failed');
+    error.status=status;
+    throw error;
+  }
   return data;
  },[]);
  async function loadPage(auth=token,search=q,selection=category,status=statusFilter,cursor=null,epoch=sessionEpoch.current) {
@@ -117,11 +120,16 @@ function App(){
    try{
     await api('/v1/auth/logout',{method:'POST'},outgoing);
    }catch(e){
-    if(previousEpoch===sessionEpoch.current){
-     setError(e.message||'Secure sign-out could not be confirmed. Retry when online.');
-     setBusy(false);
+    // A 401 returned BY THE LOCAL SERVICE (after the protected desktop
+    // bridge has completed its cloud revocation step) means the prior
+    // local token was already unusable. Let the operator sign in again.
+    if(e?.status!==401){
+     if(previousEpoch===sessionEpoch.current){
+      setError(e.message||'Secure sign-out could not be confirmed. Retry when online.');
+      setBusy(false);
+     }
+     return;
     }
-    return;
    }
   }
   if(previousEpoch!==sessionEpoch.current)return;
