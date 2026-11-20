@@ -7,7 +7,7 @@ const config={
  publishableKey:'sb_publishable_'+('a'.repeat(40))
 };
 const user='22222222-2222-4222-8222-222222222222';
-function fixture({logoutStatus=204,failOnce=false}={}){
+function fixture({logoutStatus=204,failOnce=false,sessionExists=null}={}){
  const calls=[];
  let attempts=0;
  const fetchImpl=async(url,opts)=>{
@@ -31,6 +31,11 @@ function fixture({logoutStatus=204,failOnce=false}={}){
     new Response(JSON.stringify({error:'server did not revoke session'}),{
      status,headers:{'content-type':'application/json'}});
   }
+  if(parsed.pathname==='/rest/v1/rpc/smd_sync_current_session_active'){
+   if(sessionExists===null)return new Response(null,{status:404});
+   return new Response(JSON.stringify(sessionExists),{status:200,
+    headers:{'content-type':'application/json'}});
+  }
   throw Error('Unexpected endpoint '+parsed.pathname);
  };
  return {fetchImpl,calls};
@@ -41,7 +46,7 @@ test('confirmed Supabase Auth logout uses the local scope and clears one session
  await cloud.signIn('operator@example.test','sample-fixture-password');
  assert.equal(cloud.connected,true);
  const result=await cloud.revokeCurrentSession();
- assert.deepEqual(result,{revoked:true,scope:'local'});
+ assert.deepEqual(result,{revoked:true,scope:'local',verifiedBy:'auth-204'});
  assert.equal(cloud.connected,false);
  const logout=x.calls.find(x=>x.path==='/auth/v1/logout');
  assert.deepEqual({method:logout.method,search:logout.search,
@@ -85,4 +90,33 @@ test('a second cloud sign-in cannot orphan the previous authenticated session',a
  assert.equal(cloud.connected,true);
  assert.equal(x.calls.filter(c=>c.path==='/auth/v1/token').length,1);
  assert.equal((await cloud.revokeCurrentSession()).revoked,true);
+});
+
+test('lost logout acknowledgement recovers only from the ORIGINAL session absence proof',async()=>{
+ const x=fixture({logoutStatus:401,sessionExists:false});
+ const cloud=createCloudClient(config,{fetchImpl:x.fetchImpl});
+ await cloud.signIn('operator@example.test','sample-fixture-password');
+ const result=await cloud.revokeCurrentSession();
+ assert.deepEqual(result,{revoked:true,scope:'local',
+  verifiedBy:'original-session-status'});
+ assert.equal(cloud.connected,false);
+ assert.equal(x.calls.filter(x=>x.path.includes('current_session_active')).length,1);
+ // A confirmed revoked session must not permanently block a new login.
+ await cloud.signIn('operator@example.test','sample-fixture-password');
+ assert.equal(cloud.connected,true);
+ cloud.disconnect();
+});
+test('HTTP 401 alone cannot prove logout if the original Auth session still exists',async()=>{
+ const x=fixture({logoutStatus:401,sessionExists:true});
+ const cloud=createCloudClient(config,{fetchImpl:x.fetchImpl});
+ await cloud.signIn('operator@example.test','sample-fixture-password');
+ await assert.rejects(cloud.revokeCurrentSession(),/expired/);
+ assert.equal(cloud.connected,true);
+});
+test('missing staged session-status RPC never falsely confirms revoked credentials',async()=>{
+ const x=fixture({logoutStatus:401});
+ const cloud=createCloudClient(config,{fetchImpl:x.fetchImpl});
+ await cloud.signIn('operator@example.test','sample-fixture-password');
+ await assert.rejects(cloud.revokeCurrentSession(),/expired/);
+ assert.equal(cloud.connected,true);
 });
