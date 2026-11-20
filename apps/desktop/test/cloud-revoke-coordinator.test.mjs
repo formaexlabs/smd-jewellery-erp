@@ -138,7 +138,9 @@ test('failed cloud membership pairing preserves credentials until explicit revoc
  await assert.rejects(coordinator.link(local,{email,password:'fixture'}),
   /secure server logout not confirmed/);
  assert.equal(connected,true,'Do not abandon the Auth token after failed revoke');
+ assert.equal((await coordinator.status(local)).pendingCloudSignOut,true);
  assert.equal((await coordinator.revokeCurrent()).revoked,true);
+ assert.equal((await coordinator.status(local)).pendingCloudSignOut,false);
  assert.equal(connected,false);
  assert.equal(attempts,2);
 });
