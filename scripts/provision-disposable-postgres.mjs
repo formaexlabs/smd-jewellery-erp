@@ -12,6 +12,12 @@ export function requireDisposableProvisioning(env){
  return assertDisposableDatabaseUrl(env.SMD_TEST_DATABASE_URL);
 }
 
+export function isTransactionalMigrationText(sql){
+ if(typeof sql!=='string')return false;
+ const statement=sql.replace(/^(?:\s*--[^\n]*\n|\s*\n)*/,'').trim();
+ return statement.startsWith('BEGIN;')&&statement.endsWith('COMMIT;');
+}
+
 export async function provisionDisposableTestDatabase(env=process.env){
  const url=requireDisposableProvisioning(env);
  const require=createRequire(new URL('../apps/api/package.json',import.meta.url));
@@ -46,9 +52,7 @@ export async function provisionDisposableTestDatabase(env=process.env){
   ];
   for(const migration of migrations){
    const sql=await fs.readFile(path.join(base,migration),'utf8');
-   const statement=sql.replace(/^(?:\s*--[^\n]*\n|\s*\n)*/,'').trim();
-   if(!statement.startsWith('BEGIN;')||
-      !statement.endsWith('COMMIT;'))
+   if(!isTransactionalMigrationText(sql))
     throw Error('Non-transactional migration refused: '+migration);
    try{await cx.query(sql);}
    catch(e){
