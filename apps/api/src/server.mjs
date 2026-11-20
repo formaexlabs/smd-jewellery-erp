@@ -372,12 +372,51 @@ app.get('/v1/inventory',{preHandler:authenticate},async(req)=>{
     ?Buffer.from(JSON.stringify({created_at:last.cursor_created_at,id:last.id})).toString('base64url')
     :null};
 });
+// Operator history is one tenant-scoped read across two distinct, immutable
+// domains: physical stock movements and custody. Custody is NOT a sale or
+// ownership transfer. Never imply a Jangad return is a new stock receipt.
 app.get('/v1/inventory/:id/history',{preHandler:authenticate},async(req)=>{
   const id=z.uuid().parse(req.params.id);
-  const result=await db.query(`SELECT e.type,e.location_before,e.location_after,e.note,e.occurred_at,u.email AS operator
-  FROM inventory_events e JOIN users u ON u.id=e.actor_id
-  WHERE e.organisation_id=$1 AND e.item_id=$2 ORDER BY e.occurred_at DESC LIMIT 100`,[req.principal.organisation_id,id]);
-  return {events:result.rows};
+  const result=await db.query(`WITH evidence AS (
+    SELECT e.type::text AS type,e.location_before,e.location_after,e.note,
+      e.occurred_at,u.email AS operator,
+      NULL::text AS voucher_code,NULL::text AS party_name
+    FROM inventory_events e
+    JOIN users u ON u.id=e.actor_id
+    WHERE e.organisation_id=$1 AND e.item_id=$2
+    UNION ALL
+    SELECT 'JANGAD_ISSUED'::text AS type,
+      l.stock_snapshot->>'location' AS location_before,
+      NULL::text AS location_after,v.note,v.issued_at AS occurred_at,
+      u.email AS operator,v.voucher_code,p.display_name AS party_name
+    FROM smd_jangad_issue_lines l
+    JOIN smd_jangad_vouchers v ON v.organisation_id=l.organisation_id
+      AND v.id=l.voucher_id AND v.sealed=true
+    JOIN smd_jangad_parties p ON p.organisation_id=v.organisation_id
+      AND p.id=v.party_id
+    JOIN users u ON u.id=v.actor_id
+    WHERE l.organisation_id=$1 AND l.item_id=$2
+    UNION ALL
+    SELECT 'JANGAD_RETURNED'::text AS type,
+      NULL::text AS location_before,
+      l.stock_snapshot->>'location' AS location_after,
+      ret.note,ret.returned_at AS occurred_at,
+      u.email AS operator,v.voucher_code,p.display_name AS party_name
+    FROM smd_jangad_returns ret
+    JOIN smd_jangad_issue_lines l ON l.organisation_id=ret.organisation_id
+      AND l.voucher_id=ret.voucher_id AND l.item_id=ret.item_id
+    JOIN smd_jangad_vouchers v ON v.organisation_id=ret.organisation_id
+      AND v.id=ret.voucher_id AND v.sealed=true
+    JOIN smd_jangad_parties p ON p.organisation_id=v.organisation_id
+      AND p.id=v.party_id
+    JOIN users u ON u.id=ret.actor_id
+    WHERE ret.organisation_id=$1 AND ret.item_id=$2
+  )
+  SELECT type,location_before,location_after,note,occurred_at,operator,
+    voucher_code,party_name
+  FROM evidence ORDER BY occurred_at DESC,type ASC LIMIT 100`,
+    [req.principal.organisation_id,id]);
+  return {events:result.rows,localOnly:true,cloudConfirmed:false};
 });
 app.post('/v1/inventory/receive',{preHandler:authenticate},async(req,reply)=>{
   canWrite(req);
