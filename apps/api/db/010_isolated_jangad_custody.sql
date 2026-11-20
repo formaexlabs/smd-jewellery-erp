@@ -157,6 +157,20 @@ CREATE TRIGGER smd_jangad_block_reserved_stock_edits
  BEFORE UPDATE OR DELETE ON inventory_items FOR EACH ROW
  EXECUTE FUNCTION smd_jangad_block_reserved_stock_edits();
 
+-- A forged directly-inserted "already sealed" voucher must never bypass
+-- the balance/source and active-reservation checks on the seal transition.
+CREATE FUNCTION smd_jangad_voucher_insert_guard() RETURNS trigger
+LANGUAGE plpgsql AS $
+BEGIN
+ IF NEW.sealed THEN
+  RAISE EXCEPTION 'New Jangad vouchers must begin unsealed';
+ END IF;
+ RETURN NEW;
+END $;
+CREATE TRIGGER smd_jangad_voucher_insert_guard
+ BEFORE INSERT ON smd_jangad_vouchers FOR EACH ROW
+ EXECUTE FUNCTION smd_jangad_voucher_insert_guard();
+
 -- The source and all tag/version snapshots must agree before seal.
 CREATE FUNCTION smd_jangad_seal_guard() RETURNS trigger
 LANGUAGE plpgsql AS $$
