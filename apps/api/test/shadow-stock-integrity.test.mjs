@@ -84,3 +84,14 @@ test('invalid business identity cannot even connect to the local database',async
  await assert.rejects(auditShadowStock({db:x.db,organisationId:anotherOrg}),
   /Every read must be scoped/);
 });
+
+test('snapshot comparison verifies immutable original item and business identity',async()=>{
+ const x=fixture();
+ await auditShadowStock({db:x.db,organisationId});
+ const sql=x.calls.find(q=>q.sql.includes('WITH newest AS'))?.sql;
+ assert.ok(sql,'Missing snapshot reconciliation query');
+ assert.match(sql,/e\.snapshot->>'id' IS DISTINCT FROM e\.item_id::text/);
+ assert.match(sql,/e\.snapshot->>'organisation_id' IS DISTINCT FROM e\.organisation_id::text/);
+ assert.match(sql,/p\.organisation_id IS DISTINCT FROM e\.organisation_id/);
+ assert.equal(x.released(),true);
+});
