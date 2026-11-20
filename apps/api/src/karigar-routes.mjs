@@ -33,10 +33,27 @@ const format=n=>(n/1000n).toString()+'.'+(n%1000n).toString().padStart(3,'0');
 export function registerKarigarRoutes(app,{db,tx,once,authenticate,canWrite,requestKey,HttpError}){
   const org=req=>req.principal.organisation_id,user=req=>req.principal.user_id;
 
+  // Filter and paginate BEFORE limiting the register. Shops with 201+
+  // karigars must still be able to assign a job to every craftsperson.
   app.get('/v1/karigars',{preHandler:authenticate},async req=>{
-    const rows=(await db.query(`SELECT id,karigar_code,name,active,created_at FROM karigars
-      WHERE organisation_id=$1 ORDER BY name ASC,id ASC LIMIT 200`,[org(req)])).rows;
-    return {items:rows};
+    const p=z.strictObject({
+      q:z.string().trim().max(120).optional(),
+      limit:z.coerce.number().int().min(1).max(200).default(100),
+      cursor:z.uuid().optional()
+    }).parse(req.query);
+    const pattern=p.q?'%'+p.q.replace(/[!%_]/g,c=>'!'+c)+'%':null;
+    const rows=(await db.query(`SELECT id,karigar_code,name,active,created_at
+      FROM karigars
+      WHERE organisation_id=$1
+        AND ($2::text IS NULL OR name ILIKE $2 ESCAPE '!'
+          OR karigar_code ILIKE $2 ESCAPE '!')
+        AND ($3::uuid IS NULL OR (name,id)>(
+          SELECT name,id FROM karigars
+          WHERE organisation_id=$1 AND id=$3))
+      ORDER BY name ASC,id ASC LIMIT $4`,
+      [org(req),pattern,p.cursor??null,p.limit+1])).rows;
+    const more=rows.length>p.limit,items=rows.slice(0,p.limit);
+    return {items,nextCursor:more?items.at(-1)?.id??null:null};
   });
   app.post('/v1/karigars',{preHandler:authenticate},async(req,reply)=>{
     canWrite(req);const data=createKarigar.parse(req.body),key=requestKey(req);
