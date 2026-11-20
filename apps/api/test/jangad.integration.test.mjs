@@ -316,6 +316,16 @@ if(!url){
     pilotBody,bCmd.voucherId);
    assert.equal(bReplay.statusCode,200,bReplay.body);
    assert.equal(bReplay.json().replayed,true);
+   const alteredReplay=await pilotPost(tokenB,'/v1/jangad/pilot/issue',
+    {...pilotBody,note:'Altered source must not replace original issue'},
+    bCmd.voucherId);
+   assert.equal(alteredReplay.statusCode,409);
+   const mismatchedKey=await pilotPost(tokenB,'/v1/jangad/pilot/issue',
+    pilotBody,fresh());
+   assert.equal(mismatchedKey.statusCode,400);
+   const forgedActor=await pilotPost(tokenB,'/v1/jangad/pilot/issue',
+    {...pilotBody,actorId:a.actor,organisationId:a.org},bCmd.voucherId);
+   assert.equal(forgedActor.statusCode,400);
    const stolen=await get(tokenA,'/v1/jangad/vouchers/'+bCmd.voucherId);
    assert.equal(stolen.statusCode,404);
    const bSummary=await get(tokenB,'/v1/inventory/summary');
