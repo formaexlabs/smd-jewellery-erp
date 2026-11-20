@@ -166,3 +166,29 @@ tests**, including two overlapping grants and a mismatched refresh
 followed by blocked subsequent operations and original-token logout.
 Real Supabase Auth, Windows process shutdown and two-device verification
 remain release blockers.
+
+
+## Membership/access revocation during an active sync
+
+An additional code audit found that local operator deactivation or cloud
+membership revocation called the coordinator's generic stop helper, which
+previously discarded the issued Supabase access and refresh credentials
+without confirming an Auth logout. This could leave a remote session
+active after the desktop disconnected.
+
+The coordinator now **suspends all sync activity immediately**, keeps
+the original operator/session ownership, and attempts authoritative
+local-scope Supabase Auth revocation. Confirmed remote logout clears the
+stored token. A failed remote logout preserves the token and marks the
+original operator's pairing pending secure sign-out; direct local-only
+disconnect is refused while the issued session still exists.
+
+New tests cover local-access revocation while logout is offline, cloud
+membership revocation, direct-disconnect refusal and explicit retry.
+**10/10 targeted coordinator cases pass in an isolated harness.**
+
+Remaining critical acceptance: revoked local accounts may not be able to
+access the normal operator recovery UI, and OS shutdown while offline
+still discards in-memory state. Encrypted, durable pending-revocation
+recovery and actual Supabase Auth/RLS verification are required before
+production. No customer data was touched.
