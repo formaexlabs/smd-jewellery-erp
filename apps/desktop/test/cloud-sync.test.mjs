@@ -226,22 +226,22 @@ test('manual mirror comparison requires the same current local and cloud ADMIN',
 
 test('logout during a manual cloud mirror check invalidates the result',async()=>{
  const principal={organisation_id:org,user_id:user,email:'operator@example.test',role:'ADMIN'};
- let releaseMembership,attempts=0;
- const delayed=new Promise(resolve=>{releaseMembership=resolve});
- const db={query:async(sql)=>{
+ let releaseLocal,signalStarted;
+ const held=new Promise(resolve=>{releaseLocal=resolve});
+ const started=new Promise(resolve=>{signalStarted=resolve});
+ const db={query:async sql=>{
   if(sql.includes('SELECT device_id,cloud_user_id'))return {rows:[]};
-  if(sql.includes('SELECT m.role,m.active AS member_active'))
+  if(sql.includes('SELECT m.role,m.active AS member_active')){
+   signalStarted();
+   await held;
    return {rows:[{role:'ADMIN',member_active:true,user_active:true,email:principal.email}]};
+  }
   if(sql.includes('SELECT last_sequence::text'))return {rows:[]};
   return {rows:[],rowCount:1};
  }};
  const cloud={
   signIn:async()=>({id:user,email:principal.email}),
-  membership:async()=>{
-   attempts++;
-   if(attempts>=3)await delayed;
-   return {organisation_id:org,user_id:user,active:true,role:'ADMIN'};
-  },
+  membership:async()=>({organisation_id:org,user_id:user,active:true,role:'ADMIN'}),
   registerDevice:async()=>true,
   disconnect:()=>{},
   changes:async()=>[],stockChanges:async()=>[],append:async()=>({sequence:1})
@@ -249,8 +249,8 @@ test('logout during a manual cloud mirror check invalidates the result',async()=
  const coordinator=createSyncCoordinator({db,cloud,enablePilotStock:true,intervalMs:120000});
  await coordinator.link(principal,{email:principal.email,password:'test'});
  const pending=coordinator.verifyPilotMirror(principal);
- // Do not trust a late cloud reply once the original operator signs out.
+ await started;
  coordinator.disconnect();
- releaseMembership();
- await assert.rejects(pending,/operator|administrator/i);
+ releaseLocal();
+ await assert.rejects(pending,/administrator/i);
 });
