@@ -110,6 +110,35 @@ BEGIN
  ) THEN
    RAISE EXCEPTION 'Ledger posting cannot seal without a complete balanced journal';
  END IF;
+ -- A mathematically balanced journal is still fraudulent if its immutable
+ -- source command names another operation, user, business or set of lines.
+ IF jsonb_typeof(NEW.canonical) IS DISTINCT FROM 'object' OR
+    NEW.canonical->>'schema' IS DISTINCT FROM 'SMD_POSTING_COMMAND_V1' OR
+    NEW.canonical->>'organisationId' IS DISTINCT FROM NEW.organisation_id::text OR
+    NEW.canonical->>'operationId' IS DISTINCT FROM NEW.operation_id::text OR
+    NEW.canonical->>'actorId' IS DISTINCT FROM NEW.actor_id::text OR
+    NEW.canonical->>'deviceId' IS DISTINCT FROM NEW.device_id::text OR
+    NEW.canonical->>'domain' IS DISTINCT FROM NEW.domain OR
+    NEW.canonical->>'intent' IS DISTINCT FROM NEW.intent OR
+    jsonb_typeof(NEW.canonical->'lines') IS DISTINCT FROM 'array'
+ THEN
+   RAISE EXCEPTION 'Ledger posting metadata and canonical source disagree';
+ END IF;
+ IF jsonb_array_length(NEW.canonical->'lines')<>v_count OR EXISTS(
+   SELECT 1 FROM smd_ledger_lines l
+   WHERE l.organisation_id=NEW.organisation_id
+     AND l.operation_id=NEW.operation_id
+     AND (
+      (NEW.canonical->'lines'->(l.line_index::integer))->>'accountId'
+        IS DISTINCT FROM l.account_id::text OR
+      (NEW.canonical->'lines'->(l.line_index::integer))->>'unit'
+        IS DISTINCT FROM l.unit OR
+      (NEW.canonical->'lines'->(l.line_index::integer))->>'deltaAtoms'
+        IS DISTINCT FROM l.delta_atoms::text
+     )
+ ) THEN
+   RAISE EXCEPTION 'Ledger posting lines disagree with canonical source';
+ END IF;
  RETURN NEW;
 END $$;
 CREATE TRIGGER smd_ledger_posting_seal_guard
