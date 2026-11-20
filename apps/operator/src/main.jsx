@@ -107,13 +107,29 @@ function App(){
   finally{if(epoch===sessionEpoch.current)setBusy(false);}
  }
  async function signOut(){
-  const outgoing=token;
+  if(busy)return;
+  const outgoing=token,previousEpoch=sessionEpoch.current;
+  setBusy(true);setError('');
+  // The protected Electron bridge confirms Supabase Auth revocation before
+  // committing local logout when a cloud operator is paired. A failed remote
+  // revocation must NOT be displayed as successful sign-out.
+  if(outgoing){
+   try{
+    await api('/v1/auth/logout',{method:'POST'},outgoing);
+   }catch(e){
+    if(previousEpoch===sessionEpoch.current){
+     setError(e.message||'Secure sign-out could not be confirmed. Retry when online.');
+     setBusy(false);
+    }
+    return;
+   }
+  }
+  if(previousEpoch!==sessionEpoch.current)return;
   sessionEpoch.current++;listRequest.current++;historyRequest.current++;
   setToken(null);setPrincipal(null);setSummary(null);setItems([]);setNextCursor(null);
   setModal(null);setSelected(null);setHistory([]);setForm(blank);setMove({location:'',note:''});setVoidReason('');
   setQ('');setCategory('All categories');setStatusFilter('AVAILABLE');setNotice('');setError('');setLoading(false);
   setPassword('');setEmail('');setActive('overview');operationKey.current=null;setBusy(false);dialogEpoch.current++;
-  if(outgoing){try{await api('/v1/auth/logout',{method:'POST'},outgoing);}catch{}}
  }
  function closeModal(){historyRequest.current++;dialogEpoch.current++;operationKey.current=null;setModal(null);setSelected(null);setHistory([]);setError('');}
  const isWriter=principal?.role==='ADMIN'||principal?.role==='STOCK_OPERATOR';
