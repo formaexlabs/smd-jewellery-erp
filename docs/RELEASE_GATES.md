@@ -252,3 +252,16 @@ Current status: foundation phase. A login and working internal inventory registe
       security-reviewed equivalent for customer Windows installations
 - [ ] Audit revoked-session PostgREST SELECT access until JWT expiry,
       independently of protected write RPCs
+
+
+## Local ledger integration acceptance (20 November 2026)
+
+- [x] Add migration 009 with per-business accounts, exact atoms, immutable lines and a one-time balanced seal
+- [x] Add an internal transaction writer with role verification, optimistic account versions, original-operation replay and rollback
+- [x] Add a read-only account-balance snapshot and explicit disposable database setup guardrails
+- [ ] Apply migrations 001–009 to a **fresh local smd_erp_test** and execute all integration suites without skipped tests
+- [ ] Test competing operators, direct SQL bypass attempts, wrong-business accounts, crash recovery and post-commit immutability on actual PostgreSQL
+- [ ] Implement source documents, period closure, approval policy, jewellery/karigar reconciliation and cloud-authoritative ledger synchronization
+- [ ] Validate the real Windows installer and staged Supabase cross-business isolation before any customer financial posting
+
+See `docs/P1_LOCAL_LEDGER_SLICE.md`. This internal slice is not a production financial feature.
