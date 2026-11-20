@@ -126,3 +126,36 @@ build tested local-to-cloud projection through a separate sandbox
 before any customer financial write is authorized.
 
 **Release verdict: BLOCKED — keep draft PR #29 unmerged.**
+
+
+## Hardening pass — canonical-source protection (20 November 2026)
+
+The database sealing trigger now verifies that the stored canonical
+business, operation, actor, device, domain and intent match the actual
+posting record. It also checks every indexed immutable ledger line against
+the **exact source account UUID, unit and signed atom quantity** in the
+canonical JSONB command. A mathematically zero-sum journal with
+substituted source amounts or accounts is therefore rejected at sealing.
+
+The read-only local accounting register independently verifies the same
+canonical/source correspondence before returning balance totals.
+A broken original source, missing canonical lines or changed actor
+stops the read instead of producing a misleading healthy balance.
+
+New direct-SQL test cases cover forged metadata and zero-sum but
+substituted quantities. These **require disposable PostgreSQL**
+(`SMD_TEST_DATABASE_URL`) and are **not yet executed**.
+
+Validation completed during this pass:
+- 5/5 targeted ledger read-model JavaScript tests passed in an isolated
+  harness, including a synthetic canonical-source mismatch.
+- The exact read-only PostgreSQL audit query executed with synthetic
+  CTEs against PostgreSQL: matching data produced `broken=false`;
+  changed exact amount, wrong actor and missing canonical lines each
+  produced `broken=true`.
+- These synthetic CTEs did not read or write real business tables.
+  They do **not** validate migration 009 triggers, concurrency or the
+  production release configuration.
+
+Full acceptance still requires a genuine disposable local PostgreSQL
+migration run and independent installer/Electron review.
