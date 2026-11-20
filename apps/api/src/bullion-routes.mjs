@@ -25,6 +25,8 @@ const transfer=z.strictObject({
 });
 const listing=z.strictObject({
   metal:z.enum(['GOLD','SILVER','PLATINUM']).optional(),
+  purityPermille:purity.optional(),
+  availableOnly:z.enum(['true','false']).optional(),
   q:z.string().trim().max(120).optional(),
   limit:z.coerce.number().int().min(1).max(100).default(50),
   cursor:z.string().max(240).optional()
@@ -61,6 +63,11 @@ export function registerBullionRoutes(app,{db,tx,once,authenticate,canWrite,requ
     const q=listing.parse(req.query),params=[org(req)];
     let where='organisation_id=$1';
     if(q.metal){params.push(q.metal);where+=' AND metal=$'+params.length;}
+    if(q.purityPermille){
+      params.push(q.purityPermille);
+      where+=' AND purity_permille=$'+params.length+'::numeric';
+    }
+    if(q.availableOnly==='true')where+=' AND available_weight_g>0';
     if(q.q){
       params.push('%'+q.q.replace(/[!%_]/g,c=>'!'+c)+'%');
       where+=` AND (lot_code ILIKE $${params.length} ESCAPE '!' OR location ILIKE $${params.length} ESCAPE '!')`;
