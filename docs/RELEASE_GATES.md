@@ -298,3 +298,24 @@ See `docs/P1_LOCAL_LEDGER_SLICE.md`. This internal slice is not a production fin
 
 The strict release-gate helper has **7/7 isolated tests passing**;
 the PostgreSQL suites themselves remain UNEXECUTED.
+
+## Installer entry-point guard and per-file PostgreSQL acceptance (20 November 2026)
+
+- [x] Fix CodeRabbit finding: direct `npm run desktop:win` now invokes
+      `npm run test:postgres:acceptance` **before** staging the app or running
+      `electron-builder`; no separate PowerShell wrapper is required to
+      enforce this normal installer path
+- [x] Validate each pinned integration test file with an independent Node
+      TAP subprocess; a combined TAP summary cannot reveal whether a single
+      source file was silently excluded
+- [x] Reject a zero-test file, skipped/cancelled/todo/failed suite,
+      missing summary, nonzero process exit, or missing disposable URL
+- [x] Test release-gate logic with **8/8 isolated JavaScript cases**
+- [ ] Execute the seven real PostgreSQL integration suites after applying
+      migrations 001–009 to an empty local `smd_erp_test`; **not done here**
+- [ ] Confirm Windows installer smoke tests and actual Supabase Auth/RLS
+      two-business isolation; neither has been run as a live acceptance test
+
+The lower-level `electron-builder` executable can still be invoked by
+someone outside our guarded npm script. This draft makes no claim to
+cryptographically enforce packaging policy against arbitrary tooling.
