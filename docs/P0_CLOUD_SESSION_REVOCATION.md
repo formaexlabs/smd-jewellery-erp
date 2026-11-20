@@ -15,10 +15,13 @@ session row was never removed.
 
 - `apps/desktop/src/cloud-client.mjs` now sends an authenticated
   `POST /auth/v1/logout?scope=local` using the paired user's access token
-  and public Supabase API key. Only the documented **HTTP 204** confirms
-  successful server revocation. The client then clears local access and
-  refresh tokens. HTTP 200, 4xx, 5xx, timeout or network failure do NOT
-  count as a successful server logout.
+  and public Supabase API key. A documented **HTTP 204** confirms
+  server revocation. If that response is lost, the client can instead
+  call the staged read-only `smd_sync_current_session_active()` RPC with
+  the ORIGINAL still-valid JWT; only an explicit boolean `false` proves
+  that session is absent. HTTP 401, HTTP 200, timeouts and network errors
+  are **not proof by themselves**. Once either independent proof succeeds,
+  the client clears local access and refresh tokens.
 - Failed server logout leaves the **original cloud session credentials**
   available for explicit retry. A second `signIn` is not permitted while
   an existing session is active.
@@ -77,3 +80,36 @@ session row was never removed.
 
 **No real Auth sessions were revoked by this pass. No production
 Supabase SQL, data or RLS policies were modified.**
+
+## Additional P0 hardening and staged recovery
+
+The session-status lookup is defined in
+`cloud/smd_sync_session_status.sql` and must be applied ONLY in an
+approved disposable Supabase staging environment after
+`cloud/smd_sync_foundation.sql`. The catalog preflight
+`cloud/tests/sync_session_security.sql` checks its restricted grants
+and empty search path. It does not provide an offline proof: expired
+access tokens or missing RPCs **must not** be treated as success.
+
+Cloud login during an in-flight local logout is blocked until pairing
+finishes. A failed pairing that issued a Supabase session attempts
+server revocation and, on failure, retains its credential and original
+local owner for an explicit **Retry secure Supabase sign-out** action.
+The original local operator can also retry logout from the desktop.
+A new cloud login cannot replace that in-memory pending session.
+
+Local session expiry (HTTP 401 from the embedded local API after the
+desktop has passed cloud revocation) now clears the unusable local
+operator identity rather than locking the sign-in screen.
+
+A forced offline Windows shutdown or crash still cannot guarantee
+remote revocation. No refresh token is persisted across restarts,
+so completing a lost-ACK recovery after an application restart remains
+a mandatory architecture/release gate. Unexpired direct PostgREST
+read tokens also need separate review even after `auth.sessions`
+has been removed.
+
+Client and coordinator logic was exercised with eight and six targeted
+isolated JavaScript cases respectively, including a simulated lost
+Auth acknowledgement, active-session denial, membership failure and
+pairing/logout race. **Real Supabase staging tests are still pending.**
