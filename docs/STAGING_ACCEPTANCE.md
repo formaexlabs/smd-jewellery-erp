@@ -80,7 +80,9 @@ successful. A missing migration, empty or mismatched fixture, 404 original
 operation RPC, unexpected API shape, or exposed data fails the run.
 
 Additionally, on the disposable database (never the current SMD project),
-execute `cloud/tests/sync_session_security.sql` and
+apply the isolated `cloud/smd_sync_session_status.sql` migration after
+the cloud journal foundation, then execute
+`cloud/tests/sync_session_security.sql` and
 `cloud/tests/stock_operation_lookup_security.sql` with a privileged,
 **read-only catalog inspection** identity. This confirms the intended
 functions and grants exist; it is NOT a substitute for current JWT/session
