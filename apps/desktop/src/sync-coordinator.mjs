@@ -45,7 +45,7 @@ export function createSyncCoordinator({db,cloud,intervalMs=15000,enablePilotStoc
  const link=async(local,{email,password})=>{
   identityAllowed(local);
   if(pairing)throw new Error('A cloud pairing is already in progress');
-  if(active)stop();
+  if(active)throw new Error('Securely disconnect the paired cloud account before reconnecting');
   pairing=true;
   // A local logout disconnects the coordinator and advances epoch.
   // This attempt may only finish while its reservation is still current.
