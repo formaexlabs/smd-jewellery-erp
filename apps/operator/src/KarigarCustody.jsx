@@ -8,10 +8,14 @@ export default function KarigarCustody({api,canWrite,isAdmin,onNotice}){
  const [selectedId,setSelectedId]=useState(null),[detail,setDetail]=useState(null),[modal,setModal]=useState(null),[draft,setDraft]=useState(empty),[returnIssue,setReturnIssue]=useState(null);
  const [error,setError]=useState(''),[loading,setLoading]=useState(true),[busy,setBusy]=useState(false);
  const [doneFilter,setDoneFilter]=useState('OPEN');
+ const [karigarSearch,setKarigarSearch]=useState(''),
+  [karigarNextCursor,setKarigarNextCursor]=useState(null),
+  [karigarLoading,setKarigarLoading]=useState(false);
  const [lotSearch,setLotSearch]=useState(''),[lotNextCursor,setLotNextCursor]=useState(null),
   [lotLoading,setLotLoading]=useState(false);
  const sequence=useRef(0),detailSequence=useRef(0),dialogSequence=useRef(0),
-  lotSequence=useRef(0),key=useRef(null),alive=useRef(true),selectedRef=useRef(null);
+  lotSequence=useRef(0),karigarSequence=useRef(0),
+  key=useRef(null),alive=useRef(true),selectedRef=useRef(null);
  selectedRef.current=selectedId;
  const filterRef=useRef(doneFilter);filterRef.current=doneFilter;
  async function loadPage(next=null){
@@ -20,16 +24,28 @@ export default function KarigarCustody({api,canWrite,isAdmin,onNotice}){
    const q=new URLSearchParams({limit:'50'});
    if(filterRef.current)q.set('status',filterRef.current);
    if(next)q.set('cursor',next);
-   const [j,k]=await Promise.all([
-    api('/v1/karigar/jobs?'+q),
-    api('/v1/karigars')
-   ]);
+   const j=await api('/v1/karigar/jobs?'+q);
    if(!alive.current||id!==sequence.current)return;
    setJobs(old=>next?[...old,...j.items]:j.items);
-   setNextCursor(j.nextCursor);setKarigars(k.items);
+   setNextCursor(j.nextCursor);
    setError('');
   }catch(e){if(alive.current&&id===sequence.current)setError(e.message);}
   finally{if(alive.current&&id===sequence.current)setLoading(false);}
+ }
+ async function loadKarigars(next=null,search=karigarSearch){
+  const seq=++karigarSequence.current;
+  setKarigarLoading(true);
+  try{
+   const q=new URLSearchParams({limit:'100'});
+   if(search.trim())q.set('q',search.trim());
+   if(next)q.set('cursor',next);
+   const result=await api('/v1/karigars?'+q);
+   if(!alive.current||seq!==karigarSequence.current)return;
+   setKarigars(old=>next?[...old,...result.items.filter(
+    x=>!old.some(y=>y.id===x.id))]:result.items);
+   setKarigarNextCursor(result.nextCursor);
+  }catch(e){if(alive.current&&seq===karigarSequence.current)setError(e.message);}
+  finally{if(alive.current&&seq===karigarSequence.current)setKarigarLoading(false);}
  }
  async function loadLots(next=null,search=lotSearch){
   const id=++lotSequence.current;
@@ -62,7 +78,7 @@ export default function KarigarCustody({api,canWrite,isAdmin,onNotice}){
   alive.current=true;
   return()=>{
    alive.current=false;sequence.current++;detailSequence.current++;
-   dialogSequence.current++;lotSequence.current++;
+   dialogSequence.current++;lotSequence.current++;karigarSequence.current++;
   };
  },[api]);
  useEffect(()=>{
@@ -70,6 +86,11 @@ export default function KarigarCustody({api,canWrite,isAdmin,onNotice}){
   return()=>{sequence.current++;};
  },[api,doneFilter]);
  useEffect(()=>{setDetail(null);loadDetail(selectedId);return()=>{detailSequence.current++;};},[api,selectedId]);
+ useEffect(()=>{
+  if(modal!=='job')return;
+  const timer=setTimeout(()=>loadKarigars(null,karigarSearch),220);
+  return()=>{clearTimeout(timer);karigarSequence.current++;};
+ },[api,modal,karigarSearch]);
  useEffect(()=>{
   if(modal!=='issue')return;
   const timer=setTimeout(()=>loadLots(null,lotSearch),220);
@@ -87,6 +108,10 @@ export default function KarigarCustody({api,canWrite,isAdmin,onNotice}){
  function open(kind,issue=null){
   dialogSequence.current++;key.current=null;setError('');setReturnIssue(issue);setModal(kind);
   if(kind==='issue'){setLotSearch('');setLots([]);setLotNextCursor(null);}
+  if(kind==='job'){
+   karigarSequence.current++;setKarigarSearch('');
+   setKarigars([]);setKarigarNextCursor(null);
+  }
   setDraft(kind==='karigar'?{karigarCode:'',name:''}:kind==='job'?{jobCode:'',karigarId:'',description:''}
    :kind==='issue'?{lotId:'',weightG:'',reason:''}
    :kind==='return'?{weightG:'',reason:'',sameAssayConfirmed:false}
@@ -94,7 +119,7 @@ export default function KarigarCustody({api,canWrite,isAdmin,onNotice}){
       scrapWeightG:'0',scrapCode:'',scrapLocation:'',lossWeightG:'0',reason:''}
    :{reason:''});
  }
- function close(){dialogSequence.current++;lotSequence.current++;
+ function close(){dialogSequence.current++;lotSequence.current++;karigarSequence.current++;
   setModal(null);setReturnIssue(null);setError('');setDraft(empty);key.current=null;}
  function change(k,v){key.current=null;setDraft(p=>({...p,[k]:v}));}
  async function submit(e){
@@ -216,7 +241,26 @@ export default function KarigarCustody({api,canWrite,isAdmin,onNotice}){
     {modal==='karigar'&&<><label>Karigar code<input required maxLength={64} value={draft.karigarCode} onChange={e=>change('karigarCode',e.target.value)} placeholder="KAR-001"/></label>
       <label>Karigar name<input required maxLength={160} value={draft.name} onChange={e=>change('name',e.target.value)} placeholder="Full business / craftsperson name"/></label></>}
     {modal==='job'&&<><label>Work order code<input required maxLength={64} value={draft.jobCode} onChange={e=>change('jobCode',e.target.value)} placeholder="WIP-2026-0001"/></label>
-      <label>Assign to karigar<select required value={draft.karigarId} onChange={e=>change('karigarId',e.target.value)}><option value="">Select registered karigar</option>{karigars.filter(k=>k.active).map(k=><option value={k.id} key={k.id}>{k.karigar_code} · {k.name}</option>)}</select></label>
+      <label>Find karigar by name or code<input value={karigarSearch}
+        maxLength={120} placeholder="Search the full karigar register"
+        onChange={e=>{
+         setKarigarSearch(e.target.value);
+         karigarSequence.current++;setKarigars([]);setKarigarNextCursor(null);
+         change('karigarId','');
+        }}/></label>
+      <label>Assign to karigar<select required value={draft.karigarId}
+        onChange={e=>change('karigarId',e.target.value)}>
+       <option value="">Select registered karigar</option>
+       {karigars.filter(k=>k.active).map(k=><option value={k.id} key={k.id}>
+        {k.karigar_code} · {k.name}</option>)}
+      </select></label>
+      <div className="material-source-pagination">
+       <small>{karigarLoading?'Loading karigars…':
+        karigars.length+' matching karigars loaded'}</small>
+       {karigarNextCursor&&<button type="button" className="btn subtle"
+        disabled={karigarLoading} onClick={()=>loadKarigars(karigarNextCursor,karigarSearch)}>
+        Load more karigars <ArrowRight size={15}/></button>}
+      </div>
       <label>Purpose / work description<textarea required minLength={4} maxLength={240} rows={3} value={draft.description} onChange={e=>change('description',e.target.value)} placeholder="Workshop instructions and custody purpose"/></label></>}
     {modal==='issue'&&<>
       <label>Search source lots by code or location
