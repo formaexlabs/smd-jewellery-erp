@@ -293,8 +293,9 @@ or validate genuine jewellery and financial records. See
 
 The Windows application now requests `POST /auth/v1/logout?scope=local`
 with the paired operator's JWT. Explicit Cloud Sync Disconnect and
-local account switching await the server's **HTTP 204** before reporting
-secure sign-out. A failed or unavailable Auth request retains the pairing
+local account switching require the server's **HTTP 204**, or a staged
+read-only original-session RPC proving that the Auth session is absent,
+before reporting secure sign-out. A failed or unavailable Auth request retains the pairing
 for retry, rather than silently discarding the original remote session.
 A new Supabase sign-in cannot replace an active cloud account without
 first confirming logout.
