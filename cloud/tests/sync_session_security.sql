@@ -49,7 +49,8 @@ BEGIN
   SELECT prosecdef,proconfig,prosrc
     INTO is_definer,saved_path,body FROM pg_catalog.pg_proc WHERE oid=ident;
   IF is_definer IS DISTINCT FROM true OR
-    NOT ('search_path='=ANY(coalesce(saved_path,ARRAY[]::text[]))) OR
+    NOT ('search_path=""'=ANY(coalesce(saved_path,ARRAY[]::text[])) OR
+         'search_path='=ANY(coalesce(saved_path,ARRAY[]::text[]))) OR
     position('auth.sessions' IN body)=0 OR
     position('auth.uid()' IN body)=0 OR
     position('session_id' IN body)=0 OR
