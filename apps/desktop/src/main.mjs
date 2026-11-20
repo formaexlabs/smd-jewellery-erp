@@ -195,8 +195,14 @@ ipcMain.handle('smd:sync:connect',async(e,input)=>{
  assertLocalSession();
  const result=await engine.link(local,{email:input.email,password:input.password});
  if(expectedAuthEpoch!==desktopAuthEpoch){
-  engine.disconnect();
-  throw new Error('Local operator changed during cloud pairing');
+  // The completed remote login already minted an Auth session.
+  // Clearing local tokens here would abandon that remote session.
+  // Require confirmed local-scope revocation or preserve the original
+  // pairing so the operator can explicitly retry secure sign-out.
+  const logout=await engine.revokeCurrent();
+  if(!logout?.revoked)
+   throw Error('Local operator changed; cloud session revocation not confirmed');
+  throw new Error('Local operator changed during cloud pairing; cloud session revoked');
  }
  return result;
 });
