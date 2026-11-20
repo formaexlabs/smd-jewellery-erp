@@ -396,3 +396,33 @@ This is not evidence of safe remote logout after forced shutdown.
 - [ ] Never activate customer-facing issuance or return without
       reviewed tag photographs, signatures/receipts, QC discrepancies,
       liability controls and local/Supabase authority reconciliation.
+
+
+## Karigar and bullion catalogue pagination — new read-side acceptance
+
+- [ ] On disposable PostgreSQL create 205+ distinct registered karigars,
+      paginate through every matching organisation-scoped row and assign a
+      real work order to a previously hidden karigar. Inactive operators
+      must not appear as assignable karigars.
+- [ ] Receive at least 110 newer incompatible-purity bullion lots, then
+      verify the eligible older same-assay source remains selectable via
+      server-side purity/availability filtering and load-more pagination.
+- [ ] Verify source-lot quantities and row versions refresh after a
+      successful allocation, and a stale selection cannot post twice.
+- [ ] Confirm no other organisation's karigar or bullion records are
+      returned through search or pagination.
+
+## Preliminary local accounting register — new read-side acceptance
+
+- [ ] Prove current local ADMIN access and denial after role revocation;
+      no other operator may read local journals via UI or API.
+- [ ] On disposable PostgreSQL prove two-business isolation, immutable
+      canonical posting source, exact paise and fine metal atom amounts,
+      and immediate failure on journal tampering or imbalance.
+- [ ] Verify React/Vite compilation, Windows accessibility, graceful
+      empty-ledger display and safe behavior on refresh, logout and role
+      switches. Any unknown unit or malformed integer must fail closed.
+- [ ] Do not call this accounting complete until independently authorized
+      purchase/sale/jangad source documents, dual metal/INR balancing,
+      GST/tax reporting, audit review, backup/restore and authoritative
+      Supabase synchronization have passed actual acceptance.
