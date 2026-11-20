@@ -58,14 +58,12 @@ export function createSyncCoordinator({db,cloud,intervalMs=15000,enablePilotStoc
   const user=await cloud.signIn(email,password);
   assertPairing();
   if(trimmed(user.email)!==trimmed(local.email)){
-   cloud.disconnect();
    throw new Error('Local operator email and verified Supabase account must match');
   }
   const membership=await cloud.membership(local.organisation_id,user.id);
   assertPairing();
   if(!membership?.active||membership.organisation_id!==local.organisation_id||
      membership.user_id!==user.id){
-   cloud.disconnect();
    throw new Error('Cloud user is not an active member of this SMD business');
   }
   const previous=(await db.query(`SELECT device_id,cloud_user_id
@@ -73,7 +71,7 @@ export function createSyncCoordinator({db,cloud,intervalMs=15000,enablePilotStoc
     [local.organisation_id,local.user_id])).rows[0];
   assertPairing();
   if(previous&&previous.cloud_user_id!==user.id){
-   cloud.disconnect();throw new Error('Cloud identity changed; administrator must review device pairing');
+   throw new Error('Cloud identity changed; administrator must review device pairing');
   }
   const deviceId=previous?.device_id??randomUUID();
   await cloud.registerDevice(local.organisation_id,deviceId);
@@ -99,7 +97,19 @@ export function createSyncCoordinator({db,cloud,intervalMs=15000,enablePilotStoc
   return {connected:true,email:user.email,role:membership.role,
     auditOnly:true,message:'Audit notices sync; physical stock is not cloud-reconciled'};
   }catch(error){
-   // A failed or invalidated attempt must never leave credentials behind.
+   // A cloud login may have succeeded even when later business membership
+   // verification failed. Never discard a real server-side Auth session
+   // without first attempting its confirmed revocation.
+   if(!active&&cloud.connected){
+    try{
+     const result=await cloud.revokeCurrentSession();
+     if(!result?.revoked)throw Error('Auth revocation not confirmed');
+    }catch{
+     // Preserve credentials so the original local user can retry a
+     // secure disconnect or local logout. Do NOT clear tokens here.
+     throw Error('Cloud pairing failed; secure server logout not confirmed. Retry local account sign-out when online.');
+    }
+   }
    if(!active)cloud.disconnect();
    throw error;
   }finally{pairing=false;}
@@ -265,8 +275,20 @@ export function createSyncCoordinator({db,cloud,intervalMs=15000,enablePilotStoc
  // Confirm Supabase Auth revocation BEFORE claiming that cloud disconnect
  // completed. The legacy disconnect() is local-only and must not claim this.
  const revokeCurrent=async()=>{
+  if(pairing)throw new Error('Cloud pairing is still in progress; secure logout cannot finish until pairing ends');
   if(revoking)throw new Error('A cloud session revocation is already in progress');
-  if(!active){cloud.disconnect();return {revoked:false,reason:'NO_PAIRED_CLOUD_SESSION'};}
+  if(!active){
+   if(cloud.connected){
+    if(typeof cloud.revokeCurrentSession!=='function')
+     throw Error('Cloud Auth revocation is unavailable');
+    const pending=await cloud.revokeCurrentSession();
+    if(!pending?.revoked)throw Error('Cloud Auth logout was not confirmed');
+    cloud.disconnect();
+    return {revoked:true,scope:'local'};
+   }
+   cloud.disconnect();
+   return {revoked:false,reason:'NO_PAIRED_CLOUD_SESSION'};
+  }
   if(busy)throw new Error('Cloud sync is still processing; retry secure sign-out');
   revoking=true;
   const priorEpoch=epoch,hadTimer=timer!==null;
