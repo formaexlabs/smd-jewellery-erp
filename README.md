@@ -338,10 +338,16 @@ for the remaining real PostgreSQL, Supabase and Windows release gates.
 
 The supported Windows installer command is `npm run desktop:win`. It now
 runs `test:postgres:acceptance` first, even if the PowerShell verification
-wrapper was bypassed. Each of the seven pinned PostgreSQL integration files
-runs in its own test process and must execute at least one non-skipped test.
-A source-only test, empty file or successful `npm test` with skipped DB
-coverage cannot authorize a developer installer.
+wrapper was bypassed. Each of the seven pinned PostgreSQL integration files runs separately,
+and Node TAP must report the specific code-reviewed integration case
+for that file. The gate first opens a **read-only connection** to confirm
+the real local `smd_erp_test` server and its required migrated tables.
+Node 22's misleading file-level PASS for an empty test file is rejected.
+
+This establishes real database availability and the named test execution,
+but cannot by itself prove that every assertion inside an integration
+test made a live database query. Manual test-body review, real concurrency
+testing and Windows installer acceptance remain necessary.
 
 These are development release gates; they do not yet establish that the
 installer works on a Windows workstation or that cloud sync is safe for
