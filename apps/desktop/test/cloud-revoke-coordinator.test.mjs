@@ -9,11 +9,12 @@ const email='operator@example.test';
 const local={organisation_id:org,user_id:user,email,role:'ADMIN'};
 function setup({failFirst=false,hold=false}={}){
  let attempts=0,cleared=0,unblock;
+ let cloudConnected=false,localMembershipActive=true,cloudMembershipActive=true;
  const pending=hold?new Promise(resolve=>{unblock=resolve;}):null;
  const db={query:async sql=>{
   if(sql.includes('SELECT device_id,cloud_user_id'))return {rows:[]};
   if(sql.includes('SELECT m.active AS member_active'))
-   return {rows:[{member_active:true,role:'ADMIN',user_active:true,email}]};
+   return {rows:[{member_active:localMembershipActive,role:'ADMIN',user_active:true,email}]};
   if(sql.includes('SELECT id,payload,attempts'))return {rows:[]};
   if(sql.includes('SELECT cursor FROM smd_sync_bindings'))return {rows:[{cursor:0}]};
   if(sql.includes('FROM smd_sync_outbox WHERE organisation_id='))
@@ -23,20 +24,24 @@ function setup({failFirst=false,hold=false}={}){
   return {rows:[],rowCount:1};
  }};
  const cloud={
-  signIn:async()=>({id:user,email}),
-  membership:async()=>({organisation_id:org,user_id:user,role:'ADMIN',active:true}),
+  signIn:async()=>{cloudConnected=true;return {id:user,email};},
+  membership:async()=>({organisation_id:org,user_id:user,role:'ADMIN',active:cloudMembershipActive}),
   registerDevice:async()=>true,
   changes:async()=>[],append:async()=>({sequence:1}),
-  disconnect:()=>{cleared++},
+  disconnect:()=>{cleared++;cloudConnected=false;},
+  get connected(){return cloudConnected;},
   revokeCurrentSession:async()=>{
    attempts++;
    if(pending)await pending;
    if(failFirst&&attempts===1)throw Error('network lost');
+   cloudConnected=false;
    return {revoked:true,scope:'local'};
   }
  };
  const coordinator=createSyncCoordinator({db,cloud,intervalMs:120000});
- return {coordinator,unblock,stats:()=>({attempts,cleared})};
+ return {coordinator,unblock,stats:()=>({attempts,cleared,cloudConnected}),
+  disableLocalMembership:()=>{localMembershipActive=false;},
+  disableCloudMembership:()=>{cloudMembershipActive=false;}};
 }
 const settle=async coordinator=>{
  for(let i=0;i<25;i++){
@@ -175,4 +180,47 @@ test('real cloud client and coordinator revoke an issued session after /user ver
   '/auth/v1/token','/auth/v1/user','/auth/v1/logout'
  ]);
  assert.equal((await coordinator.status(local)).pendingCloudSignOut,false);
+});
+
+
+test('manual local-only disconnect cannot abandon a live Supabase Auth session',async()=>{
+ const x=setup();
+ await x.coordinator.link(local,{email,password:'fixture-only'});
+ await settle(x.coordinator);
+ assert.throws(()=>x.coordinator.disconnect(),/Secure remote cloud sign-out/);
+ assert.equal((await x.coordinator.status(local)).connected,true);
+ assert.equal(x.stats().cloudConnected,true);
+ assert.equal((await x.coordinator.revokeCurrent()).revoked,true);
+});
+
+test('local access revocation retains cloud token when remote logout is offline',async()=>{
+ const x=setup({failFirst:true});
+ await x.coordinator.link(local,{email,password:'fixture-only'});
+ await settle(x.coordinator);
+ x.disableLocalMembership();
+ await assert.rejects(x.coordinator.syncOnce(),/sign-out unconfirmed/);
+ const suspended=await x.coordinator.status(local);
+ assert.equal(suspended.connected,false);
+ assert.equal(suspended.pendingCloudSignOut,true);
+ assert.equal(x.stats().attempts,1);
+ assert.equal(x.stats().cloudConnected,true);
+ assert.equal(x.stats().cleared,0);
+ await assert.rejects(x.coordinator.link(local,{email,password:'new'}),
+  /failed cloud pairing still needs secure session revocation/);
+ assert.equal((await x.coordinator.revokeCurrent()).revoked,true);
+ assert.equal((await x.coordinator.status(local)).pendingCloudSignOut,false);
+ assert.equal(x.stats().attempts,2);
+});
+
+test('cloud membership revocation immediately suspends sync and confirms Auth logout',async()=>{
+ const x=setup();
+ await x.coordinator.link(local,{email,password:'fixture-only'});
+ await settle(x.coordinator);
+ x.disableCloudMembership();
+ await assert.rejects(x.coordinator.syncOnce(),/Cloud membership revoked/);
+ const status=await x.coordinator.status(local);
+ assert.equal(status.connected,false);
+ assert.equal(status.pendingCloudSignOut,false);
+ assert.equal(x.stats().attempts,1);
+ assert.equal(x.stats().cloudConnected,false);
 });
