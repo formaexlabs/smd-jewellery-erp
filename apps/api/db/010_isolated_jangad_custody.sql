@@ -92,6 +92,12 @@ BEGIN
   RAISE EXCEPTION 'Jangad active custody reservation cannot be modified';
  END IF;
  IF TG_OP='INSERT' THEN
+  -- Lock the SAME physical item as a return before reading immutable
+  -- return history. Prevents a waiting uniqueness check from accepting
+  -- a stale INSERT after the return has removed its reservation.
+  PERFORM 1 FROM inventory_items
+   WHERE organisation_id=NEW.organisation_id AND id=NEW.item_id FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'Reservation source stock missing'; END IF;
   IF EXISTS(SELECT 1 FROM smd_jangad_returns
     WHERE organisation_id=NEW.organisation_id AND voucher_id=NEW.voucher_id
       AND item_id=NEW.item_id) THEN
@@ -179,8 +185,20 @@ CREATE TRIGGER smd_jangad_issue_reserve
 -- Even legacy inventory routes cannot relocate or void a reserved piece.
 -- Inventory row-level lock plus reservation trigger closes the update race.
 CREATE FUNCTION smd_jangad_block_reserved_stock_edits() RETURNS trigger
-LANGUAGE plpgsql AS $$
+LANGUAGE plpgsql AS $
 BEGIN
+ -- A custody reservation or return increments the *same inventory row*
+ -- that normal stock edits lock/write. At REPEATABLE READ, a stock writer
+ -- with a pre-issue snapshot now receives serialization failure rather
+ -- than silently modifying a newly reserved piece.
+ -- Permit ONLY the internal nested, version-only custody transition.
+ -- No location, metal, owner, mass, status or other field may change.
+ IF TG_OP='UPDATE' AND pg_trigger_depth()>1 AND
+   NEW.row_version=OLD.row_version+1 AND
+   (to_jsonb(NEW)-'row_version'-'updated_at')
+     IS NOT DISTINCT FROM (to_jsonb(OLD)-'row_version'-'updated_at') THEN
+   RETURN NEW;
+ END IF;
  IF EXISTS(SELECT 1 FROM smd_jangad_active_items
            WHERE organisation_id=OLD.organisation_id AND item_id=OLD.id) THEN
   RAISE EXCEPTION 'Stock item is issued on Jangad; reconcile custody first';
@@ -191,6 +209,26 @@ END $$;
 CREATE TRIGGER smd_jangad_block_reserved_stock_edits
  BEFORE UPDATE OR DELETE ON inventory_items FOR EACH ROW
  EXECUTE FUNCTION smd_jangad_block_reserved_stock_edits();
+
+-- Each custody transition writes inventory_items, invalidating any
+-- concurrent stale REPEATABLE READ stock-edit snapshot or cached version.
+-- This occurs within the SAME issue/return transaction.
+CREATE FUNCTION smd_jangad_bump_stock_version() RETURNS trigger
+LANGUAGE plpgsql AS $
+BEGIN
+ IF TG_OP='INSERT' THEN
+  UPDATE inventory_items SET row_version=row_version+1,updated_at=now()
+   WHERE organisation_id=NEW.organisation_id AND id=NEW.item_id;
+ ELSE
+  UPDATE inventory_items SET row_version=row_version+1,updated_at=now()
+   WHERE organisation_id=OLD.organisation_id AND id=OLD.item_id;
+ END IF;
+ IF NOT FOUND THEN RAISE EXCEPTION 'Jangad custody stock revision failed'; END IF;
+ RETURN NULL;
+END $;
+CREATE TRIGGER smd_jangad_bump_stock_version
+ AFTER INSERT OR DELETE ON smd_jangad_active_items FOR EACH ROW
+ EXECUTE FUNCTION smd_jangad_bump_stock_version();
 
 -- A forged directly-inserted "already sealed" voucher must never bypass
 -- the balance/source and active-reservation checks on the seal transition.
