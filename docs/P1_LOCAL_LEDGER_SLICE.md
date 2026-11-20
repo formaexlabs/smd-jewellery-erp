@@ -196,3 +196,10 @@ name the source file. The runner requires a non-skipped real test from each
 file and stops at the first non-passing file. Its expanded isolated helper
 suite passes **8/8** cases. The genuine PostgreSQL database suites remain
 unexecuted in this environment.
+
+### Subsequent isolated module
+
+The disposable provisioning script now applies migrations **001–010**, as
+migration 010 introduces a *separate* local-only Jangad custody pilot. Ledger
+migration 009 remains isolated and receives no financial postings from free
+Jangad issues or returns. See `docs/P2_JANGAD_LOCAL_SLICE.md`.
