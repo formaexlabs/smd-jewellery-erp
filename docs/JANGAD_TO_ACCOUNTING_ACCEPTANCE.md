@@ -91,7 +91,7 @@ category, recorded ownership cost, source document and operator identity.
 
 ## Implementation sequence
 
-1. Verify migrations 001–009 and current stock/ledger invariants on
+1. Verify migrations 001–010 and current stock/ledger invariants on
    disposable local PostgreSQL. No new source-driven writes until that gate.
 2. Design Jangad's local tables: immutable issue/return events,
    tenant-scoped party/voucher/line references, per-piece custody
