@@ -107,7 +107,7 @@ function App(){
   finally{if(epoch===sessionEpoch.current)setBusy(false);}
  }
  async function signOut(){
-  if(busy)return;
+  if(busy){setError('An operation is still running; finish or retry before signing out.');return;}
   const outgoing=token,previousEpoch=sessionEpoch.current;
   setBusy(true);setError('');
   // The protected Electron bridge confirms Supabase Auth revocation before
