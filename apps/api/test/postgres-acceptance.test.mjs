@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {EventEmitter} from 'node:events';
 import {
  POSTGRES_INTEGRATION_FILES,assertPostgresTapAccepted,runPostgresAcceptance
 } from '../../../scripts/verify-postgres-acceptance.mjs';
@@ -73,4 +74,48 @@ test('the integration list has unique pinned files; no arbitrary globs',()=>{
   assert.match(file,/^[a-z-]+\.integration\.test\.mjs$/);
   assert.doesNotMatch(file,/\.\.|[\\/*?]/);
  }
+});
+
+test('the process runner calls all pinned test files with serial Node TAP execution',async()=>{
+ let invocation=null;
+ const spawnImpl=(node,args,opts)=>{
+  invocation={node,args,opts};
+  const child=new EventEmitter();
+  child.stdout=new EventEmitter();
+  child.stderr=new EventEmitter();
+  child.kill=()=>{throw Error('Unexpected test kill');};
+  queueMicrotask(()=>{
+   child.stdout.emit('data',Buffer.from(tap()));
+   child.emit('close',0,null);
+  });
+  return child;
+ };
+ const env={SMD_TEST_DATABASE_URL:'postgres://127.0.0.1:5432/smd_erp_test'};
+ const receipt=await runPostgresAcceptance({env,spawnImpl});
+ assert.equal(receipt.passed,7);
+ assert.equal(invocation.node,process.execPath);
+ assert.equal(invocation.args[0],'--test');
+ assert.equal(invocation.args[1],'--test-reporter=tap');
+ assert.equal(invocation.args[2],'--test-concurrency=1');
+ assert.deepEqual(invocation.args.slice(3),
+  POSTGRES_INTEGRATION_FILES.map(name=>'apps/api/test/'+name));
+ assert.equal(invocation.opts.env.SMD_TEST_DATABASE_URL,env.SMD_TEST_DATABASE_URL);
+});
+
+test('the process runner rejects a successful exit with skipped database tests',async()=>{
+ const spawnImpl=()=>{
+  const child=new EventEmitter();
+  child.stdout=new EventEmitter();
+  child.stderr=new EventEmitter();
+  child.kill=()=>{};
+  queueMicrotask(()=>{
+   child.stdout.emit('data',Buffer.from(tap({pass:6,skipped:1})));
+   child.emit('close',0,null);
+  });
+  return child;
+ };
+ await assert.rejects(runPostgresAcceptance({
+  env:{SMD_TEST_DATABASE_URL:'postgres://localhost/smd_erp_test'},
+  spawnImpl
+ }),/skipped=1/);
 });
