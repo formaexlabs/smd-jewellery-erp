@@ -17,7 +17,7 @@ export default function CloudSync({token,principal,api}){
  const mounted=useRef(true),request=useRef(0),auditFlight=useRef(null),
   auditIdentity=useRef(0),auditConnected=useRef(false),
   blockedOffsetRef=useRef(blockedOffset),firstOffsetRender=useRef(true),
-  integrityEpoch=useRef(0);
+  integrityEpoch=useRef(0),workEpoch=useRef(0);
  blockedOffsetRef.current=blockedOffset;
  const supported=!!window.smdDesktop?.syncStatus;
  async function refresh(){
@@ -102,6 +102,7 @@ export default function CloudSync({token,principal,api}){
  },[blockedOffset]);
  async function connect(e){
   e.preventDefault();if(working)return;
+  const work=++workEpoch.current;
   auditIdentity.current++;auditFlight.current=null;
   setWorking(true);setError('');
   try{
@@ -109,17 +110,19 @@ export default function CloudSync({token,principal,api}){
    setPassword('');
    await refresh();
   }catch(e){setError(e.message||'Cloud connection rejected');}
-  finally{setWorking(false);setPassword('');}
+  finally{if(mounted.current&&work===workEpoch.current)setWorking(false);setPassword('');}
  }
  async function manual(){
   if(working)return;setWorking(true);setError('');
+  const work=++workEpoch.current;
   try{await window.smdDesktop.syncRun(token);await refresh();}
   catch(e){setError(e.message||'Cloud sync could not complete');}
-  finally{setWorking(false);}
+  finally{if(mounted.current&&work===workEpoch.current)setWorking(false);}
  }
  async function verifyIntegrity(){
   if(working||!status?.pilotProjectionEnabled||principal?.role!=='ADMIN')return;
   const owner=integrityEpoch.current;
+  const work=++workEpoch.current;
   setWorking(true);setError('');setIntegrity(null);
   try{
    const report=await api('/v1/sync/pilot-integrity');
@@ -128,13 +131,14 @@ export default function CloudSync({token,principal,api}){
    if(mounted.current&&owner===integrityEpoch.current)
     setError(e.message||'Shadow cloud stock integrity check failed');
   }finally{
-   if(mounted.current&&owner===integrityEpoch.current)setWorking(false);
+   if(mounted.current&&work===workEpoch.current)setWorking(false);
   }
  }
  async function verifyRemoteMirror(){
   if(working||!status?.pilotProjectionEnabled||!status.connected||
      principal?.role!=='ADMIN'||!window.smdDesktop?.syncVerifyPilotMirror)return;
   const owner=integrityEpoch.current;
+  const work=++workEpoch.current;
   setWorking(true);setError('');setMirrorReport(null);
   try{
    const report=await window.smdDesktop.syncVerifyPilotMirror(token);
@@ -151,16 +155,17 @@ export default function CloudSync({token,principal,api}){
    if(mounted.current&&owner===integrityEpoch.current)
     setError(e.message||'Cloud pilot mirror verification failed');
   }finally{
-   if(mounted.current&&owner===integrityEpoch.current)setWorking(false);
+   if(mounted.current&&work===workEpoch.current)setWorking(false);
   }
  }
  async function disconnect(){
   if(working)return;
+  const work=++workEpoch.current;
   auditIdentity.current++;auditFlight.current=null;
   setWorking(true);setError('');
   try{await window.smdDesktop.syncDisconnect(token);await refresh();}
   catch(e){setError(e.message||'Unable to disconnect cloud account');}
-  finally{setWorking(false);}
+  finally{if(mounted.current&&work===workEpoch.current)setWorking(false);}
  }
  const connected=!!status?.connected;
  const configured=!!status?.configured;
