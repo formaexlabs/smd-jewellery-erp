@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createSyncCoordinator} from '../src/sync-coordinator.mjs';
+import {createCloudClient} from '../src/cloud-client.mjs';
 
 const org='11111111-1111-4111-8111-111111111111';
 const user='22222222-2222-4222-8222-222222222222';
@@ -143,4 +144,35 @@ test('failed cloud membership pairing preserves credentials until explicit revoc
  assert.equal((await coordinator.status(local)).pendingCloudSignOut,false);
  assert.equal(connected,false);
  assert.equal(attempts,2);
+});
+
+test('real cloud client and coordinator revoke an issued session after /user verification fails',async()=>{
+ const endpoints=[];
+ const cloud=createCloudClient({
+  url:'https://smd-verification-fixture.supabase.co',
+  publishableKey:'sb_publishable_'+('v'.repeat(40))
+ },{fetchImpl:async(url)=>{
+  const uri=new URL(url);
+  endpoints.push(uri.pathname);
+  if(uri.pathname==='/auth/v1/token')
+   return new Response(JSON.stringify({
+    access_token:'fixture-access',refresh_token:'fixture-refresh',
+    expires_in:3600,user:{id:user,email}
+   }),{status:200,headers:{'content-type':'application/json'}});
+  if(uri.pathname==='/auth/v1/user')
+   return new Response(JSON.stringify({error:'identity verification temporarily down'}),
+    {status:503,headers:{'content-type':'application/json'}});
+  if(uri.pathname==='/auth/v1/logout')
+   return new Response(null,{status:204});
+  throw Error('Unexpected cloud endpoint '+uri.pathname);
+ }});
+ const coordinator=createSyncCoordinator({
+  db:{query:async()=>({rows:[]})},cloud,intervalMs:120000});
+ await assert.rejects(coordinator.link(local,{email,password:'fixture-only'}),
+  /Cloud unavailable/);
+ assert.equal(cloud.connected,false);
+ assert.deepEqual(endpoints,[
+  '/auth/v1/token','/auth/v1/user','/auth/v1/logout'
+ ]);
+ assert.equal((await coordinator.status(local)).pendingCloudSignOut,false);
 });
