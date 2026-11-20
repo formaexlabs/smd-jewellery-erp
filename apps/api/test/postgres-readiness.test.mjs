@@ -5,7 +5,8 @@ import {probeDisposablePostgres} from '../../../scripts/postgres-readiness.mjs';
 const url='postgresql://test-role:fixture-secret@127.0.0.1:5432/smd_erp_test';
 const good={name:'smd_erp_test',server_addr:'127.0.0.1',
  organisations:'organisations',ledger:'smd_ledger_postings',
- lines:'smd_ledger_lines',outbox:'smd_sync_outbox'};
+ lines:'smd_ledger_lines',outbox:'smd_sync_outbox',
+ jangad:'smd_jangad_vouchers',jangad_returns:'smd_jangad_returns'};
 
 const fake=(row,events=[],connectError=false)=>class {
  constructor(config){events.push(['constructed',config.connectionTimeoutMillis]);}
@@ -39,6 +40,8 @@ test('read-only probe fails closed for wrong DB, nonlocal server and absent sche
   {...good,ledger:null},
   {...good,lines:null},
   {...good,outbox:null},
+  {...good,jangad:null},
+  {...good,jangad_returns:null},
   null
  ]){
   const events=[];
