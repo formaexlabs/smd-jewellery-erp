@@ -99,3 +99,20 @@ and a **client-side 5-second query deadline**, preventing an unresponsive
 backend from hanging the supported installer acceptance path indefinitely.
 The readiness helper has **5/5 isolated regression tests passing**,
 including simulated query timeout and credential-safe cleanup.
+
+
+### Source metal and weight snapshots
+
+Issue lines now store a PostgreSQL-triggered, immutable
+`stock_snapshot` of the source tag, version, category, metal, purity,
+gross weight, deductions, net/fine metal and location. The snapshot is
+captured under a row lock directly from the local inventory record;
+caller-supplied JSON is overwritten. This prevents a returned item from
+losing its **historical issue-time measurements** when current stock
+details later change. A disposable PostgreSQL test asserts 10.000 g
+gross and 8.244 g fine for the synthetic 916-purity, 9.000 g net example,
+including after return; **it is not yet executed**.
+
+Photos, valuation, gemstone snapshot provenance, party signature and
+full dual-unit reconciliation still require separate engineering and
+real acceptance.
