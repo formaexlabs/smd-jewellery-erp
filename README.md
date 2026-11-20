@@ -306,3 +306,8 @@ sensitive staged RPCs separately require an active `auth.sessions` row.
 Complete offline recovery, real two-device Auth session tests and
 expiration-policy review remain mandatory release blockers. See
 `docs/P0_CLOUD_SESSION_REVOCATION.md`.
+
+
+## Isolated local journal (development)
+
+Migration `009_local_ledger.sql` and `isolated-local-ledger.mjs` add an exact, transactionally sealed journal behind internal-only code. No customer API, real jewellery movements, or remote posting route uses it. The disposable PostgreSQL testing instructions and limitations are documented in `docs/P1_LOCAL_LEDGER_SLICE.md`.
