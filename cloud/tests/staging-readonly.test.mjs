@@ -17,7 +17,7 @@ const config={
  SMD_STAGING_USER_A_PASSWORD:'fixture-a-test-password',
  SMD_STAGING_USER_B_EMAIL:'b@stage.example',
  SMD_STAGING_USER_B_PASSWORD:'fixture-b-test-password',
- SMD_STAGING_FIXTURE_A_DEVICE:id(1),
+ SMD_STAGING_FIXTURE_A_DEVICE:'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
  SMD_STAGING_FIXTURE_B_DEVICE:id(2),
  SMD_STAGING_FIXTURE_A_AUDIT_EVENT:id(3),
  SMD_STAGING_FIXTURE_B_AUDIT_EVENT:id(4),
@@ -180,4 +180,14 @@ test('cross-business operation receipts fail even with RLS-protected tables',asy
  const fixture=simulated({exposeReceipt:true});
  await assert.rejects(runStagingReadOnly(config,fixture.fetchImpl),
   /CROSS-TENANT OPERATION RECEIPT EXPOSURE/);
+});
+
+test('uppercase UUID input normalizes to lowercase fixture responses',async()=>{
+ const upper={...config,
+  SMD_STAGING_FIXTURE_A_DEVICE:config.SMD_STAGING_FIXTURE_A_DEVICE.toUpperCase()};
+ assert.equal(parseStagingEnv(upper).a.fixture.device,
+  config.SMD_STAGING_FIXTURE_A_DEVICE);
+ const result=await runStagingReadOnly(upper,simulated().fetchImpl);
+ assert.equal(result.passed,true);
+ assert.equal(result.assertions,38);
 });
