@@ -316,6 +316,11 @@ app.on('before-quit',e=>{
  // On OS shutdown/offline the remote Auth session may remain active.
  // Attempt server revocation before clearing local credentials and exit.
  const revoke=linkedCloud?linkedCloud.revokeCurrent()
-  .catch(()=>{linkedCloud.disconnect();}):Promise.resolve();
+  .catch(()=>{
+   // An offline OS shutdown cannot prove that server logout occurred.
+   // Never call a local-only disconnect and label it secure revocation.
+   // Durable encrypted pending-revocation recovery is a P0 release gate.
+   console.error('Cloud Auth sign-out unverified during desktop shutdown');
+  }):Promise.resolve();
  Promise.allSettled([revoke,old.api.close(),old.db.end()]).then(()=>app.quit());
 });
