@@ -287,3 +287,22 @@ yield a successful mirror result. Local and cloud active ADMIN credentials
 are checked before the cloud comparison. This **still does not** synchronize
 or validate genuine jewellery and financial records. See
 `docs/P1_SYNC_PASS_2026-11-19.md`.
+
+
+### Supabase cloud operator session revocation (draft P0 safety gate)
+
+The Windows application now requests `POST /auth/v1/logout?scope=local`
+with the paired operator's JWT. Explicit Cloud Sync Disconnect and
+local account switching await the server's **HTTP 204** before reporting
+secure sign-out. A failed or unavailable Auth request retains the pairing
+for retry, rather than silently discarding the original remote session.
+A new Supabase sign-in cannot replace an active cloud account without
+first confirming logout.
+
+**Important:** A forced offline shutdown cannot guarantee that the remote
+Auth session was revoked. Unexpired access tokens can remain usable for
+RLS reads until token expiration, even after server revocation;
+sensitive staged RPCs separately require an active `auth.sessions` row.
+Complete offline recovery, real two-device Auth session tests and
+expiration-policy review remain mandatory release blockers. See
+`docs/P0_CLOUD_SESSION_REVOCATION.md`.
