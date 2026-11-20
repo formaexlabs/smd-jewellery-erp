@@ -14,6 +14,7 @@ import { registerKarigarRoutes } from './karigar-routes.mjs';
 import { registerManufacturingRoutes } from './manufacturing-routes.mjs';
 import {auditShadowStock} from './shadow-stock-integrity.mjs';
 import {registerJangadReadRoutes} from './jangad-read-routes.mjs';
+import {registerJangadMutationPilotRoutes} from './jangad-mutation-pilot-routes.mjs';
 
 if (!process.env.DATABASE_URL || !process.env.SMD_ALLOWED_ORIGIN) {
   throw new Error('DATABASE_URL and SMD_ALLOWED_ORIGIN are required');
@@ -448,6 +449,7 @@ registerBullionRoutes(app,{db,tx,once,authenticate,canWrite,requestKey,HttpError
 registerKarigarRoutes(app,{db,tx,once,authenticate,canWrite,requestKey,HttpError});
 registerManufacturingRoutes(app,{db,tx,once,authenticate,canWrite,requestKey,HttpError});
 registerJangadReadRoutes(app,{db,authenticate,HttpError});
+registerJangadMutationPilotRoutes(app,{db,tx,once,authenticate,requestKey,HttpError});
 export {app,db};
 if(process.env.SMD_TEST_MODE!=='1'&&process.env.SMD_EMBEDDED_MODE!=='1'){
   const port=Number(process.env.SMD_API_PORT || '4300');
