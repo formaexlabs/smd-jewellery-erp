@@ -320,7 +320,7 @@ An optional `npm test` run can return success while the PostgreSQL
 integration suites are **SKIPPED**. For actual database acceptance, use
 `npm run test:postgres:acceptance` with a fresh, local-only disposable
 `SMD_TEST_DATABASE_URL` pointing to database `smd_erp_test`.
-The command pins seven integration files and fails on **any**
+The command pins eight integration files and fails on **any**
 skipped, failed, todo, cancelled or incomplete TAP test result.
 It never connects to production Supabase or executes remote migrations.
 
