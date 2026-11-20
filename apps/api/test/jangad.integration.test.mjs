@@ -184,6 +184,20 @@ if(!url){
    assert.equal(originalDetail.json().lines.length,50);
    assert.equal(originalDetail.json().lines.filter(x=>x.custody_state==='OUTSTANDING').length,50);
    assert.equal(originalDetail.json().salesPosted,false);
+   const issuedHistory=await get(tokenA,'/v1/inventory/'+pieces[0].id+'/history');
+   assert.equal(issuedHistory.statusCode,200,issuedHistory.body);
+   assert.equal(issuedHistory.json().localOnly,true);
+   assert.equal(issuedHistory.json().cloudConfirmed,false);
+   const custodyIssue=issuedHistory.json().events.filter(e=>e.type==='JANGAD_ISSUED');
+   assert.equal(custodyIssue.length,1,'Every issued tag has one immutable custody issue');
+   assert.equal(custodyIssue[0].voucher_code,cmd.voucherCode);
+   assert.equal(custodyIssue[0].party_name,'Synthetic exhibition party');
+   assert.equal(custodyIssue[0].location_before,'Vault A');
+   assert.equal(issuedHistory.json().events.some(e=>e.type==='JANGAD_RETURNED'),false);
+   const otherIssuedHistory=await get(tokenB,'/v1/inventory/'+pieces[0].id+'/history');
+   assert.equal(otherIssuedHistory.statusCode,200);
+   assert.deepEqual(otherIssuedHistory.json().events,[],
+    'Stock history must not expose another business custody events');
    const otherDetail=await get(tokenB,'/v1/jangad/vouchers/'+cmd.voucherId);
    assert.equal(otherDetail.statusCode,404);
    const otherList=await get(tokenB,'/v1/jangad/vouchers?state=ALL');
@@ -266,6 +280,21 @@ if(!url){
    assert.equal(partialDetail.statusCode,200,partialDetail.body);
    assert.equal(partialDetail.json().voucher.outstanding,5);
    assert.equal(partialDetail.json().lines.filter(x=>x.custody_state==='RETURNED').length,45);
+   const returnedHistory=await get(tokenA,'/v1/inventory/'+pieces[0].id+'/history');
+   assert.equal(returnedHistory.statusCode,200,returnedHistory.body);
+   const returnEvents=returnedHistory.json().events;
+   assert.equal(returnEvents.filter(e=>e.type==='JANGAD_RETURNED').length,1);
+   assert.equal(returnEvents.filter(e=>e.type==='JANGAD_ISSUED').length,1);
+   assert.equal(returnEvents[0].type,'JANGAD_RETURNED');
+   assert.equal(returnEvents[0].voucher_code,cmd.voucherCode);
+   assert.equal(returnEvents.some(e=>e.type==='RECEIVED'),false,
+    'Returning a Jangad must NOT fabricate a second stock receipt');
+   assert.equal(returnEvents.some(e=>e.type==='SOLD'),false,
+    'Jangad is custody, not a sale');
+   const outstandingHistory=await get(tokenA,'/v1/inventory/'+pieces[49].id+'/history');
+   assert.equal(outstandingHistory.statusCode,200,outstandingHistory.body);
+   assert.equal(outstandingHistory.json().events.filter(e=>e.type==='JANGAD_ISSUED').length,1);
+   assert.equal(outstandingHistory.json().events.some(e=>e.type==='JANGAD_RETURNED'),false);
    const returnedVersion=(await db.query(
     'SELECT row_version FROM inventory_items WHERE organisation_id=$1 AND id=$2',
     [a.org,pieces[0].id])).rows[0].row_version;
