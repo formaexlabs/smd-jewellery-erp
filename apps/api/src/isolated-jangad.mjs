@@ -3,7 +3,7 @@
 import {createHash} from 'node:crypto';
 import {isDeepStrictEqual} from 'node:util';
 
-const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const CODE=/^[A-Z0-9][A-Z0-9._/-]{1,63}$/;
 const own=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);
 const object=o=>o&&typeof o==='object'&&!Array.isArray(o)&&
