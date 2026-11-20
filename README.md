@@ -6,7 +6,7 @@ The approved transparent SMD navy-and-gold wordmark is the single reused applica
 
 **Current foundation:** organisation-scoped jewellery and loose-stone registers; audited stone and bullion source allocations; a physical bullion-lot register; and karigar custody jobs with exact-weight issues, returns and outstanding-material reconciliation. An iOS-inspired operator UI uses only real database data. There is no demo data, simulated billing, imaginary metal balances, or false production-ready designation.
 
-**Not implemented yet:** financial valuations, complete ghat/labour/manufacturing accounting, material reversal and scrap assay/refining, Jangad, monetary and fine-metal obligation ledgers, invoice/GST, Excel migration, multi-PC/offline replication, RFID, an automated local-database installer and a signed customer installer. These will require their own transactionally complete modules before customer release.
+**Not implemented yet as complete customer workflows:** financial valuations, complete ghat/labour/manufacturing accounting, material reversal and scrap assay/refining, Jangad issuance/returns with photo evidence and signed vouchers (an isolated local custody writer and read-only operator register exist), monetary and fine-metal obligation ledgers, invoice/GST, Excel migration, multi-PC/offline replication, RFID, an automated local-database installer and a signed customer installer. These will require their own transactionally complete modules before customer release.
 
 ## Windows desktop application (not a hosted website)
 
@@ -375,3 +375,7 @@ The operator UI does not currently show custody reservations, and the
 internal Jangad writer is intentionally **not registered as an API route**.
 Do not interpret a source commit as an enabled feature. Full constraints
 and limitations: `docs/P2_JANGAD_LOCAL_SLICE.md`.
+
+## Jangad inventory availability (draft-only)
+
+The local inventory summary now excludes pieces with active Jangad custody reservations from physically **available** counts and metal weights; its separate `on_jangad.item_count` records outstanding pieces. Inventory search can filter `status=ON_JANGAD` as a computed read-side state; underlying ownership, stored stock status, measured metal and acquisition cost are unchanged. The new Windows Jangad custody panel provides **read-only** committed voucher/partial-return detail. It cannot issue, accept, sign, photograph, sell or settle custody. This requires local migration 010 and its triggers, so the desktop fails closed if the full 001–010 schema is missing. The read-side code and integration tests have not passed real PostgreSQL/Windows acceptance; do not use for customer operations.
