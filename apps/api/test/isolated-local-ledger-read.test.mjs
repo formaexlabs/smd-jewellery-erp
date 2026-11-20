@@ -8,7 +8,7 @@ const accountId='33333333-3333-4333-8333-333333333333';
 const operationId='44444444-4444-4444-8444-444444444444';
 const principal={organisation_id:org,user_id:user};
 function fixture({role='ADMIN',incomplete=0,imbalance=false,
-  failOn='',accountAtoms='-23005'}={}){
+  contentDrift=false,failOn='',accountAtoms='-23005'}={}){
  const queries=[];
  let released=false;
  const db={connect:async()=>({
@@ -24,6 +24,9 @@ function fixture({role='ADMIN',incomplete=0,imbalance=false,
     return {rowCount:1,rows:[{incomplete}]};
    if(sql.includes('HAVING count(l.line_index)'))
     return {rowCount:imbalance?1:0,rows:imbalance?[{operation_id:operationId}]:[]};
+   if(sql.includes('SELECT p.operation_id FROM smd_ledger_postings p'))
+    return {rowCount:contentDrift?1:0,
+     rows:contentDrift?[{operation_id:operationId}]:[]};
    if(sql.includes('coalesce(sum(l.delta_atoms),0)'))
     return {rowCount:1,rows:[{id:accountId,account_code:'INR-CASH',
      account_name:'Cash account',account_kind:'ASSET',unit:'INR_PAISE',
@@ -74,5 +77,17 @@ test('storage failure releases the read-only transaction without claiming valida
  await assert.rejects(readIsolatedLocalLedger({db:x.db,principal}),
   /Simulated PostgreSQL read failed/);
  assert.equal(x.queries.at(-1).sql,'ROLLBACK');
+ assert.equal(x.released(),true);
+});
+
+test('balanced balances cannot hide a canonical account, actor or exact-quantity mismatch',async()=>{
+ const x=fixture({contentDrift:true});
+ await assert.rejects(
+  readIsolatedLocalLedger({db:x.db,principal}),
+  /source command disagrees/i
+ );
+ assert.equal(x.queries.at(-1).sql,'ROLLBACK');
+ assert.ok(x.queries.some(q=>q.sql.includes(
+  "p.canonical->'lines'->(l.line_index::integer)")));
  assert.equal(x.released(),true);
 });
