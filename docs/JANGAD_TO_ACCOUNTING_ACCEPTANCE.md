@@ -96,7 +96,7 @@ category, recorded ownership cost, source document and operator identity.
 2. Design Jangad's local tables: immutable issue/return events,
    tenant-scoped party/voucher/line references, per-piece custody
    availability and reversible discrepancies. Review isolation and indexes.
-3. Implement one atomic, idempotent stock+c​ustody transaction path and
+3. Implement one atomic, idempotent stock+custody transaction path and
    source-document linkage with real concurrent PostgreSQL tests.
 4. Add operator UI for voucher issue, partial return, reconciliation,
    photo evidence and printable receipt. Avoid placeholder accounting.
