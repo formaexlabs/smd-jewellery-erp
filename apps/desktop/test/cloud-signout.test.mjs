@@ -151,3 +151,76 @@ test('failed password grant does not fabricate a cloud session',async()=>{
  assert.equal(cloud.connected,false);
  assert.equal(calls,1);
 });
+
+test('overlapping password grants are serialized and cannot mint two unowned sessions',async()=>{
+ let finishGrant,grants=0,revokes=0;
+ const grantGate=new Promise(resolve=>{finishGrant=resolve;});
+ const fetchImpl=async(uri,opts)=>{
+  const u=new URL(uri);
+  if(u.pathname==='/auth/v1/token'){
+   grants++;
+   await grantGate;
+   return new Response(JSON.stringify({
+    access_token:'original-access',refresh_token:'original-refresh',
+    expires_in:3600,user:{id:user,email:'operator@example.test'}
+   }),{status:200,headers:{'content-type':'application/json'}});
+  }
+  if(u.pathname==='/auth/v1/user')
+   return new Response(JSON.stringify({id:user,email:'operator@example.test'}),
+    {status:200,headers:{'content-type':'application/json'}});
+  if(u.pathname==='/auth/v1/logout'){revokes++;return new Response(null,{status:204});}
+  throw Error('Unexpected endpoint');
+ };
+ const cloud=createCloudClient(config,{fetchImpl});
+ const first=cloud.signIn('operator@example.test','fixture-password');
+ await assert.rejects(
+  cloud.signIn('operator@example.test','other-password'),
+  /already in progress/);
+ assert.equal(grants,1);
+ finishGrant();
+ await first;
+ assert.equal((await cloud.revokeCurrentSession()).revoked,true);
+ assert.equal(revokes,1);
+ assert.equal(cloud.connected,false);
+});
+
+test('an unexpected refresh identity does not erase the original revocable session',async()=>{
+ const initial=user;
+ const other='99999999-9999-4999-8999-999999999999';
+ let grantAccess=null,revokedAccess=null;
+ const fetchImpl=async(uri,opts)=>{
+  const u=new URL(uri);
+  if(u.pathname==='/auth/v1/token'&&u.search.includes('grant_type=password')){
+   return new Response(JSON.stringify({
+    access_token:'original-access',refresh_token:'original-refresh',
+    expires_in:0,user:{id:initial,email:'operator@example.test'}
+   }),{status:200,headers:{'content-type':'application/json'}});
+  }
+  if(u.pathname==='/auth/v1/token'&&u.search.includes('refresh_token')){
+   return new Response(JSON.stringify({
+    access_token:'unexpected-access',refresh_token:'unexpected-refresh',
+    expires_in:3600,user:{id:other,email:'operator@example.test'}
+   }),{status:200,headers:{'content-type':'application/json'}});
+  }
+  if(u.pathname==='/auth/v1/user'){
+   grantAccess=opts.headers.Authorization;
+   return new Response(JSON.stringify({id:initial,email:'operator@example.test'}),
+    {status:200,headers:{'content-type':'application/json'}});
+  }
+  if(u.pathname==='/auth/v1/logout'){
+   revokedAccess=opts.headers.Authorization;
+   return new Response(null,{status:204});
+  }
+  throw Error('Unexpected endpoint '+u.pathname);
+ };
+ const cloud=createCloudClient(config,{fetchImpl});
+ await cloud.signIn('operator@example.test','fixture-password');
+ await assert.rejects(
+  cloud.membership('11111111-1111-4111-8111-111111111111',user),
+  /refresh changed identity/);
+ assert.equal(cloud.connected,true);
+ assert.equal(cloud.user.id,user);
+ assert.equal((await cloud.revokeCurrentSession()).revoked,true);
+ assert.equal(grantAccess,'Bearer original-access');
+ assert.equal(revokedAccess,'Bearer original-access');
+});
