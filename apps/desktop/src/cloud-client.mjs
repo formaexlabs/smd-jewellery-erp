@@ -120,13 +120,30 @@ export function createCloudClient(config,{fetchImpl=fetch,timeoutMs=12000}={}){
    const generation=sessionGeneration;
    const token=await ensure();
    if(generation!==sessionGeneration)throw Error('Cloud account changed during sign-out');
-   await http('/auth/v1/logout?scope=local',{
-    method:'POST',token,expectedStatus:204
-   });
+   let verifiedBy='auth-204';
+   try{
+    await http('/auth/v1/logout?scope=local',{
+     method:'POST',token,expectedStatus:204
+    });
+   }catch(error){
+    // A lost HTTP 204 may follow a committed server revocation.
+    // Never assume 401, 403 or network failure proves that happened.
+    // A dedicated read-only staged RPC can prove this JWT's ORIGINAL
+    // auth.sessions row is absent. Expired/unverifiable tokens fail closed.
+    let inactive=false;
+    try{
+     const status=await http('/rest/v1/rpc/smd_sync_current_session_active',{
+      method:'POST',token
+     });
+     inactive=status===false;
+    }catch{}
+    if(!inactive)throw error;
+    verifiedBy='original-session-status';
+   }
    if(generation!==sessionGeneration)
     throw Error('Cloud account changed while revoking its session');
    sessionGeneration++;session=null;deadline=0;
-   return {revoked:true,scope:'local'};
+   return {revoked:true,scope:'local',verifiedBy};
   },
   disconnect(){sessionGeneration++;session=null;deadline=0;},
   async membership(organisationId,userId){
