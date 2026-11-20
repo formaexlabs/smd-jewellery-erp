@@ -26,3 +26,15 @@ test('operator messaging never labels isolated journal as a completed financial 
  assert.match(view,/An exact ledger balance or unit could not be verified/);
  assert.match(view,/Administrator access required/);
 });
+
+test('tenant switches cannot reuse a prior accounting or custody panel state',()=>{
+ const root=read('main.jsx');
+ const accounting=read('LocalAccounting.jsx');
+ assert.match(root,/JangadWorkbench key=\{principal\?\.organisation_id\+':'\+principal\?\.user_id\}/);
+ assert.match(root,/LocalAccounting key=\{principal\?\.organisation_id\+':'\+principal\?\.user_id\}/);
+ assert.match(accounting,/const organisationId=principal\?\.organisation_id\?\?null/);
+ assert.match(accounting,/const userId=principal\?\.user_id\?\?null/);
+ assert.match(accounting,/setSnapshot\(null\);\s*if\(!canRead\)/);
+ assert.match(accounting,/\[api,canRead,organisationId,userId,revision\]/);
+ assert.match(accounting,/!loading&&data&&/);
+});
