@@ -170,3 +170,87 @@ test('logout during cloud pairing cancels credentials and prevents sync startup'
  })).connected,false);
  assert.ok(disconnects>=1);
 });
+
+
+test('manual mirror comparison requires the same current local and cloud ADMIN',async()=>{
+ let localRole='ADMIN',cloudRole='ADMIN',disconnected=0;
+ const principal={organisation_id:org,user_id:user,email:'operator@example.test',role:'ADMIN'};
+ const db={
+  query:async(sql)=>{
+   if(sql.includes('SELECT device_id,cloud_user_id'))return {rows:[]};
+   if(sql.includes('SELECT m.role,m.active AS member_active'))
+    return {rows:[{role:localRole,member_active:true,
+     user_active:true,email:principal.email}]};
+   if(sql.includes('SELECT last_sequence::text AS last_sequence'))
+    return {rows:[]};
+   if(sql.includes('SELECT cursor FROM smd_sync_bindings'))
+    return {rows:[{cursor:0}]};
+   return {rows:[],rowCount:1};
+  },
+  connect:async()=>({query:async sql=>{
+   if(sql.startsWith('BEGIN')||sql==='ROLLBACK')return {rows:[]};
+   if(sql.includes('SELECT last_sequence::text'))return {rows:[]};
+   throw Error('Unanticipated mirror query: '+sql);
+  },release:()=>{}})
+ };
+ const cloud={
+  signIn:async()=>({id:user,email:principal.email}),
+  membership:async()=>({
+   organisation_id:org,user_id:user,role:cloudRole,active:true}),
+  registerDevice:async()=>true,
+  disconnect:()=>{disconnected++},
+  changes:async()=>[],stockChanges:async()=>[],append:async()=>({sequence:1})
+ };
+ const coordinator=createSyncCoordinator({
+  db,cloud,enablePilotStock:true,intervalMs:120000});
+ try{
+  await coordinator.link(principal,{email:principal.email,password:'not-real'});
+  const report=await coordinator.verifyPilotMirror(principal);
+  assert.equal(report.verified,false,'Empty QC pilot cannot certify business stock');
+  assert.equal(report.reason,'EMPTY_PILOT');
+  localRole='VIEWER';
+  await assert.rejects(()=>coordinator.verifyPilotMirror(principal),
+   /local administrator/i);
+  localRole='ADMIN';
+  cloudRole='VIEWER';
+  await assert.rejects(()=>coordinator.verifyPilotMirror(principal),
+   /cloud administrator/i);
+  cloudRole='ADMIN';
+  await assert.rejects(()=>coordinator.verifyPilotMirror({
+   ...principal,user_id:other}),/original cloud operator/i);
+ }finally{
+  coordinator.disconnect();
+ }
+ assert.ok(disconnected>=1);
+});
+
+test('logout during a manual cloud mirror check invalidates the result',async()=>{
+ const principal={organisation_id:org,user_id:user,email:'operator@example.test',role:'ADMIN'};
+ let releaseMembership,attempts=0;
+ const delayed=new Promise(resolve=>{releaseMembership=resolve});
+ const db={query:async(sql)=>{
+  if(sql.includes('SELECT device_id,cloud_user_id'))return {rows:[]};
+  if(sql.includes('SELECT m.role,m.active AS member_active'))
+   return {rows:[{role:'ADMIN',member_active:true,user_active:true,email:principal.email}]};
+  if(sql.includes('SELECT last_sequence::text'))return {rows:[]};
+  return {rows:[],rowCount:1};
+ }};
+ const cloud={
+  signIn:async()=>({id:user,email:principal.email}),
+  membership:async()=>{
+   attempts++;
+   if(attempts>=3)await delayed;
+   return {organisation_id:org,user_id:user,active:true,role:'ADMIN'};
+  },
+  registerDevice:async()=>true,
+  disconnect:()=>{},
+  changes:async()=>[],stockChanges:async()=>[],append:async()=>({sequence:1})
+ };
+ const coordinator=createSyncCoordinator({db,cloud,enablePilotStock:true,intervalMs:120000});
+ await coordinator.link(principal,{email:principal.email,password:'test'});
+ const pending=coordinator.verifyPilotMirror(principal);
+ // Do not trust a late cloud reply once the original operator signs out.
+ coordinator.disconnect();
+ releaseMembership();
+ await assert.rejects(pending,/operator|administrator/i);
+});
