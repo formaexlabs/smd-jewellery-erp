@@ -11,7 +11,7 @@ const acceptedProof=async()=>({
  database:'smd_erp_test',loopbackVerified:true,requiredSchemaPresent:true
 });
 const tap=(values={},fileName=POSTGRES_INTEGRATION_FILES[0])=>{
- const counts={tests:7,pass:7,fail:0,cancelled:0,skipped:0,todo:0,
+ const counts={tests:8,pass:8,fail:0,cancelled:0,skipped:0,todo:0,
   ...values};
  return 'TAP version 13\n# Subtest: '+POSTGRES_REQUIRED_CASES[fileName]+
   '\nok 1 - '+POSTGRES_REQUIRED_CASES[fileName]+'\n'+
@@ -21,24 +21,24 @@ const tap=(values={},fileName=POSTGRES_INTEGRATION_FILES[0])=>{
 test('strict database gate approves a complete zero-skip result only',()=>{
  const result=assertPostgresTapAccepted(tap(),0,POSTGRES_INTEGRATION_FILES[0]);
  assert.deepEqual(result,{
-  database:'smd_erp_test',total:7,passed:7,failed:0,skipped:0,
+  database:'smd_erp_test',total:8,passed:8,failed:0,skipped:0,
   cancelled:0,disposableOnly:true
  });
- assert.equal(POSTGRES_INTEGRATION_FILES.length,7);
+ assert.equal(POSTGRES_INTEGRATION_FILES.length,8);
 });
 
 test('skipped, todo, failed, missing and partial databases can never pass',()=>{
  for(const [name,output,exit] of [
-  ['skip',tap({pass:6,skipped:1}),0],
-  ['todo',tap({pass:6,todo:1}),0],
-  ['fail',tap({pass:6,fail:1}),1],
+  ['skip',tap({pass:7,skipped:1}),0],
+  ['todo',tap({pass:7,todo:1}),0],
+  ['fail',tap({pass:7,fail:1}),1],
   ['no test executed',tap({tests:0,pass:0}),0],
   ['missing summary','ok 1 - test but no TAP totals',0],
   ['missing one field',tap().replace('# cancelled 0\n',''),0],
-  ['double summary',tap()+'# tests 7\n',0],
+  ['double summary',tap()+'# tests 8\n',0],
   ['aborted process',tap(),1],
-  ['cancelled',tap({pass:6,cancelled:1}),0],
-  ['numeric mismatch',tap({pass:8}),0]
+  ['cancelled',tap({pass:7,cancelled:1}),0],
+  ['numeric mismatch',tap({pass:9}),0]
  ]){
   assert.throws(()=>assertPostgresTapAccepted(output,exit,POSTGRES_INTEGRATION_FILES[0]),
    undefined,name);
@@ -136,7 +136,7 @@ test('the process runner calls all pinned test files with serial Node TAP execut
  };
  const env={SMD_TEST_DATABASE_URL:'postgres://127.0.0.1:5432/smd_erp_test'};
  const receipt=await runPostgresAcceptance({env,spawnImpl,probeImpl:acceptedProof});
- assert.equal(receipt.passed,7*POSTGRES_INTEGRATION_FILES.length);
+ assert.equal(receipt.passed,8*POSTGRES_INTEGRATION_FILES.length);
  assert.equal(receipt.verifiedSuites,POSTGRES_INTEGRATION_FILES.length);
  assert.equal(invocations.length,POSTGRES_INTEGRATION_FILES.length);
  for(const [index,invocation] of invocations.entries()){
@@ -156,7 +156,7 @@ test('the process runner rejects a successful exit with skipped database tests',
   child.stderr=new EventEmitter();
   child.kill=()=>{};
   queueMicrotask(()=>{
-   child.stdout.emit('data',Buffer.from(tap({pass:6,skipped:1})));
+   child.stdout.emit('data',Buffer.from(tap({pass:7,skipped:1})));
    child.emit('close',0,null);
   });
   return child;
