@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {EventEmitter} from 'node:events';
+import {readFile} from 'node:fs/promises';
 import {
  POSTGRES_INTEGRATION_FILES,assertPostgresTapAccepted,runPostgresAcceptance
 } from '../../../scripts/verify-postgres-acceptance.mjs';
@@ -148,4 +149,13 @@ test('one skipped or empty pinned PostgreSQL file stops the entire release gate'
   }),/PostgreSQL suite.*NOT ACCEPTED/);
   assert.equal(calls,3,'Must not run later suites after a bad file');
  }
+});
+
+
+test('direct npm desktop:win must enforce the same strict acceptance gate before staging',async()=>{
+ const pkg=JSON.parse(await readFile(new URL('../../../package.json',import.meta.url),'utf8'));
+ assert.equal(pkg.scripts['test:postgres:acceptance'],
+  'node scripts/verify-postgres-acceptance.mjs');
+ assert.match(pkg.scripts['desktop:win'],
+  /^npm run test:postgres:acceptance\s*&&\s*npm run desktop:stage\s*&&/);
 });
