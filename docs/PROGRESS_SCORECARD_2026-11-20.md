@@ -23,7 +23,7 @@ not when another unintegrated source file lands.
 
 ## Evidence that the estimate is not zero
 
-- Nine local SQL migration source files cover organisation/operator identities,
+- Ten local SQL migration source files cover organisation/operator identities,
   serialized jewellery, gemstone packet records, bullion/karigar structures,
   manufacturing conservation, local sync, separate cloud-stock pilot views and
   an *isolated* exact-INR/fine-metal ledger.
