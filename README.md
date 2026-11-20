@@ -332,3 +332,17 @@ real jewellery inventory or financial operations.
 
 See `docs/P1_LOCAL_LEDGER_SLICE.md` and `docs/RELEASE_GATES.md`
 for the remaining real PostgreSQL, Supabase and Windows release gates.
+
+
+### Installer safety verification
+
+The supported Windows installer command is `npm run desktop:win`. It now
+runs `test:postgres:acceptance` first, even if the PowerShell verification
+wrapper was bypassed. Each of the seven pinned PostgreSQL integration files
+runs in its own test process and must execute at least one non-skipped test.
+A source-only test, empty file or successful `npm test` with skipped DB
+coverage cannot authorize a developer installer.
+
+These are development release gates; they do not yet establish that the
+installer works on a Windows workstation or that cloud sync is safe for
+customer accounting. Do not use the current preview for live stock.
