@@ -75,3 +75,14 @@ test('a local-only disconnect is never described as server-side revocation',asyn
   {revoked:false,reason:'NO_CLOUD_SESSION'});
  assert.equal(x.calls.some(x=>x.path==='/auth/v1/logout'),false);
 });
+
+test('a second cloud sign-in cannot orphan the previous authenticated session',async()=>{
+ const x=fixture();
+ const cloud=createCloudClient(config,{fetchImpl:x.fetchImpl});
+ await cloud.signIn('operator@example.test','sample-fixture-password');
+ await assert.rejects(cloud.signIn('operator@example.test','different-password'),
+  /Securely sign out/);
+ assert.equal(cloud.connected,true);
+ assert.equal(x.calls.filter(c=>c.path==='/auth/v1/token').length,1);
+ assert.equal((await cloud.revokeCurrentSession()).revoked,true);
+});
