@@ -127,6 +127,11 @@ if(!url){
    }
    assert.equal(issued.issued,50);
    assert.equal(issued.issued,50);
+   const issuedVersion=(await db.query(
+    'SELECT row_version FROM inventory_items WHERE organisation_id=$1 AND id=$2',
+    [a.org,pieces[0].id])).rows[0].row_version;
+   assert.equal(issuedVersion,pieces[0].row_version+1,
+    'Issue must increment the SAME stock row version');
    // Real HTTP read model must not call 50 absent pieces "available".
    const tokenA=await auth(a),tokenB=await auth(b);
    const availableAfterIssue=await get(tokenA,'/v1/inventory/summary');
@@ -238,6 +243,11 @@ if(!url){
    assert.equal(partialDetail.statusCode,200,partialDetail.body);
    assert.equal(partialDetail.json().voucher.outstanding,5);
    assert.equal(partialDetail.json().lines.filter(x=>x.custody_state==='RETURNED').length,45);
+   const returnedVersion=(await db.query(
+    'SELECT row_version FROM inventory_items WHERE organisation_id=$1 AND id=$2',
+    [a.org,pieces[0].id])).rows[0].row_version;
+   assert.equal(returnedVersion,pieces[0].row_version+2,
+    'Return must also invalidate stale stock versions');
    const proof=await get(tokenA,'/v1/jangad/reconciliation');
    assert.equal(proof.statusCode,200,proof.body);
    assert.equal(proof.json().issued,50);
