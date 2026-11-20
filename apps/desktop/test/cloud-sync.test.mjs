@@ -181,6 +181,9 @@ test('manual mirror comparison requires the same current local and cloud ADMIN',
    if(sql.includes('SELECT m.role,m.active AS member_active'))
     return {rows:[{role:localRole,member_active:true,
      user_active:true,email:principal.email}]};
+   if(sql.includes('SELECT m.active AS member_active'))
+    return {rows:[{role:localRole,member_active:true,
+     user_active:true,email:principal.email}]};
    if(sql.includes('SELECT last_sequence::text AS last_sequence'))
     return {rows:[]};
    if(sql.includes('SELECT cursor FROM smd_sync_bindings'))
@@ -236,6 +239,8 @@ test('logout during a manual cloud mirror check invalidates the result',async()=
    await held;
    return {rows:[{role:'ADMIN',member_active:true,user_active:true,email:principal.email}]};
   }
+  if(sql.includes('SELECT m.active AS member_active'))
+   return {rows:[{role:'ADMIN',member_active:true,user_active:true,email:principal.email}]};
   if(sql.includes('SELECT last_sequence::text'))return {rows:[]};
   return {rows:[],rowCount:1};
  }};
