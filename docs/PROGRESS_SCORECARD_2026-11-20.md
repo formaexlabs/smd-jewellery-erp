@@ -236,3 +236,22 @@ no remaining malformed delimiters.
 50-issued/45-returned integration case, Supabase isolation, or Windows UAT.
 The source-only fix does not justify an increased product-completeness score.
 
+
+
+## November 20 inventory availability + custody-read development pass
+
+The unmerged draft now distinguishes **physical availability** from ownership:
+- Local inventory summary excludes pieces in `smd_jangad_active_items` from available item/metal totals and reports a separate outstanding Jangad count.
+- Inventory search accepts `ON_JANGAD` as a *read-side projection*; it does not overwrite the underlying item status or remove source ownership.
+- The Windows operator offers an **Out on Jangad** stock filter, disables normal move/void/BOM writes for those visible records, and labels available metrics accurately.
+- The read-only `/v1/jangad/vouchers` and `/v1/jangad/vouchers/:id` API supports per-business committed vouchers, balances, cursor pagination and consistent photographed-*unverified* source-tag snapshots. A new read-only Jangad operator panel uses these endpoints; it cannot issue or return vouchers yet.
+- Desktop schema preflight checks 27 required local tables, 14 immutable-history triggers and eight additional Jangad lifecycle triggers. The disposable PostgreSQL preflight also demands the active-custody and issue-line tables.
+- Source-level regression cases and additional real-PostgreSQL *test definitions* cover the 50/45/5 scenario, business isolation, custody visibility and read-only voucher details.
+
+**Verification boundary:** these are committed changes and source-read-back checks,
+not a successful Node/Vite build or a PostgreSQL migration/integration result.
+The repository's current environment has not executed the entire test suite,
+disposable local migrations 001–010, Windows installation or Supabase staging.
+Photo evidence, signed vouchers, user-facing issue/return actions, actual
+Jangad settlement, fiscal accounting and cloud-authoritative custody remain
+unfinished. Keep the product score at **approximately 25%** and PR #29 unmerged.
