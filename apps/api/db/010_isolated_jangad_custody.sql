@@ -203,7 +203,7 @@ BEGIN
  END IF;
  IF EXISTS(SELECT 1 FROM smd_jangad_active_items
            WHERE organisation_id=OLD.organisation_id AND item_id=OLD.id) THEN
-  RAISE EXCEPTION 'Stock item is issued on Jangad; reconcile custody first';
+  RAISE EXCEPTION 'Stock item is issued on Jangad; reconcile custody first' USING ERRCODE='SMD01';
  END IF;
  IF TG_OP='DELETE' THEN RETURN OLD; END IF;
  RETURN NEW;
