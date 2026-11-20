@@ -80,6 +80,7 @@ function canWrite(req) {
 app.setErrorHandler((error,req,reply)=>{
   if (error instanceof z.ZodError) return reply.code(400).send({error:'Invalid fields',details:error.issues.map(i=>({field:i.path.join('.'),message:i.message}))});
   if (error instanceof HttpError) return reply.code(error.status).send({error:error.message});
+  if (error.code==='SMD01') return reply.code(409).send({error:'This piece is issued on Jangad; reconcile custody before moving or voiding it'});
   if (error.code==='23505') return reply.code(409).send({error:'Duplicate item or conflicting reference'});
   if (error.code==='23514') return reply.code(400).send({error:'Quantity or status violates a database constraint'});
   if (Number.isInteger(error.statusCode) && error.statusCode >= 400 && error.statusCode < 500) {
