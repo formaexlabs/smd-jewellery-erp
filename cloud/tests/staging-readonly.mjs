@@ -33,7 +33,8 @@ export function parseStagingEnv(env){
  if(typeof env.SMD_STAGING_PUBLISHABLE_KEY!=='string'||
     !/^sb_publishable_[A-Za-z0-9_-]{16,}$/.test(env.SMD_STAGING_PUBLISHABLE_KEY))
   throw Error('Staging requires a publishable key, never secret/service_role');
- const orgA=env.SMD_STAGING_ORG_A,orgB=env.SMD_STAGING_ORG_B;
+ const orgA=typeof env.SMD_STAGING_ORG_A==='string'?env.SMD_STAGING_ORG_A.toLowerCase():null;
+ const orgB=typeof env.SMD_STAGING_ORG_B==='string'?env.SMD_STAGING_ORG_B.toLowerCase():null;
  if(!validId(orgA)||!validId(orgB)||orgA.toLowerCase()===orgB.toLowerCase())
   throw Error('Staging needs two distinct existing business UUIDs');
  const actor=(suffix,organisation)=>{
@@ -47,7 +48,7 @@ export function parseStagingEnv(env){
    const value=env['SMD_STAGING_FIXTURE_'+suffix+'_'+envName];
    if(!validId(value))
     throw Error('Trusted nonempty staging fixture '+suffix+' '+envName+' is required');
-   fixture[prop]=value;
+   fixture[prop]=value.toLowerCase();
   }
   return {email:email.toLowerCase(),password,fixture};
  };
