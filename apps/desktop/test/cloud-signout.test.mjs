@@ -187,7 +187,7 @@ test('overlapping password grants are serialized and cannot mint two unowned ses
 test('an unexpected refresh identity does not erase the original revocable session',async()=>{
  const initial=user;
  const other='99999999-9999-4999-8999-999999999999';
- let grantAccess=null,revokedAccess=null;
+ let grantAccess=null,revokedAccess=null,refreshAttempts=0;
  const fetchImpl=async(uri,opts)=>{
   const u=new URL(uri);
   if(u.pathname==='/auth/v1/token'&&u.search.includes('grant_type=password')){
@@ -197,6 +197,7 @@ test('an unexpected refresh identity does not erase the original revocable sessi
    }),{status:200,headers:{'content-type':'application/json'}});
   }
   if(u.pathname==='/auth/v1/token'&&u.search.includes('refresh_token')){
+   refreshAttempts++;
    return new Response(JSON.stringify({
     access_token:'unexpected-access',refresh_token:'unexpected-refresh',
     expires_in:3600,user:{id:other,email:'operator@example.test'}
@@ -220,6 +221,9 @@ test('an unexpected refresh identity does not erase the original revocable sessi
   /refresh changed identity/);
  assert.equal(cloud.connected,true);
  assert.equal(cloud.user.id,user);
+ await assert.rejects(cloud.membership('11111111-1111-4111-8111-111111111111',user),
+  /identity safety lock/);
+ assert.equal(refreshAttempts,1,'Anomalous refresh must not be attempted again');
  assert.equal((await cloud.revokeCurrentSession()).revoked,true);
  assert.equal(grantAccess,'Bearer original-access');
  assert.equal(revokedAccess,'Bearer original-access');
