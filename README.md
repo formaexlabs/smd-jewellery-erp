@@ -418,3 +418,21 @@ cannot post, approve, settle, invoice, file GST or reconcile with
 Supabase or physically traded stock. The integration suite includes a
 two-business authenticated HTTP test definition; it has **not** passed
 actual PostgreSQL acceptance. No production books were changed.
+
+## Per-tag custody evidence in stock history (draft-only)
+
+The authenticated local stock-history endpoint now combines physical stock
+receipt/relocation/void events with immutable **Jangad issue and verified GOOD
+return** evidence. Each branch is organisation-scoped; the custody events
+carry the original voucher code, party, actor and timestamp. The UI clearly
+distinguishes `Issued on Jangad` and `Returned from Jangad`: these are
+**not** sales, ownership transfers, new stock receipts or ledger postings.
+A tenant-prefixed item-history index was added to draft migration 010.
+
+The existing disposable PostgreSQL 50/45/5 scenario now includes read-back
+checks for an issued tag, returned tag, outstanding tag and another business.
+The actual PostgreSQL migration and acceptance suites have **not been run**
+in this environment, and the Jangad write workbench remains disabled.
+The Jangad and preliminary Accounting screens are also remounted on a
+business/operator identity change so an old tenant's cached detail cannot
+be reused by a different local session.
