@@ -46,8 +46,9 @@ export async function provisionDisposableTestDatabase(env=process.env){
   ];
   for(const migration of migrations){
    const sql=await fs.readFile(path.join(base,migration),'utf8');
-   if(!sql.trim().startsWith('BEGIN;')||
-      !sql.trim().endsWith('COMMIT;'))
+   const statement=sql.replace(/^(?:\s*--[^\n]*\n|\s*\n)*/,'').trim();
+   if(!statement.startsWith('BEGIN;')||
+      !statement.endsWith('COMMIT;'))
     throw Error('Non-transactional migration refused: '+migration);
    try{await cx.query(sql);}
    catch(e){
