@@ -43,6 +43,36 @@ export async function readIsolatedLocalLedger({
    'GROUP BY u.unit HAVING sum(u.delta_atoms)<>0) LIMIT 1',[org]);
   if(imbalance.rowCount!==0)
    throw Error('Local ledger posting balance check failed');
+  // Zero-sum balances alone cannot prove that the immutable journal agrees
+  // with its original command. Refuse to display a seemingly healthy ledger
+  // if the business, operator, account, unit or precise atom string differs.
+  const contentDrift=await cx.query(
+   'SELECT p.operation_id FROM smd_ledger_postings p '+
+   'WHERE p.organisation_id=$1 AND ('+
+   "jsonb_typeof(p.canonical) IS DISTINCT FROM 'object' OR "+
+   "p.canonical->>'schema' IS DISTINCT FROM 'SMD_POSTING_COMMAND_V1' OR "+
+   "p.canonical->>'organisationId' IS DISTINCT FROM p.organisation_id::text OR "+
+   "p.canonical->>'operationId' IS DISTINCT FROM p.operation_id::text OR "+
+   "p.canonical->>'actorId' IS DISTINCT FROM p.actor_id::text OR "+
+   "p.canonical->>'deviceId' IS DISTINCT FROM p.device_id::text OR "+
+   "p.canonical->>'domain' IS DISTINCT FROM p.domain OR "+
+   "p.canonical->>'intent' IS DISTINCT FROM p.intent OR "+
+   "CASE WHEN jsonb_typeof(p.canonical->'lines')='array' THEN "+
+   "jsonb_array_length(p.canonical->'lines')<>(SELECT count(*) "+
+   'FROM smd_ledger_lines cnt WHERE cnt.organisation_id=p.organisation_id '+
+   'AND cnt.operation_id=p.operation_id) ELSE true END OR '+
+   'EXISTS(SELECT 1 FROM smd_ledger_lines l '+
+   'WHERE l.organisation_id=p.organisation_id AND l.operation_id=p.operation_id '+
+   'AND ('+
+   "(p.canonical->'lines'->(l.line_index::integer))->>'accountId' "+
+   'IS DISTINCT FROM l.account_id::text OR '+
+   "(p.canonical->'lines'->(l.line_index::integer))->>'unit' "+
+   'IS DISTINCT FROM l.unit OR '+
+   "(p.canonical->'lines'->(l.line_index::integer))->>'deltaAtoms' "+
+   'IS DISTINCT FROM l.delta_atoms::text))'+
+   ') LIMIT 1',[org]);
+  if(contentDrift.rowCount!==0)
+   throw Error('Local ledger source command disagrees with immutable postings');
   const accounts=await cx.query(
    'SELECT a.id,a.account_code,a.account_name,a.account_kind,a.unit,'+
    'a.active,a.row_version,coalesce(sum(l.delta_atoms),0)::text AS balance_atoms '+
