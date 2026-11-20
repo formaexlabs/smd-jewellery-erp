@@ -21,6 +21,7 @@ test('karigar work-order dialog searches and paginates the tenant register',()=>
  const src=read('KarigarCustody.jsx');
  assert.match(src,/async function loadKarigars\(next=null,search=karigarSearch\)/);
  assert.match(src,/api\('\/v1\/karigars\?'\+q\)/);
+ assert.match(src,/activeOnly:'true'/);
  assert.match(src,/q\.set\('q',search\.trim\(\)\)/);
  assert.match(src,/q\.set\('cursor',next\)/);
  assert.match(src,/Load more karigars/);
