@@ -211,3 +211,25 @@ Current status: foundation phase. A login and working internal inventory registe
 - [ ] Implement canonical cloud commands and deterministic real local
   operational projections for **every** physical and financial domain,
   with strict offline-pending and multi-PC concurrency controls
+
+
+## P1 developer cloud mirror acceptance gates (20 November 2026)
+
+- [ ] Run `apps/desktop/test/cloud-mirror-verification.test.mjs` under the
+      actual Node 22 test runner and check 7 targeted scenarios without
+      skipped tests
+- [ ] Run new dual-admin and disconnect regression tests in
+      `apps/desktop/test/cloud-sync.test.mjs` against a real desktop
+      development build; verify no login swap or stale result appears
+- [ ] In a disposable Supabase staging branch, seed two ACTIVE organisations,
+      exact QC pilot stock receipts, multiple relocations and immutable
+      operation logs, then compare cloud/journal/projection on two Windows PCs
+- [ ] Verify cloud event pagination, lost acknowledgements, local cursor lag,
+      missing remote responses, revoked Supabase Auth sessions, user switches,
+      and 501+ event bound report never produce a false verified result
+- [ ] Tamper a disposable local shadow field, event snapshot and timestamp;
+      verify each independently fails the correct integrity check without
+      modifying real inventory, sales, karigar custody or general ledger
+- [ ] Do not enable packaged Windows cloud stock pilot or real two-way
+      financial/physical stock before canonical domain commands,
+      immutable accounting postings and audited recovery are implemented
