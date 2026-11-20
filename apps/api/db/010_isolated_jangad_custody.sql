@@ -193,11 +193,13 @@ BEGIN
  -- than silently modifying a newly reserved piece.
  -- Permit ONLY the internal nested, version-only custody transition.
  -- No location, metal, owner, mass, status or other field may change.
- IF TG_OP='UPDATE' AND pg_trigger_depth()>1 AND
-   NEW.row_version=OLD.row_version+1 AND
-   (to_jsonb(NEW)-'row_version'-'updated_at')
-     IS NOT DISTINCT FROM (to_jsonb(OLD)-'row_version'-'updated_at') THEN
-   RETURN NEW;
+ IF TG_OP='UPDATE' THEN
+  IF pg_trigger_depth()>1 AND
+    NEW.row_version=OLD.row_version+1 AND
+    (to_jsonb(NEW)-'row_version'-'updated_at')
+      IS NOT DISTINCT FROM (to_jsonb(OLD)-'row_version'-'updated_at') THEN
+    RETURN NEW;
+  END IF;
  END IF;
  IF EXISTS(SELECT 1 FROM smd_jangad_active_items
            WHERE organisation_id=OLD.organisation_id AND item_id=OLD.id) THEN
