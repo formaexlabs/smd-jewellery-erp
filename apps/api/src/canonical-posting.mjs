@@ -80,6 +80,14 @@ export function createCanonicalPosting(input){
   throw Error('Invalid expected entity-version list');
  if(!Array.isArray(input.lines)||input.lines.length<2||input.lines.length>100)
   throw Error('Balanced journal needs 2–100 posting lines');
+ // Array.map/every skip holes. A sparse journal must never appear balanced
+ // merely because no actual lines were visited.
+ for(const [name,items] of [['posting lines',input.lines],
+   ['expected entity versions',input.expectedVersions]]){
+  for(let i=0;i<items.length;i++)
+   if(!Object.prototype.hasOwnProperty.call(items,i))
+    throw Error('Sparse '+name+' are not allowed');
+ }
  const expectedVersions=input.expectedVersions.map(v=>{
   fields(v,['entityKind','entityId','version']);
   if(typeof v.entityKind!=='string'||!/^[A-Z][A-Z0-9_]{1,31}$/.test(v.entityKind)||
