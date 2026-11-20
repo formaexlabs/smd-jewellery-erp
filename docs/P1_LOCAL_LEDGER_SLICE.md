@@ -74,6 +74,9 @@ $env:SMD_TEST_DATABASE_URL = "postgresql://TEST_USER:TEST_PASSWORD@127.0.0.1:543
 $env:SMD_APPLY_DISPOSABLE_MIGRATIONS = "YES_APPLY_TO_EMPTY_TEST_DB"
 npm run db:test:provision
 npm run verify:source
+npm run test:postgres:acceptance
+# Or use the guarded Windows verification entry point:
+# powershell -File scripts/Verify-SMD-Local.ps1 -RequireDatabase
 ```
 
 The provisioner explicitly rejects the live database name, remote
@@ -159,3 +162,25 @@ Validation completed during this pass:
 
 Full acceptance still requires a genuine disposable local PostgreSQL
 migration run and independent installer/Electron review.
+
+
+## Release gate added — no skipped database tests
+
+`npm run test:postgres:acceptance` selects all seven current database
+integration files explicitly and runs Node 22's TAP reporter with
+serial test execution. It **rejects** any nonzero exit status, missing
+TAP summary, incomplete test count, skipped tests, test failures, todo
+tests or cancelled cases. It also validates the local disposable
+`SMD_TEST_DATABASE_URL` before starting a child process. This prevents
+a green `npm test` from being mistaken for a real PostgreSQL pass when
+optional integration files are skipped.
+
+`scripts/Verify-SMD-Local.ps1 -RequireDatabase` runs this strict check
+after the normal test suite. The `-BuildInstaller` option **requires**
+`-RequireDatabase` before npm build or installer work starts.
+
+This gate has seven passing **isolated helper tests** validating rejection
+and invocation behavior. The seven real database integration files
+have **not** run in the current environment, which lacks a PostgreSQL
+server and cannot reach Debian's package repositories. No database or
+Windows release acceptance is claimed.
