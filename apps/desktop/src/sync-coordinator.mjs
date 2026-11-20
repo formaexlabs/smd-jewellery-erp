@@ -38,6 +38,35 @@ export function createSyncCoordinator({db,cloud,intervalMs=15000,enablePilotStoc
   timer=null;active=null;pendingPairingOwner=null;busy=false;lastPilotSuspension=null;pilotRecoveryCursor=null;
   cloud.disconnect();updateStatus();
  };
+ // An access or membership change must stop cloud writes immediately,
+ // but a local-only disconnect must NOT abandon an issued Supabase session.
+ // Preserve the original owner and token for verified logout or retry.
+ const suspendForAccessLoss=async(reason,current)=>{
+  if(!isActive(current))return {interrupted:true};
+  const owner=active;
+  epoch++;
+  if(timer!==null)clearInterval(timer);
+  timer=null;active=null;busy=false;
+  lastPilotSuspension=null;pilotRecoveryCursor=null;
+  pendingPairingOwner={organisationId:owner.organisationId,
+   localUserId:owner.localUserId};
+  lastError=reason;revoking=true;
+  updateStatus();
+  try{
+   if(cloud.connected){
+    if(typeof cloud.revokeCurrentSession!=='function')
+     throw Error('Cloud Auth revocation not supported');
+    const receipt=await cloud.revokeCurrentSession();
+    if(!receipt?.revoked)throw Error('Cloud Auth logout unconfirmed');
+   }
+   // Only confirmed server-side revocation can release issued tokens.
+   cloud.disconnect();pendingPairingOwner=null;
+  }catch{
+   lastError=reason+'; cloud Auth sign-out unconfirmed. Retry secure sign-out online.';
+   // Keep cloud tokens and pending owner for a future secure retry.
+  }finally{revoking=false;updateStatus();}
+  throw Error(lastError);
+ };
  const identityAllowed=(local)=>{
   if(!local||!uuid.test(local.organisation_id||'')||!uuid.test(local.user_id||'')||
      typeof local.email!=='string'||!local.email.includes('@'))
@@ -136,17 +165,15 @@ export function createSyncCoordinator({db,cloud,intervalMs=15000,enablePilotStoc
    if(!isActive(current))return {interrupted:true};
    if(!localAccess?.member_active||!localAccess?.user_active||
        trimmed(localAccess.email)!==trimmed(cloudEmail)){
-    lastError='Local operator access changed; cloud sync disconnected';
-    stop();
-    throw new Error(lastError);
+    return await suspendForAccessLoss(
+     'Local operator access changed; cloud sync disconnected',current);
    }
    const cloudAccess=await cloud.membership(organisationId,cloudUserId);
    if(!isActive(current))return {interrupted:true};
    if(!cloudAccess?.active||cloudAccess.organisation_id!==organisationId||
       cloudAccess.user_id!==cloudUserId){
-    lastError='Cloud membership revoked; cloud sync disconnected';
-    stop();
-    throw new Error(lastError);
+    return await suspendForAccessLoss(
+     'Cloud membership revoked; cloud sync disconnected',current);
    }
    const canPublish=['ADMIN','STOCK_OPERATOR'].includes(localAccess.role)&&
      ['ADMIN','STOCK_OPERATOR'].includes(cloudAccess.role);
