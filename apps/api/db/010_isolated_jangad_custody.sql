@@ -185,7 +185,7 @@ CREATE TRIGGER smd_jangad_issue_reserve
 -- Even legacy inventory routes cannot relocate or void a reserved piece.
 -- Inventory row-level lock plus reservation trigger closes the update race.
 CREATE FUNCTION smd_jangad_block_reserved_stock_edits() RETURNS trigger
-LANGUAGE plpgsql AS $
+LANGUAGE plpgsql AS $$
 BEGIN
  -- A custody reservation or return increments the *same inventory row*
  -- that normal stock edits lock/write. At REPEATABLE READ, a stock writer
@@ -214,7 +214,7 @@ CREATE TRIGGER smd_jangad_block_reserved_stock_edits
 -- concurrent stale REPEATABLE READ stock-edit snapshot or cached version.
 -- This occurs within the SAME issue/return transaction.
 CREATE FUNCTION smd_jangad_bump_stock_version() RETURNS trigger
-LANGUAGE plpgsql AS $
+LANGUAGE plpgsql AS $$
 BEGIN
  IF TG_OP='INSERT' THEN
   UPDATE inventory_items SET row_version=row_version+1,updated_at=now()
@@ -225,7 +225,7 @@ BEGIN
  END IF;
  IF NOT FOUND THEN RAISE EXCEPTION 'Jangad custody stock revision failed'; END IF;
  RETURN NULL;
-END $;
+END $$;
 CREATE TRIGGER smd_jangad_bump_stock_version
  AFTER INSERT OR DELETE ON smd_jangad_active_items FOR EACH ROW
  EXECUTE FUNCTION smd_jangad_bump_stock_version();
