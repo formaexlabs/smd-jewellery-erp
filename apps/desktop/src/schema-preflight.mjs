@@ -1,5 +1,5 @@
-// Read-only, fail-closed desktop schema preflight. Core migrations 001–005
-// must be complete before the operator may transact against local PostgreSQL.
+// Read-only, fail-closed desktop schema preflight. Migrations 001–010
+// must be complete before the operator may use the local inventory reader.
 // This does not install/migrate databases or alter any customer inventory.
 export const CORE_TABLES=Object.freeze([
  'organisations','users','memberships','sessions','operator_events',
@@ -8,7 +8,9 @@ export const CORE_TABLES=Object.freeze([
  'bullion_lots','bullion_events','bullion_jewellery_allocations',
  'karigars','karigar_jobs','karigar_issues','karigar_returns',
  'karigar_job_events','manufacturing_scrap',
- 'karigar_production_vouchers','manufacturing_qc_events'
+ 'karigar_production_vouchers','manufacturing_qc_events',
+ 'smd_jangad_parties','smd_jangad_vouchers',
+ 'smd_jangad_issue_lines','smd_jangad_active_items','smd_jangad_returns'
 ]);
 export const CORE_IMMUTABLE_TRIGGERS=Object.freeze([
  ['inventory_events','inventory_events_immutable'],
@@ -22,12 +24,26 @@ export const CORE_IMMUTABLE_TRIGGERS=Object.freeze([
  ['karigar_job_events','karigar_job_events_immutable'],
  ['manufacturing_scrap','manufacturing_scrap_immutable'],
  ['karigar_production_vouchers','karigar_production_vouchers_immutable'],
- ['manufacturing_qc_events','manufacturing_qc_events_immutable']
+ ['manufacturing_qc_events','manufacturing_qc_events_immutable'],
+ ['smd_jangad_issue_lines','smd_jangad_issues_immutable'],
+ ['smd_jangad_returns','smd_jangad_returns_immutable']
+]);
+export const CUSTODY_TRIGGERS=Object.freeze([
+ // Exact PostgreSQL tgtype bits: ROW=1, BEFORE=2, INSERT=4,
+ // DELETE=8, UPDATE=16. Missing or replaced guards must block startup.
+ ['smd_jangad_active_items','smd_jangad_active_integrity',31],
+ ['smd_jangad_issue_lines','smd_jangad_capture_stock_snapshot',7],
+ ['smd_jangad_issue_lines','smd_jangad_issue_reserve',5],
+ ['inventory_items','smd_jangad_block_reserved_stock_edits',27],
+ ['smd_jangad_vouchers','smd_jangad_voucher_insert_guard',7],
+ ['smd_jangad_vouchers','smd_jangad_seal_guard',27],
+ ['smd_jangad_vouchers','smd_jangad_must_seal',5],
+ ['smd_jangad_returns','smd_jangad_return_guard',5]
 ]);
 
 const fail=reason=>{
  throw Error('Local SMD database verification failed: '+reason+
-  '. Stop and verify migrations 001–005 on this database; no changes were made.');
+  '. Stop and verify migrations 001–010 on this database; no changes were made.');
 };
 export async function verifyCoreLocalSchema(db){
  if(!db||typeof db.query!=='function')fail('a database connection is required');
@@ -40,9 +56,11 @@ export async function verifyCoreLocalSchema(db){
  const missing=CORE_TABLES.filter(name=>!present.has(name));
  if(missing.length)fail('missing required tables: '+missing.join(', '));
 
- const triggerNames=CORE_IMMUTABLE_TRIGGERS.map(([,name])=>name);
+ const triggerNames=[...CORE_IMMUTABLE_TRIGGERS.map(([,name])=>name),
+  ...CUSTODY_TRIGGERS.map(([,name])=>name)];
  const triggerResult=await db.query(`SELECT c.relname AS table_name,t.tgname AS trigger_name,
   t.tgenabled AS enabled,t.tgtype AS trigger_type,
+  t.tgdeferrable AS deferrable,t.tginitdeferred AS initially_deferred,
   p.proname AS function_name,nf.nspname AS function_schema
   FROM pg_catalog.pg_trigger t
   JOIN pg_catalog.pg_class c ON c.oid=t.tgrelid
@@ -60,6 +78,19 @@ export async function verifyCoreLocalSchema(db){
   .map(([table,trigger])=>table+'.'+trigger);
  if(missingTriggers.length)fail('missing, disabled or replaced immutability triggers: '+
    missingTriggers.join(', '));
+ const custodyOK=new Set((triggerResult.rows??[]).filter(r=>
+  ['O','A'].includes(r.enabled)&&r.function_schema==='public'&&
+  CUSTODY_TRIGGERS.some(([table,fn,type])=>
+   table===r.table_name&&fn===r.trigger_name&&
+   fn===r.function_name&&Number(r.trigger_type)===type&&
+   (fn!=='smd_jangad_must_seal'||
+     (r.deferrable===true&&r.initially_deferred===true))))
+  .map(r=>r.table_name+'/'+r.trigger_name));
+ const missingCustody=CUSTODY_TRIGGERS
+  .filter(([table,name])=>!custodyOK.has(table+'/'+name))
+  .map(([table,name])=>table+'.'+name);
+ if(missingCustody.length)fail('missing, disabled or replaced Jangad custody guards: '+
+   missingCustody.join(', '));
 
  const constrained=await db.query(`SELECT c.conname,c.convalidated,
   pg_catalog.pg_get_constraintdef(c.oid) AS definition
@@ -79,6 +110,7 @@ export async function verifyCoreLocalSchema(db){
      required.some(x=>!String(row.definition||'').includes("'"+x+"'")))
    fail('manufacturing status/event constraints are missing or incomplete');
  }
- return {coreReady:true,minimumMigration:5,tablesChecked:CORE_TABLES.length,
-  immutableTriggersChecked:CORE_IMMUTABLE_TRIGGERS.length};
+ return {coreReady:true,minimumMigration:10,tablesChecked:CORE_TABLES.length,
+  immutableTriggersChecked:CORE_IMMUTABLE_TRIGGERS.length,
+  custodyTriggersChecked:CUSTODY_TRIGGERS.length};
 }
