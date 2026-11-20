@@ -27,6 +27,11 @@ if(!url){
  };
  const get=async(token,urlPath)=>app.inject({method:'GET',url:urlPath,
   headers:{authorization:'Bearer '+token}});
+ const pilotPost=(token,urlPath,payload,idempotencyKey)=>app.inject({
+  method:'POST',url:urlPath,payload,
+  headers:{authorization:'Bearer '+token,
+   'idempotency-key':idempotencyKey}
+ });
  const fresh=()=>randomUUID();
  const createBusiness=async()=>{
   const org=(await db.query('INSERT INTO organisations(name) VALUES($1) RETURNING id',
@@ -259,6 +264,48 @@ if(!url){
    assert.equal([one,two].filter(x=>x.status==='rejected').length,1);
    assert.equal((await readIsolatedJangadVoucher({
     db,principal:a.principal,voucherId:cmd.voucherId})).outstanding,4);
-  }finally{await app.close();await apiDb.end();await db.end();}
+   // The trial write routes are absent unless test-only opt-in is active.
+   const bCmd=issue(b,[foreign]);
+   const pilotBody={
+    voucherId:bCmd.voucherId,voucherCode:bCmd.voucherCode,
+    partyId:bCmd.partyId,purpose:bCmd.purpose,dueAt:bCmd.dueAt,
+    note:bCmd.note,lines:bCmd.lines
+   };
+   const blockedBeforeOptIn=await pilotPost(tokenB,'/v1/jangad/pilot/issue',
+    pilotBody,bCmd.voucherId);
+   assert.equal(blockedBeforeOptIn.statusCode,404);
+   process.env.SMD_ENABLE_JANGAD_MUTATION_PILOT='1';
+   const bIssue=await pilotPost(tokenB,'/v1/jangad/pilot/issue',
+    pilotBody,bCmd.voucherId);
+   assert.equal(bIssue.statusCode,201,bIssue.body);
+   assert.equal(bIssue.json().issued,1);
+   assert.equal(bIssue.json().photoEvidenceVerified,false);
+   assert.equal(bIssue.json().accountingPosted,false);
+   const bReplay=await pilotPost(tokenB,'/v1/jangad/pilot/issue',
+    pilotBody,bCmd.voucherId);
+   assert.equal(bReplay.statusCode,200,bReplay.body);
+   assert.equal(bReplay.json().replayed,true);
+   const stolen=await get(tokenA,'/v1/jangad/vouchers/'+bCmd.voucherId);
+   assert.equal(stolen.statusCode,404);
+   const bSummary=await get(tokenB,'/v1/inventory/summary');
+   assert.equal(bSummary.statusCode,200);
+   assert.equal(bSummary.json().on_jangad.item_count,1);
+   const bReturnId=fresh(),bReturn={operationId:bReturnId,itemId:foreign.id,
+    condition:'GOOD',note:'Synthetic readback verified; no payment made'};
+   const bReturnRoute='/v1/jangad/pilot/vouchers/'+bCmd.voucherId+'/return';
+   const bReturned=await pilotPost(tokenB,bReturnRoute,bReturn,bReturnId);
+   assert.equal(bReturned.statusCode,201,bReturned.body);
+   const repeatedReturn=await pilotPost(tokenB,bReturnRoute,bReturn,bReturnId);
+   assert.equal(repeatedReturn.statusCode,200,repeatedReturn.body);
+   assert.equal(repeatedReturn.json().replayed,true);
+   const bAfter=await get(tokenB,'/v1/jangad/reconciliation');
+   assert.equal(bAfter.statusCode,200);
+   assert.equal(bAfter.json().issued,1);
+   assert.equal(bAfter.json().returned,1);
+   assert.equal(bAfter.json().outstanding,0);
+  }finally{
+   delete process.env.SMD_ENABLE_JANGAD_MUTATION_PILOT;
+   await app.close();await apiDb.end();await db.end();
+  }
  });
 }
