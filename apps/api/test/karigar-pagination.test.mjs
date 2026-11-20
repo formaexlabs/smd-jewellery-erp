@@ -25,10 +25,11 @@ const row=(id,name)=>({id,karigar_code:'KAR-'+id.slice(-4),
 test('karigar register paginates past 200 without losing the last craftsperson',async()=>{
  const rows=ids.map((id,i)=>row(id,'Artisan '+String(i+1).padStart(4,'0')));
  const {get,calls}=fixture(rows);
- const result=await get({principal:{organisation_id:org},query:{limit:'200'}});
+ const result=await get({principal:{organisation_id:org},query:{limit:'200',activeOnly:'true'}});
  assert.equal(result.items.length,200);
  assert.equal(result.nextCursor,ids[199]);
- assert.deepEqual(calls[0].args,[org,null,null,201]);
+ assert.deepEqual(calls[0].args,[org,null,null,201,true]);
+ assert.ok(calls[0].sql.includes('active=true'));
  assert.match(calls[0].sql,/ORDER BY name ASC,id ASC LIMIT \$4/);
  assert.match(calls[0].sql,/organisation_id=\$1/);
  const second=fixture([rows[200]]);
@@ -37,12 +38,14 @@ test('karigar register paginates past 200 without losing the last craftsperson',
  assert.equal(next.items.length,1);
  assert.equal(next.nextCursor,null);
  assert.equal(second.calls[0].args[2],ids[199]);
+ assert.equal(second.calls[0].args[4],false);
 });
 test('karigar name and code search escapes SQL LIKE metacharacters',async()=>{
  const {get,calls}=fixture([]);
  await get({principal:{organisation_id:org},
   query:{q:'Worker_%!',limit:'50'}});
  assert.equal(calls[0].args[1],'%Worker!_!%!!%');
+ assert.equal(calls[0].args[4],false);
  assert.ok(calls[0].sql.includes("karigar_code ILIKE $2 ESCAPE '!'"));
 });
 test('invalid cursor cannot access another business register',async()=>{
