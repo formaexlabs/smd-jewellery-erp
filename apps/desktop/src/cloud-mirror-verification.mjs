@@ -92,7 +92,7 @@ export async function verifyPilotCloudMirror({
     nextSequence:localCursor+1,checkedEvents:checked,pilotOnly:true,
     realInventoryAffected:false};
   }
-  return {verified:true,reason:localCursor===0?'EMPTY_PILOT':'MIRROR_MATCHED_AT_SNAPSHOT',
+  return {verified:localCursor>0,reason:localCursor===0?'EMPTY_PILOT':'MIRROR_MATCHED_AT_SNAPSHOT',
    localCursor,checkedEvents:checked,pilotOnly:true,
    realInventoryAffected:false,
    disclaimer:'Read-only point-in-time check of development QC pilot, not business stock'};
