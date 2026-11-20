@@ -275,3 +275,15 @@ cloud tables and their own committed original stock receipt. See
 and `docs/P1_SYNC_PASS_2026-11-19.md`. The Supabase session-revocation
 checks and staging SQL are staged on the draft branch only; no cloud
 migrations, customer database records or production settings were changed.
+
+
+The optional **developer-only** cloud mirror check now fetches original
+Supabase QC pilot events in bounded pages and compares each original event,
+operator, device, exact measurement snapshot and source sequence to the local
+immutable QC event inbox. Its Windows UI then separately verifies that the
+local QC projection matches that inbox at the same cursor. Empty history,
+an ahead-of-local cloud, inaccessible data and truncated audit history cannot
+yield a successful mirror result. Local and cloud active ADMIN credentials
+are checked before the cloud comparison. This **still does not** synchronize
+or validate genuine jewellery and financial records. See
+`docs/P1_SYNC_PASS_2026-11-19.md`.
