@@ -173,3 +173,26 @@ concurrent return/reinsert negative case, the stale snapshot 40001
 check, authenticated pilot requests, Windows UI builds and two-tenant
 Supabase staging tests. PR #29 stays DRAFT and the overall progress
 estimate stays **approximately 25%**.
+
+## 20 November follow-up: reviewed Jangad race safety and evidence audit
+
+Code review identified the risk of an active-custody reservation being recreated
+concurrently with a return, and an old `REPEATABLE READ` stock transaction
+missing a reservation inserted after its snapshot. The development migration
+now takes the same inventory row lock before checking return history and
+increments the inventory row version on every issue and return. The stock
+edit trigger permits only the nested internal version-only transition; any
+other write while actively reserved remains blocked. The desktop preflight
+requires the corresponding ninth custody trigger.
+
+The disposable PostgreSQL acceptance scenario now defines both concurrency
+checks, as well as HTTP original-ID replays, wrong-key rejection, actor
+spoofing rejection, and per-metal exact custody reconciliation. The read-only
+audit also verifies each outstanding tag's `gross - deduction = net` and
+purity-derived fine metal quantities. Nine targeted source-module scenarios
+passed in the isolated JavaScript evaluator; **none** is a substitute for
+running the actual SQL migration or the Windows/Node/PostgreSQL/Supabase
+integration suites.
+
+**No deployment or release approval. Approximate complete-product score:
+25%, unchanged.**
