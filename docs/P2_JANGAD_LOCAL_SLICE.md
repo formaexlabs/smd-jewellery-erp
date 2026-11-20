@@ -91,3 +91,11 @@ the sole permitted sealing transition, and prevents active custody records
 from being deleted without an immutable return. The disposable PostgreSQL
 suite includes direct-SQL bypass attempts. These controls have **not** yet
 been verified on a real PostgreSQL instance.
+
+### Readiness timeout verification
+
+The isolated PostgreSQL preflight now sets both a server statement timeout
+and a **client-side 5-second query deadline**, preventing an unresponsive
+backend from hanging the supported installer acceptance path indefinitely.
+The readiness helper has **5/5 isolated regression tests passing**,
+including simulated query timeout and credential-safe cleanup.
