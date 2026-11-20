@@ -29,12 +29,13 @@ export function createSyncCoordinator({db,cloud,intervalMs=15000,enablePilotStoc
  let active=null,busy=false,timer=null,epoch=0,lastError=null,lastSuccess=null,pairing=false;
  let lastPilotSuspension=null,pilotRecoveryCursor=null;
  let revoking=false;
+ let pendingPairingOwner=null;
  const isActive=(current)=>active!==null&&epoch===current;
  const updateStatus=()=>notify({connected:!!active,busy,lastError,lastSuccess});
  const stop=()=>{
   epoch++;
   if(timer!==null)clearInterval(timer);
-  timer=null;active=null;busy=false;lastPilotSuspension=null;pilotRecoveryCursor=null;
+  timer=null;active=null;pendingPairingOwner=null;busy=false;lastPilotSuspension=null;pilotRecoveryCursor=null;
   cloud.disconnect();updateStatus();
  };
  const identityAllowed=(local)=>{
@@ -46,7 +47,9 @@ export function createSyncCoordinator({db,cloud,intervalMs=15000,enablePilotStoc
   identityAllowed(local);
   if(pairing)throw new Error('A cloud pairing is already in progress');
   if(active)throw new Error('Securely disconnect the paired cloud account before reconnecting');
+  if(pendingPairingOwner)throw new Error('A failed cloud pairing still needs secure session revocation');
   pairing=true;
+  pendingPairingOwner={organisationId:local.organisation_id,localUserId:local.user_id};
   // A local logout disconnects the coordinator and advances epoch.
   // This attempt may only finish while its reservation is still current.
   const pairingEpoch=epoch;
@@ -94,6 +97,7 @@ export function createSyncCoordinator({db,cloud,intervalMs=15000,enablePilotStoc
   timer.unref?.();
   updateStatus();
   void syncOnce().catch(()=>{});
+  pendingPairingOwner=null;
   return {connected:true,email:user.email,role:membership.role,
     auditOnly:true,message:'Audit notices sync; physical stock is not cloud-reconciled'};
   }catch(error){
@@ -110,7 +114,7 @@ export function createSyncCoordinator({db,cloud,intervalMs=15000,enablePilotStoc
      throw Error('Cloud pairing failed; secure server logout not confirmed. Retry local account sign-out when online.');
     }
    }
-   if(!active)cloud.disconnect();
+   if(!active){cloud.disconnect();pendingPairingOwner=null;}
    throw error;
   }finally{pairing=false;}
  };
@@ -283,10 +287,10 @@ export function createSyncCoordinator({db,cloud,intervalMs=15000,enablePilotStoc
      throw Error('Cloud Auth revocation is unavailable');
     const pending=await cloud.revokeCurrentSession();
     if(!pending?.revoked)throw Error('Cloud Auth logout was not confirmed');
-    cloud.disconnect();
+    cloud.disconnect();pendingPairingOwner=null;
     return {revoked:true,scope:'local'};
    }
-   cloud.disconnect();
+   cloud.disconnect();pendingPairingOwner=null;
    return {revoked:false,reason:'NO_PAIRED_CLOUD_SESSION'};
   }
   if(busy)throw new Error('Cloud sync is still processing; retry secure sign-out');
@@ -383,7 +387,10 @@ export function createSyncCoordinator({db,cloud,intervalMs=15000,enablePilotStoc
   const session=active;
   const connected=!!session&&session.organisationId===local.organisation_id&&
     session.localUserId===local.user_id;
-  return {connected,busy:connected&&busy,
+  const pendingCloudSignOut=!!pendingPairingOwner&&!!cloud.connected&&
+    pendingPairingOwner.organisationId===local.organisation_id&&
+    pendingPairingOwner.localUserId===local.user_id;
+  return {connected,pendingCloudSignOut,busy:connected&&busy,
     pending:counts?.pending??0,blocked:counts?.blocked??0,
     acknowledged:counts?.acknowledged??0,
     cursor:binding?.cursor??0,
