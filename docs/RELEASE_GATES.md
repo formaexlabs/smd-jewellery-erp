@@ -351,7 +351,7 @@ This is not evidence of safe remote logout after forced shutdown.
       records, exclusive tag reservations, inventory edit interlocks,
       one-time sealing, no pre-sealed inserts and deferred must-seal checks
 - [x] Add internal-only deterministic issue/return writer and read-only
-      custody count; seven source-validation/rollback cases passed in an
+      custody count; eight source-validation/rollback cases passed in an
       isolated JavaScript harness
 - [x] Add eighth, named disposable PostgreSQL integration suite covering
       50 issued / 45 returned / 5 outstanding, idempotency, tenant isolation,
