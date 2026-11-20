@@ -40,18 +40,14 @@ not when another unintegrated source file lands.
 
 ## Evidence that it is **not** 50%, 75% or production-ready
 
-- In the actual operator navigation, **Manufacturing, Jangad & approvals,
-  Accounting, Excel migration and Reports & insights are not yet enabled
-  as complete user workflows**. SQL schema or a pure helper does not make
-  these finished features.
-- The local ledger `009` is internal and not available through a
-  source-voucher, compliant tax/accounting or cloud-authoritative UI.
+- **Manufacturing, Excel migration and Reports & insights** are not yet complete customer workflows. Jangad and Accounting now have **read-only local operator registers**, but the full signed issue/return, sale, compliance and financial posting workflows remain disabled. SQL schema or a pure helper does not make these finished features.
+- The isolated local ledger `009` now has an administrator-only **read-only UI/API**, but it is not connected to source vouchers, invoice/GST compliance, actual stock movements or an authoritative cloud ledger.
 - Cloud audit/pilot is deliberately isolated from sellable stock.
   Continuous local+Supabase business ledger/stock synchronization,
   multi-user isolation, power-loss and offline conflict recovery remain open.
 - Jewellery entry/photo capture, printers, scanners, weighing scales,
   advanced sorting and manufacturer acceptance are not E2E certified.
-- All real PostgreSQL migrations 001–009, their transaction/concurrency tests,
+- All real PostgreSQL migrations 001–010, their transaction/concurrency tests,
   isolated Supabase Auth/RLS cross-business tests, and Windows installer,
   backup/restore and clean uninstall are **unverified** in a disposable E2E
   environment. The draft is not merged or deployed.
@@ -60,9 +56,9 @@ not when another unintegrated source file lands.
 
 ## Release gating and next verifiable milestones
 
-1. Complete all seven pinned integration suites using a **fresh disposable
+1. Complete all eight pinned integration suites using a **fresh disposable
    local `smd_erp_test`**, with zero skipped cases and verified migrations
-   001–009. Test conflicting account versions, idempotent replay, wrong
+   001–010. Test conflicting account versions, idempotent replay, wrong
    tenant, journal tampering and rollback on real PostgreSQL.
 2. In an approved isolated Supabase staging environment, prove two separate
    businesses cannot read or write each other's records, verify real Auth
@@ -196,3 +192,36 @@ integration suites.
 
 **No deployment or release approval. Approximate complete-product score:
 25%, unchanged.**
+
+
+## 20 November — Karigar, bullion, and preliminary Accounting read-side pass
+
+The development branch now offers keyset pagination and server-side
+search for **all karigars**, including more than 200 existing entries,
+with a distinct `activeOnly=true` filter used for job assignment.
+The metal-provenance picker requests exact metal and purity and
+available quantity from PostgreSQL **before** applying the lot page
+limit; it supports continuation and reloads post-allocation source data.
+The eight-suite disposable acceptance contract has new synthetic
+201+/110-lot tests, which are **not yet executed**.
+
+An administrator-only read-only endpoint,
+`GET /v1/accounting/local-ledger`, and its desktop register were
+committed. They re-use the isolated local ledger's current-ADMIN,
+single-snapshot integrity checks, expose signed immutable journal
+evidence and present INR/metal/stone atomic units with **BigInt**
+without floating-point precision loss. Four route-level tests and
+operator formatting/UI tests were defined. A source-based isolated
+JavaScript harness passed five authorization/integrity scenarios,
+and seven exact-atom formatting cases; **no actual PostgreSQL or
+React/Vite build was executed**.
+
+Five stale PR review threads were answered and resolved based on
+verified source changes (ignore private photos, mobile sign-out,
+durable cloud ambiguity barrier, loopback URL guard and direct
+installer acceptance gate). The **two Jangad concurrency review
+threads remain open** pending actual PostgreSQL verification.
+
+**The percentage remains ~25%.** The real next P0 acceptance gate is
+PostgreSQL 001–010 / all eight pinned no-skip suites, Windows UAT,
+isolated Supabase staging and fully integrated accounting/custody.
