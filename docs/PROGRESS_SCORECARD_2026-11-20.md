@@ -225,3 +225,25 @@ threads remain open** pending actual PostgreSQL verification.
 **The percentage remains ~25%.** The real next P0 acceptance gate is
 PostgreSQL 001–010 / all eight pinned no-skip suites, Windows UAT,
 isolated Supabase staging and fully integrated accounting/custody.
+
+## 20 November follow-up: tenant-isolated per-tag custody history
+
+The stock-history endpoint in the draft Windows rebuild now includes
+the original issue and return records for a tagged piece, alongside its
+physical inventory events, without fabricating an inventory receipt or
+sale. Original Jangad party, voucher, timestamp and employee reference
+are visible in the read-only audit timeline. All three query branches
+are tenant-scoped and the migration 010 item-history index was added.
+
+The operator history formatter passed seven isolated JavaScript source
+cases, and the modified Fastify/Jangad test modules passed isolated
+JavaScript syntax parsing. The PostgreSQL 50/45/5 acceptance definition
+now requires correct custody read-backs and rejects cross-organisation
+history access. **No actual PostgreSQL runtime, Vite build, or Windows
+installation acceptance was executed here**.
+
+The Jangad and Accounting panels are keyed by both organisation and
+operator, and the Accounting panel clears old results when identity
+changes. This is source-level protection pending actual multi-session
+and Windows GUI tests. **Overall progress remains approximately 25%.
+PR #29 remains draft, and all customer writes remain disabled.**
