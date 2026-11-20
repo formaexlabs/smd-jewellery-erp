@@ -99,8 +99,10 @@ test('same operation replay returns original receipt without advancing account v
  await postIsolatedLocalLedger({db:x.db,principal,command:request()});
  const original=x.saved.get(op);
  // PostgreSQL jsonb may reorder keys relative to JavaScript insertion order.
- original.canonical=JSON.parse(JSON.stringify(original.canonical,
-  Object.keys(original.canonical).reverse()));
+ const reverseKeys=value=>Array.isArray(value)?value.map(reverseKeys):
+  value&&typeof value==='object'?Object.fromEntries(
+   Object.entries(value).reverse().map(([key,val])=>[key,reverseKeys(val)])):value;
+ original.canonical=reverseKeys(original.canonical);
  const r=await postIsolatedLocalLedger({db:x.db,principal,command:request()});
  assert.equal(r.replayed,true);
  assert.equal(r.sealed,true);
