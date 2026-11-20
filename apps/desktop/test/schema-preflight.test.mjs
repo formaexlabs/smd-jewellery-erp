@@ -90,6 +90,8 @@ test('missing, disabled, redirected or incorrectly scheduled custody guards bloc
  for(const flags of [
   {missingCustodyTrigger:'smd_jangad_return_guard'},
   {disabledTrigger:'smd_jangad_issue_reserve'},
+  {disabledTrigger:'smd_jangad_bump_stock_version'},
+  {missingCustodyTrigger:'smd_jangad_bump_stock_version'},
   {wrongCustodyFunction:'smd_jangad_block_reserved_stock_edits'},
   {wrongTriggerType:'smd_jangad_capture_stock_snapshot'},
   {notDeferred:true}
