@@ -184,3 +184,15 @@ and invocation behavior. The seven real database integration files
 have **not** run in the current environment, which lacks a PostgreSQL
 server and cannot reach Debian's package repositories. No database or
 Windows release acceptance is claimed.
+
+
+### Guard updates
+
+`npm run desktop:win` now directly invokes the strict database acceptance
+command; invoking it without a configured disposable `smd_erp_test` refuses
+to build an installer. The acceptance runner now executes each pinned test
+file **independently**, because Node's combined TAP stream does not always
+name the source file. The runner requires a non-skipped real test from each
+file and stops at the first non-passing file. Its expanded isolated helper
+suite passes **8/8** cases. The genuine PostgreSQL database suites remain
+unexecuted in this environment.
