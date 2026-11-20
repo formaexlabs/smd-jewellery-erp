@@ -1,0 +1,79 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createSyncCoordinator} from '../src/sync-coordinator.mjs';
+
+const org='11111111-1111-4111-8111-111111111111';
+const user='22222222-2222-4222-8222-222222222222';
+const email='operator@example.test';
+const local={organisation_id:org,user_id:user,email,role:'ADMIN'};
+function setup({failFirst=false,hold=false}={}){
+ let attempts=0,cleared=0,unblock;
+ const pending=hold?new Promise(resolve=>{unblock=resolve;}):null;
+ const db={query:async sql=>{
+  if(sql.includes('SELECT device_id,cloud_user_id'))return {rows:[]};
+  if(sql.includes('SELECT m.active AS member_active'))
+   return {rows:[{member_active:true,role:'ADMIN',user_active:true,email}]};
+  if(sql.includes('SELECT id,payload,attempts'))return {rows:[]};
+  if(sql.includes('SELECT cursor FROM smd_sync_bindings'))return {rows:[{cursor:0}]};
+  if(sql.includes('FROM smd_sync_outbox WHERE organisation_id='))
+   return {rows:[{pending:0,blocked:0,acknowledged:0}]};
+  if(sql.includes('FROM smd_sync_bindings WHERE organisation_id='))
+   return {rows:[{cursor:0}]};
+  return {rows:[],rowCount:1};
+ }};
+ const cloud={
+  signIn:async()=>({id:user,email}),
+  membership:async()=>({organisation_id:org,user_id:user,role:'ADMIN',active:true}),
+  registerDevice:async()=>true,
+  changes:async()=>[],append:async()=>({sequence:1}),
+  disconnect:()=>{cleared++},
+  revokeCurrentSession:async()=>{
+   attempts++;
+   if(pending)await pending;
+   if(failFirst&&attempts===1)throw Error('network lost');
+   return {revoked:true,scope:'local'};
+  }
+ };
+ const coordinator=createSyncCoordinator({db,cloud,intervalMs:120000});
+ return {coordinator,unblock,stats:()=>({attempts,cleared})};
+}
+const settle=async coordinator=>{
+ for(let i=0;i<25;i++){
+  if(!(await coordinator.status(local)).busy)return;
+  await new Promise(resolve=>setTimeout(resolve,1));
+ }
+ throw Error('Background audit sync did not become idle');
+};
+test('confirmed remote Auth sign-out is required before cloud operator disconnects',async()=>{
+ const x=setup();
+ await x.coordinator.link(local,{email,password:'fixture-only'});
+ await settle(x.coordinator);
+ const result=await x.coordinator.revokeCurrent();
+ assert.deepEqual(result,{revoked:true,scope:'local'});
+ assert.equal((await x.coordinator.status(local)).connected,false);
+ assert.equal(x.stats().attempts,1);
+ assert.ok(x.stats().cleared>=1);
+});
+test('failed remote sign-out retains pairing and permits original-session retry',async()=>{
+ const x=setup({failFirst:true});
+ try{
+  await x.coordinator.link(local,{email,password:'fixture-only'});
+  await settle(x.coordinator);
+  await assert.rejects(x.coordinator.revokeCurrent(),/not confirmed/);
+  assert.equal((await x.coordinator.status(local)).connected,true);
+  const ok=await x.coordinator.revokeCurrent();
+  assert.equal(ok.revoked,true);
+  assert.equal(x.stats().attempts,2);
+ }finally{x.coordinator.disconnect();}
+});
+test('simultaneous revocation cannot start two server logout requests',async()=>{
+ const x=setup({hold:true});
+ await x.coordinator.link(local,{email,password:'fixture-only'});
+ await settle(x.coordinator);
+ const first=x.coordinator.revokeCurrent();
+ await assert.rejects(x.coordinator.revokeCurrent(),/already in progress/);
+ assert.equal(x.stats().attempts,1);
+ x.unblock();
+ assert.equal((await first).revoked,true);
+ assert.equal(x.stats().attempts,1);
+});
