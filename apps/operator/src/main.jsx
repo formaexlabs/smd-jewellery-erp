@@ -29,6 +29,8 @@ function IconButton({onClick,title,children}){return <button className="icon-btn
 
 function App(){
  const [token,setToken]=useState(null),[email,setEmail]=useState(''),[password,setPassword]=useState(''),[principal,setPrincipal]=useState(null);
+ const [loginOrganisations,setLoginOrganisations]=useState([]),
+   [chosenOrganisationId,setChosenOrganisationId]=useState('');
  const [active,setActive]=useState('overview'),[items,setItems]=useState([]),[summary,setSummary]=useState(null),[q,setQ]=useState(''),[category,setCategory]=useState('All categories');
  const [busy,setBusy]=useState(false),[loading,setLoading]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
  const [modal,setModal]=useState(null),[form,setForm]=useState(blank),[selected,setSelected]=useState(null),[move,setMove]=useState({location:'',note:''}),[history,setHistory]=useState([]);
@@ -104,11 +106,30 @@ function App(){
   e.preventDefault();setError('');setBusy(true);
   const epoch=++sessionEpoch.current;
   try {
-    const result=await api('/v1/auth/login',{method:'POST',body:JSON.stringify({email,password})},null);
+    const payload={email,password};
+    if(chosenOrganisationId)payload.organisationId=chosenOrganisationId;
+    const result=await api('/v1/auth/login',{
+      method:'POST',body:JSON.stringify(payload)},null);
+    if(result.organisationSelectionRequired){
+      if(!Array.isArray(result.organisations)||result.organisations.length<2||
+        result.organisations.some(o=>typeof o.id!=='string'||typeof o.name!=='string'))
+        throw new Error('Cannot verify business choices; sign in again');
+      if(epoch!==sessionEpoch.current)return;
+      // No session token exists until the user explicitly selects a business.
+      setLoginOrganisations(result.organisations);
+      setChosenOrganisationId('');
+      return;
+    }
+    if(typeof result.token!=='string')
+      throw new Error('Business-bound session could not be verified');
     const profile=await api('/v1/auth/me',{},result.token);
     if(epoch!==sessionEpoch.current)return;
     listRequest.current++;historyRequest.current++;
-    setPrincipal(profile);setToken(result.token);setPassword('');setItems([]);setSummary(null);
+    if(profile.organisation_id!==result.organisationId)
+      throw new Error('Session business identity did not match selection');
+    setPrincipal(profile);setToken(result.token);setPassword('');
+    setLoginOrganisations([]);setChosenOrganisationId('');
+    setItems([]);setSummary(null);
     await reload(result.token,epoch);
   }catch(e){if(epoch===sessionEpoch.current){setToken(null);setPrincipal(null);setError(e.message);}}
   finally{if(epoch===sessionEpoch.current)setBusy(false);}
@@ -141,7 +162,9 @@ function App(){
   setToken(null);setPrincipal(null);setSummary(null);setItems([]);setNextCursor(null);
   setModal(null);setSelected(null);setHistory([]);setHistoryCursor(null);setHistoryLoading(false);setForm(blank);setMove({location:'',note:''});setVoidReason('');
   setQ('');setCategory('All categories');setStatusFilter('AVAILABLE');setNotice('');setError('');setLoading(false);
-  setPassword('');setEmail('');setActive('overview');operationKey.current=null;setBusy(false);dialogEpoch.current++;
+  setPassword('');setEmail('');setLoginOrganisations([]);
+  setChosenOrganisationId('');
+  setActive('overview');operationKey.current=null;setBusy(false);dialogEpoch.current++;
  }
  function closeModal(){historyRequest.current++;dialogEpoch.current++;operationKey.current=null;setModal(null);setSelected(null);setHistory([]);setHistoryCursor(null);setHistoryLoading(false);setError('');}
  const isWriter=principal?.role==='ADMIN'||principal?.role==='STOCK_OPERATOR';
@@ -227,9 +250,13 @@ function App(){
       .catch(e=>{if(epoch===sessionEpoch.current)setError(e.message);});
   }
 }
- if(!token||!principal)return <main className="sign-in"><div className="sign-left"><div className="sign-brand"><Logo/></div><div className="sign-abstract"><div className="shape-a"/><div className="shape-b"/><Gem size={130} strokeWidth={0.6}/></div><div className="sign-copy"><span className="eyebrow light">A NEW STANDARD IN JEWELLERY OPERATIONS</span><h1>Precision at the heart of every piece.</h1><p>One connected workspace for the people, places and precious inventory behind your business.</p></div><div className="sign-footer">SMD JEWELLERY ERP <span>PRIVATE BUSINESS SYSTEM</span></div></div><div className="sign-right"><div className="login-card"><div className="tiny-seal"><LockKeyhole size={20}/></div><span className="eyebrow">SECURE OPERATOR ACCESS</span><h2>Welcome back</h2><p>Sign in to your organisation's workspace.</p><form onSubmit={signIn}><label>Email address<input type="email" autoComplete="username" value={email} onChange={e=>setEmail(e.target.value)} required placeholder="operator@company.com"/></label><label>Password<input type="password" autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)} required placeholder="Enter your password"/></label>{error&&<div className="error" role="alert">{error}</div>}<button className="btn primary wide" disabled={busy}>{busy?'Signing in…':'Sign in securely'} <ArrowRight size={17}/></button></form><small><ShieldCheck size={14}/> Protected access · No public registration</small></div></div></main>;
+ if(!token||!principal)return <main className="sign-in"><div className="sign-left"><div className="sign-brand"><Logo/></div><div className="sign-abstract"><div className="shape-a"/><div className="shape-b"/><Gem size={130} strokeWidth={0.6}/></div><div className="sign-copy"><span className="eyebrow light">A NEW STANDARD IN JEWELLERY OPERATIONS</span><h1>Precision at the heart of every piece.</h1><p>One connected workspace for the people, places and precious inventory behind your business.</p></div><div className="sign-footer">SMD JEWELLERY ERP <span>PRIVATE BUSINESS SYSTEM</span></div></div><div className="sign-right"><div className="login-card"><div className="tiny-seal"><LockKeyhole size={20}/></div><span className="eyebrow">SECURE OPERATOR ACCESS</span><h2>Welcome back</h2><p>Sign in to your organisation's workspace.</p><form onSubmit={signIn}><label>Email address<input type="email" autoComplete="username" value={email} onChange={e=>{
+  setEmail(e.target.value);setLoginOrganisations([]);setChosenOrganisationId('');
+ }} required placeholder="operator@company.com"/></label><label>Password<input type="password" autoComplete="current-password" value={password} onChange={e=>{
+  setPassword(e.target.value);setLoginOrganisations([]);setChosenOrganisationId('');
+ }} required placeholder="Enter your password"/></label>{loginOrganisations.length>0&&<label>Choose your business<select required value={chosenOrganisationId} onChange={e=>setChosenOrganisationId(e.target.value)}><option value="">Select an organisation</option>{loginOrganisations.map(o=><option key={o.id} value={o.id}>{o.name}</option>)}</select></label>}{error&&<div className="error" role="alert">{error}</div>}<button className="btn primary wide" disabled={busy}>{busy?'Signing in…':loginOrganisations.length?'Open selected business':'Sign in securely'} <ArrowRight size={17}/></button></form><small><ShieldCheck size={14}/> Protected access · No public registration</small></div></div></main>;
  return <div className="app-shell">
-  <aside className="sidebar"><div className="brand-card"><Logo/><div className="brand-sub">JEWELLERY ERP <span>STUDIO</span></div></div><div className="workspace-switch"><div className="workspace-avatar">S</div><div><strong>SMD Workspace</strong><span>Organisation console</span></div><ChevronDown size={15}/></div>
+  <aside className="sidebar"><div className="brand-card"><Logo/><div className="brand-sub">JEWELLERY ERP <span>STUDIO</span></div></div><div className="workspace-switch"><div className="workspace-avatar">S</div><div><strong>{principal?.organisation_name||'SMD Workspace'}</strong><span>Organisation console</span></div><ChevronDown size={15}/></div>
    <nav aria-label="Main navigation">{nav.map(group=><section className="nav-section" key={group.label}><span className="nav-label">{group.label}</span>{group.entries.map(([id,label,Icon,enabled])=><button type="button" key={id} disabled={!enabled||(id==='settings'&&!isAdmin)} className={'nav-item '+(active===id?'selected':'')} onClick={()=>go(id)}><Icon size={18}/><span>{label}</span>{!enabled&&<em>Next</em>}</button>)}</section>)}</nav><div className="sidebar-bottom"><div className="principle"><ShieldCheck size={19}/><div><strong>Recorded with care</strong><p>Every movement leaves a trace.</p></div></div><div className="user-slot"><div className="user-circle">{principal?.email?.slice(0,1).toUpperCase()}</div><div><strong>{principal?.email?.split('@')[0]}</strong><span>{principal?.role?.replace('_',' ').toLowerCase()}</span></div><IconButton title="Sign out" onClick={signOut}><LogOut size={17}/></IconButton></div></div>
   </aside>
   <div className="work-area"><header className="topbar"><div className="breadcrumbs">Workspace <span>/</span> {active==='overview'?'Overview':active==='inventory'?'Jewellery inventory':active==='diamonds'?'Diamonds & stones':active==='bullion'?'Bullion & metals':active==='karigars'?'Karigar manufacturing':active==='jangad'?'Jangad custody':active==='accounting'?'Accounting register':active==='sync'?'Cloud sync':active==='settings'?'Team & access':'My account'}</div><div className="top-actions"><span className="live-dot"/> Physical stock register <div className="top-sep"/>{(active==='overview'||active==='inventory')&&<button className="icon-btn" onClick={()=>reload()} title="Refresh" aria-label="Refresh"><RefreshCw size={18}/></button>}<div className="operator-circle">{principal?.email?.slice(0,1).toUpperCase()}</div><button className="mobile-signout icon-btn" title="Sign out" aria-label="Sign out" onClick={signOut}><LogOut size={18}/></button></div></header><div className="mobile-tabs" aria-label="Mobile navigation"><button type="button" className={active==='overview'?'active':''} onClick={()=>go('overview')}><LayoutDashboard size={17}/> Overview</button><button type="button" className={active==='inventory'?'active':''} onClick={()=>go('inventory')}><Boxes size={17}/> Jewellery stock</button><button type="button" className={active==='diamonds'?'active':''} onClick={()=>go('diamonds')}><Gem size={17}/> Stones</button><button type="button" className={active==='bullion'?'active':''} onClick={()=>go('bullion')}><Scale size={17}/> Metals</button><button type="button" className={active==='karigars'?'active':''} onClick={()=>go('karigars')}><Factory size={17}/> Karigars</button><button type="button" className={active==='jangad'?'active':''} onClick={()=>go('jangad')}><Truck size={17}/> Jangad</button><button type="button" className={active==='accounting'?'active':''} onClick={()=>go('accounting')}><BookOpen size={17}/> Accounting</button><button type="button" className={active==='sync'?'active':''} onClick={()=>go('sync')}><Cloud size={17}/> Sync</button>{isAdmin&&<button type="button" className={active==='settings'?'active':''} onClick={()=>go('settings')}><ShieldCheck size={17}/> Team</button>}<button type="button" className={active==='account'?'active':''} onClick={()=>go('account')}><Settings size={17}/> Account</button></div>
