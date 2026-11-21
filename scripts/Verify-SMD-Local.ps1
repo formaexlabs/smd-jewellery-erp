@@ -37,10 +37,27 @@ if ($nodeVersion -lt [version]'22.12.0') {
 if (-not (Test-Path (Join-Path $repo 'node_modules'))) {
     throw "Dependencies are missing. Run npm.cmd install --no-audit --no-fund from the repository root."
 }
-$branch = (& git.exe branch --show-current).Trim()
-if ($LASTEXITCODE -ne 0) { throw "Could not determine the Git branch." }
-if ($branch -ne 'rebuild/smd-erp-production-foundation-2026') {
-    throw "Check out the draft Windows rebuild branch, not '$branch'. Do not test a legacy prototype by mistake."
+# The rebuild is now on main. A branch-name gate blocks production-hardening
+# work after a squash merge and fails on detached CI checkouts. Verify the
+# required desktop structure instead, rejecting old Python/WebView prototypes.
+$requiredFoundation = @(
+    'apps/api/db/010_isolated_jangad_custody.sql',
+    'apps/api/src/server.mjs',
+    'apps/operator/src/main.jsx',
+    'apps/desktop/src/main.mjs',
+    'docs/RELEASE_GATES.md'
+)
+foreach ($relative in $requiredFoundation) {
+    if (-not (Test-Path (Join-Path $repo $relative))) {
+        throw "Not the SMD Windows desktop rebuild: missing $relative."
+    }
+}
+$packageInfo = Get-Content -Raw (Join-Path $repo 'package.json') | ConvertFrom-Json
+if ($packageInfo.name -ne 'smd-jewellery-erp' -or
+    -not ($packageInfo.workspaces -contains 'apps/api') -or
+    -not ($packageInfo.workspaces -contains 'apps/operator') -or
+    -not ($packageInfo.workspaces -contains 'apps/desktop')) {
+    throw "Not the approved SMD desktop workspace layout."
 }
 
 $db = [Environment]::GetEnvironmentVariable('SMD_TEST_DATABASE_URL', 'Process')
