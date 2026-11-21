@@ -1,0 +1,31 @@
+{
+  "name": "smd-jewellery-erp",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "workspaces": [
+    "apps/api",
+    "apps/operator",
+    "apps/desktop"
+  ],
+  "scripts": {
+    "dev:api": "npm run dev --workspace @smd/api",
+    "dev:operator": "npm run dev --workspace @smd/operator",
+    "dev:desktop": "npm run dev --workspace @smd/desktop",
+    "build": "npm run build --workspace @smd/operator",
+    "desktop:stage": "npm run build && node apps/desktop/scripts/stage.mjs",
+    "desktop:win": "npm run test:postgres:acceptance && npm run desktop:stage && npm install --prefix apps/desktop/release-app --no-audit --no-fund && npm exec -- electron-builder --projectDir apps/desktop/release-app --win nsis --publish never",
+    "test": "npm run test --workspace @smd/api",
+    "test:desktop": "node --test apps/desktop/test/*.test.mjs",
+    "bootstrap:admin": "npm run bootstrap:admin --workspace @smd/api",
+    "test:operator": "node --test apps/operator/test/*.test.mjs",
+    "verify:source": "npm run test && npm run test:desktop && npm run test:operator && npm run test:staging:guards && npm run build",
+    "test:staging:guards": "node --test cloud/tests/staging-readonly.test.mjs",
+    "verify:staging:readonly": "node cloud/tests/staging-readonly.mjs",
+    "db:test:provision": "node scripts/provision-disposable-postgres.mjs",
+    "test:postgres:acceptance": "node scripts/verify-postgres-acceptance.mjs"
+  }
+}
