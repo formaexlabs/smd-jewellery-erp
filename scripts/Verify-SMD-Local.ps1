@@ -1,4 +1,4 @@
-# Windows workstation verification for draft SMD Jewellery ERP.
+# Windows workstation verification for SMD Jewellery ERP on main or reviewed branches.
 # Runs source/unit tests and an operator React build. Never deploys Supabase.
 # Optional -RequireDatabase runs all integration suites against the disposable
 # local PostgreSQL database named EXACTLY smd_erp_test.
