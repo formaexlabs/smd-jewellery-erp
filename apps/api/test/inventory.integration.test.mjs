@@ -75,6 +75,53 @@ if(!url){
       const history=await request(admin,'GET','/v1/inventory/'+item.id+'/history');
       assert.equal(history.statusCode,200);
       assert.deepEqual(new Set(history.json().events.map(x=>x.type)),new Set(['RECEIVED','RELOCATED','VOIDED']));
+      assert.equal(history.json().nextCursor,null);
+
+      // Insert 105 additional synthetic *immutable* historical movement
+      // events in this disposable database to prove earlier pages are not
+      // silently lost behind the original fixed 100-event history cap.
+      await db.query(`INSERT INTO inventory_events(
+        organisation_id,item_id,type,location_before,location_after,
+        note,actor_id,occurred_at)
+       SELECT $1,$2,'RELOCATED','Historical source tray',
+        'Historical target tray',
+        'Disposable historical audit record', $3,
+        now()-make_interval(secs=>n)
+       FROM generate_series(1,105) AS n`,[admin.org,item.id,admin.user]);
+      const expectedHistory=(await db.query(
+        'SELECT count(*)::int AS n FROM inventory_events WHERE organisation_id=$1 AND item_id=$2',
+        [admin.org,item.id])).rows[0].n;
+      assert.equal(expectedHistory,108);
+      const seen=new Set();
+      let cursor=null,total=0,pages=0;
+      do{
+       const params=new URLSearchParams({limit:'23'});
+       if(cursor)params.set('cursor',cursor);
+       const page=await request(admin,'GET',
+        '/v1/inventory/'+item.id+'/history?'+params);
+       assert.equal(page.statusCode,200,page.body);
+       assert.equal(page.json().cloudConfirmed,false);
+       const entries=page.json().events;
+       assert.ok(entries.length>0&&entries.length<=23);
+       for(const event of entries){
+        const identity=event.source_rank+':'+event.event_id;
+        assert.equal(seen.has(identity),false,'History cursor repeated an event');
+        seen.add(identity);total++;
+       }
+       cursor=page.json().nextCursor;
+       pages++;
+       assert.ok(pages<8,'History pagination failed to terminate');
+      }while(cursor);
+      assert.equal(total,expectedHistory,'Every immutable event must be accessible');
+      assert.equal(pages,5);
+      const maliciousCursor=await request(admin,'GET',
+       '/v1/inventory/'+item.id+'/history?cursor=invalid!!');
+      assert.equal(maliciousCursor.statusCode,400);
+      const crossTenantHistory=await request(outsider,'GET',
+       '/v1/inventory/'+item.id+'/history?limit=23');
+      assert.equal(crossTenantHistory.statusCode,200);
+      assert.deepEqual(crossTenantHistory.json().events,[]);
+
       await assert.rejects(
         db.query('DELETE FROM inventory_events WHERE organisation_id=$1 AND item_id=$2',[admin.org,item.id]),
         /immutable/i
