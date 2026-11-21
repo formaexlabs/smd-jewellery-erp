@@ -377,15 +377,36 @@ app.get('/v1/inventory',{preHandler:authenticate},async(req)=>{
 // ownership transfer. Never imply a Jangad return is a new stock receipt.
 app.get('/v1/inventory/:id/history',{preHandler:authenticate},async(req)=>{
   const id=z.uuid().parse(req.params.id);
+  const params=z.strictObject({
+    limit:z.coerce.number().int().min(1).max(100).default(50),
+    cursor:z.string().min(1).max(240).optional()
+  }).parse(req.query);
+  let cursor=null;
+  if(params.cursor){
+    try{
+      if(!/^[A-Za-z0-9_-]+$/.test(params.cursor))
+        throw Error('Invalid cursor encoding');
+      cursor=z.strictObject({
+        occurred_at:z.iso.datetime({offset:true}),
+        source_rank:z.number().int().min(1).max(3),
+        id:z.uuid()
+      }).parse(JSON.parse(Buffer.from(params.cursor,'base64url').toString('utf8')));
+    }catch{throw new HttpError(400,'Invalid stock history cursor');}
+  }
+  // Every immutable source keeps its original actor, timestamp and UUID.
+  // A deterministic composite key prevents omission/duplication when
+  // independent source types share exactly the same transaction timestamp.
   const result=await db.query(`WITH evidence AS (
-    SELECT e.type::text AS type,e.location_before,e.location_after,e.note,
+    SELECT e.id AS event_id,1::int AS source_rank,
+      e.type::text AS type,e.location_before,e.location_after,e.note,
       e.occurred_at,u.email AS operator,
       NULL::text AS voucher_code,NULL::text AS party_name
     FROM inventory_events e
     JOIN users u ON u.id=e.actor_id
     WHERE e.organisation_id=$1 AND e.item_id=$2
     UNION ALL
-    SELECT 'JANGAD_ISSUED'::text AS type,
+    SELECT v.id AS event_id,2::int AS source_rank,
+      'JANGAD_ISSUED'::text AS type,
       l.stock_snapshot->>'location' AS location_before,
       NULL::text AS location_after,v.note,v.issued_at AS occurred_at,
       u.email AS operator,v.voucher_code,p.display_name AS party_name
@@ -397,7 +418,8 @@ app.get('/v1/inventory/:id/history',{preHandler:authenticate},async(req)=>{
     JOIN users u ON u.id=v.actor_id
     WHERE l.organisation_id=$1 AND l.item_id=$2
     UNION ALL
-    SELECT 'JANGAD_RETURNED'::text AS type,
+    SELECT ret.operation_id AS event_id,3::int AS source_rank,
+      'JANGAD_RETURNED'::text AS type,
       NULL::text AS location_before,
       l.stock_snapshot->>'location' AS location_after,
       ret.note,ret.returned_at AS occurred_at,
@@ -412,11 +434,24 @@ app.get('/v1/inventory/:id/history',{preHandler:authenticate},async(req)=>{
     JOIN users u ON u.id=ret.actor_id
     WHERE ret.organisation_id=$1 AND ret.item_id=$2
   )
-  SELECT type,location_before,location_after,note,occurred_at,operator,
-    voucher_code,party_name
-  FROM evidence ORDER BY occurred_at DESC,type ASC LIMIT 100`,
-    [req.principal.organisation_id,id]);
-  return {events:result.rows,localOnly:true,cloudConfirmed:false};
+  SELECT event_id,source_rank,type,location_before,location_after,note,
+    occurred_at,operator,voucher_code,party_name,
+    to_char(occurred_at AT TIME ZONE 'UTC',
+      'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cursor_occurred_at
+  FROM evidence
+  WHERE ($3::timestamptz IS NULL OR
+    (occurred_at,source_rank,event_id)<($3::timestamptz,$4::int,$5::uuid))
+  ORDER BY occurred_at DESC,source_rank DESC,event_id DESC LIMIT $6`,
+    [req.principal.organisation_id,id,cursor?.occurred_at??null,
+      cursor?.source_rank??null,cursor?.id??null,params.limit+1]);
+  const hasMore=result.rows.length>params.limit;
+  const events=result.rows.slice(0,params.limit);
+  const last=events.at(-1);
+  const nextCursor=hasMore&&last?Buffer.from(JSON.stringify({
+    occurred_at:last.cursor_occurred_at,
+    source_rank:last.source_rank,id:last.event_id
+  })).toString('base64url'):null;
+  return {events,nextCursor,localOnly:true,cloudConfirmed:false};
 });
 app.post('/v1/inventory/receive',{preHandler:authenticate},async(req,reply)=>{
   canWrite(req);
