@@ -226,6 +226,23 @@ threads remain open** pending actual PostgreSQL verification.
 PostgreSQL 001–010 / all eight pinned no-skip suites, Windows UAT,
 isolated Supabase staging and fully integrated accounting/custody.
 
+## November 21 — Per-tag history pagination and test correctness
+
+The integration suite had an incorrect negative assertion that prohibited
+**all** stock `RECEIVED` events after a Jangad return. That was fixed:
+one original immutable receipt must remain, but a second fabricated
+receipt is prohibited. The history API now supports deterministic,
+tenant-scoped keyset pagination across stock movement, Jangad issuance
+and Jangad return, with original source UUIDs and stable event types.
+The Windows operator can retrieve earlier history while rejecting
+stale session/dialog responses. A new disposable PostgreSQL acceptance
+definition requires 108 historical events across five pages without
+duplicates and without cross-organisation disclosure.
+
+Source read-back confirmed the pagination path and its tenant filters.
+**No actual PostgreSQL tests, UI/Vite build or Windows installation ran.**
+Completion remains **approximately 25%** and the PR remains draft.
+
 ## 20 November follow-up: tenant-isolated per-tag custody history
 
 The stock-history endpoint in the draft Windows rebuild now includes
