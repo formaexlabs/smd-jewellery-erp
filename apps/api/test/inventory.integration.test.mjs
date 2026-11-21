@@ -87,7 +87,7 @@ if(!url){
         'Historical target tray',
         'Disposable historical audit record', $3,
         now()-make_interval(secs=>n)
-       FROM generate_series(1,105) AS n`,[admin.org,item.id,admin.user]);
+       FROM generate_series(1,105) AS src(n)`,[admin.org,item.id,admin.user]);
       const expectedHistory=(await db.query(
         'SELECT count(*)::int AS n FROM inventory_events WHERE organisation_id=$1 AND item_id=$2',
         [admin.org,item.id])).rows[0].n;
