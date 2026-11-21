@@ -15,6 +15,7 @@ import { registerManufacturingRoutes } from './manufacturing-routes.mjs';
 import {auditShadowStock} from './shadow-stock-integrity.mjs';
 import {registerJangadReadRoutes} from './jangad-read-routes.mjs';
 import {registerLocalLedgerReadRoutes} from './local-ledger-read-routes.mjs';
+import {resolveLoginOrganisation} from './login-organisation.mjs';
 import {registerJangadMutationPilotRoutes} from './jangad-mutation-pilot-routes.mjs';
 
 if (!process.env.DATABASE_URL || !process.env.SMD_ALLOWED_ORIGIN) {
@@ -68,9 +69,12 @@ async function authenticate(req) {
   const match=/^Bearer ([a-f0-9]{64})$/.exec(auth);
   if (!match) throw new HttpError(401,'Authentication required');
   const hash=createHash('sha256').update(match[1]).digest('hex');
-  const result=await db.query(`SELECT s.user_id,s.organisation_id,u.email,m.role FROM sessions s
+  const result=await db.query(`SELECT s.user_id,s.organisation_id,u.email,m.role,
+      o.name AS organisation_name
+    FROM sessions s
     JOIN users u ON u.id=s.user_id
     JOIN memberships m ON m.user_id=s.user_id AND m.organisation_id=s.organisation_id
+    JOIN organisations o ON o.id=s.organisation_id
     WHERE s.token_hash=$1 AND s.expires_at > now() AND u.active=true AND m.active=true`,[hash]);
   if (!result.rowCount) throw new HttpError(401,'Session expired or invalid');
   req.principal=result.rows[0];
@@ -95,31 +99,49 @@ app.setErrorHandler((error,req,reply)=>{
 app.get('/v1/health',async()=>({status:'running'}));
 app.post('/v1/auth/login',{config:{rateLimit:{max:5,timeWindow:'1 minute'}}},async(req,reply)=>{
   const input=loginSchema.parse(req.body);
-  const user=await db.query(`SELECT u.id,u.password_hash,m.organisation_id FROM users u
-    JOIN memberships m ON m.user_id=u.id WHERE u.email=$1 AND u.active=true AND m.active=true ORDER BY m.organisation_id LIMIT 1`,[input.email]);
-  const valid=await argon2.verify(user.rows[0]?.password_hash ?? dummyHash,input.password).catch(()=>false);
-  if (!user.rowCount || !valid) throw new HttpError(401,'Invalid credentials');
+  // Resolve the password first, independent of the number of memberships.
+  // Unknown emails always verify the dummy hash to avoid account enumeration.
+  const user=await db.query(`SELECT id,password_hash FROM users
+    WHERE email=$1 AND active=true LIMIT 1`,[input.email]);
+  const identity=user.rows[0];
+  const valid=await argon2.verify(identity?.password_hash ?? dummyHash,input.password)
+    .catch(()=>false);
+  if(!identity||!valid)throw new HttpError(401,'Invalid credentials');
+  const memberships=await db.query(`SELECT m.organisation_id,
+      o.name AS organisation_name
+    FROM memberships m
+    JOIN organisations o ON o.id=m.organisation_id
+    WHERE m.user_id=$1 AND m.active=true
+    ORDER BY o.name,m.organisation_id`,[identity.id]);
+  const choice=resolveLoginOrganisation(memberships.rows,input.organisationId);
+  reply.header('Cache-Control','no-store');
+  if(choice.kind==='deny')throw new HttpError(401,'Invalid credentials');
+  if(choice.kind==='choice')return {
+    organisationSelectionRequired:true,
+    organisations:choice.organisations
+  };
+  const organisationId=choice.organisationId;
   const token=randomBytes(32).toString('hex');
   const tokenHash=createHash('sha256').update(token).digest('hex');
   await tx(async cx=>{
-    // Password rotation takes the same user lock. Verify the hash again while
-    // holding this lock before issuing a new session.
+    // Password rotation, membership revocation and authentication must
+    // agree in the SAME transaction before a business-bound session exists.
     const latest=await cx.query(`SELECT u.password_hash,u.active,m.active AS member_active
       FROM users u JOIN memberships m ON m.user_id=u.id
       WHERE u.id=$1 AND m.organisation_id=$2 FOR NO KEY UPDATE OF u,m`,
-      [user.rows[0].id,user.rows[0].organisation_id]);
+      [identity.id,organisationId]);
     if(!latest.rowCount||!latest.rows[0].active||!latest.rows[0].member_active||
-       latest.rows[0].password_hash!==user.rows[0].password_hash)
+       latest.rows[0].password_hash!==identity.password_hash)
       throw new HttpError(401,'Invalid credentials');
     await cx.query("INSERT INTO sessions(token_hash,user_id,organisation_id,expires_at) VALUES ($1,$2,$3,now()+interval '8 hours')",
-      [tokenHash,user.rows[0].id,user.rows[0].organisation_id]);
+      [tokenHash,identity.id,organisationId]);
   });
-  reply.header('Cache-Control','no-store');
-  return {token,expiresInSeconds:28800};
+  return {token,expiresInSeconds:28800,organisationId};
 });
 app.get('/v1/auth/me',{preHandler:authenticate},async(req)=>({
   email:req.principal.email,role:req.principal.role,
-  user_id:req.principal.user_id,organisation_id:req.principal.organisation_id
+  user_id:req.principal.user_id,organisation_id:req.principal.organisation_id,
+  organisation_name:req.principal.organisation_name
 }));
 app.get('/v1/sync/inbox',{preHandler:authenticate},async req=>{
   const q=z.strictObject({limit:z.coerce.number().int().min(1).max(100).default(20)}).parse(req.query);
