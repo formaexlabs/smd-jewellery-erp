@@ -287,8 +287,8 @@ if(!url){
    assert.equal(returnEvents.filter(e=>e.type==='JANGAD_ISSUED').length,1);
    assert.equal(returnEvents[0].type,'JANGAD_RETURNED');
    assert.equal(returnEvents[0].voucher_code,cmd.voucherCode);
-   assert.equal(returnEvents.some(e=>e.type==='RECEIVED'),false,
-    'Returning a Jangad must NOT fabricate a second stock receipt');
+   assert.equal(returnEvents.filter(e=>e.type==='RECEIVED').length,1,
+    'Preserve the one original physical stock receipt; Jangad return cannot add another');
    assert.equal(returnEvents.some(e=>e.type==='SOLD'),false,
     'Jangad is custody, not a sale');
    const outstandingHistory=await get(tokenA,'/v1/inventory/'+pieces[49].id+'/history');
