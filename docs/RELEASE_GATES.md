@@ -427,6 +427,19 @@ This is not evidence of safe remote logout after forced shutdown.
       GST/tax reporting, audit review, backup/restore and authoritative
       Supabase synchronization have passed actual acceptance.
 
+## Full stock and Jangad history pagination
+
+- [ ] On isolated local PostgreSQL, create more than 100 historical
+      stock/custody events for one tag. Verify every original event is
+      retrievable exactly once via consecutive pages, with no missing,
+      duplicate or reordered entries when timestamps tie across sources.
+- [ ] Reject malformed or cross-business history cursor requests without
+      leaking event metadata. Pagination must never cross the active
+      organisation, item or operator session boundary.
+- [ ] Verify the Windows **Load earlier history** control and loading
+      state, including navigating away and signing out during a pending
+      history request. An old response must not repopulate the new session.
+
 ## Tag-level stock and Jangad history — acceptance
 
 - [ ] Against disposable PostgreSQL with migrations 001–010, prove an
