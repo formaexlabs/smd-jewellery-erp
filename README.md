@@ -213,13 +213,13 @@ The staged `cloud/smd_stock_operation_lookup.sql` now uses an invoker-only API w
 
 ## Windows verification entry point (draft rebuild)
 
-From a PowerShell terminal in the SMD repository on the draft branch, install dependencies with `npm.cmd install --no-audit --no-fund` if needed, then run:
+From a PowerShell terminal in the SMD repository on `main` or a reviewed feature branch, install dependencies with `npm.cmd install --no-audit --no-fund` if needed, then run:
 
 ```powershell
 .\scripts\Verify-SMD-Local.ps1
 ```
 
-This checks Node >=22.12, the expected draft branch, the API unit tests, desktop unit tests, newly added karigar selection tests and a React/Vite operator build. Database suites may **skip** unless `SMD_TEST_DATABASE_URL` is defined. For integration tests, migrate an expendable local PostgreSQL database named exactly `smd_erp_test` through 001–010 and run `.\scripts\Verify-SMD-Local.ps1 -RequireDatabase`; the script rejects remote or production DB URLs. A local unsigned installer is an optional separate step: `-RequireDatabase -BuildInstaller`. No script applies cloud migrations, signs software, or deploys to a customer. Supabase isolation, Windows install/uninstall, backups and two-device financial correctness remain independent release gates.
+This checks Node >=22.12, the required Windows desktop source layout, the API unit tests, desktop unit tests, newly added karigar selection tests and a React/Vite operator build. Database suites may **skip** unless `SMD_TEST_DATABASE_URL` is defined. For integration tests, migrate an expendable local PostgreSQL database named exactly `smd_erp_test` through 001–010 and run `.\scripts\Verify-SMD-Local.ps1 -RequireDatabase`; the script rejects remote or production DB URLs. A local unsigned installer is an optional separate step: `-RequireDatabase -BuildInstaller`. No script applies cloud migrations, signs software, or deploys to a customer. Supabase isolation, Windows install/uninstall, backups and two-device financial correctness remain independent release gates.
 
 ## Stage 12 — Database test-target and indeterminate cloud-write safety (draft only)
 
@@ -248,7 +248,7 @@ rejection. No pending request changes actual local jewellery stock.
 
 The developer tests have not yet run against a real PostgreSQL instance,
 Supabase staging database or installed Windows EXE. The cloud pilot remains
-disabled in packaged builds and the PR remains draft.
+disabled in packaged builds and customer release remains blocked.
 
 
 ## P0 hardening and P1 shadow integrity audit (19 November 2026)
@@ -445,3 +445,20 @@ in this environment, and the Jangad write workbench remains disabled.
 The Jangad and preliminary Accounting screens are also remounted on a
 business/operator identity change so an old tenant's cached detail cannot
 be reused by a different local session.
+
+## Current local operator login and business isolation
+
+An operator with **one active business membership** signs in normally.
+After a valid password, an operator who belongs to **multiple businesses**
+must explicitly choose one organisation; no first-match selection is
+permitted. The issued session token is bound to that membership and
+rechecked for revocation within the local PostgreSQL transaction.
+The operator screen displays the chosen business and requires sign-out
+and reauthentication to switch. Business names are returned **only
+after password verification**, not to anonymous clients. See
+`apps/api/test/login-organisation.test.mjs` for deterministic source
+checks and the disposable PostgreSQL inventory integration test for
+scope and role verification.
+
+**Do not infer full multi-device/remote-cloud tenant isolation from this
+local sign-in fix.** That remains a separate release gate.
