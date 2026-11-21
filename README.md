@@ -429,6 +429,15 @@ distinguishes `Issued on Jangad` and `Returned from Jangad`: these are
 **not** sales, ownership transfers, new stock receipts or ledger postings.
 A tenant-prefixed item-history index was added to draft migration 010.
 
+The per-tag stock/custody timeline now uses a stable event cursor
+`(occurred_at, source_rank, event_id)` across all three immutable
+record sources. The desktop supports **Load earlier history**, so a busy
+tag with more than 100 movements is not silently truncated. Queries
+remain organisation-scoped and changing the operator, page or dialog
+invalidates stale history responses. The disposable PostgreSQL test
+now requires 108 events to appear exactly once across five pages;
+**that actual database test has not yet run**.
+
 The existing disposable PostgreSQL 50/45/5 scenario now includes read-back
 checks for an issued tag, returned tag, outstanding tag and another business.
 The actual PostgreSQL migration and acceptance suites have **not been run**
