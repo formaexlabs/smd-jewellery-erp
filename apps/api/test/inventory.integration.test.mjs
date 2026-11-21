@@ -26,7 +26,7 @@ if(!url){
     await db.query('INSERT INTO memberships(organisation_id,user_id,role) VALUES ($1,$2,$3)',[org,user,role]);
     const response=await app.inject({method:'POST',url:'/v1/auth/login',payload:{email:address,password:pass}});
     assert.equal(response.statusCode,200,response.body);
-    return {org,user,token:response.json().token};
+    return {org,user,token:response.json().token,email:address,password:pass};
   };
   const request=(account,method,url,payload,key)=>{
     const headers={authorization:'Bearer '+account.token,...(key?{'idempotency-key':key}:{})};
@@ -151,6 +151,49 @@ if(!url){
       assert.equal(noAccess.statusCode,401);
       const lastAdmin=await request(admin,'PATCH','/v1/admin/operators/'+admin.user,{role:'VIEWER'});
       assert.equal(lastAdmin.statusCode,409);
+      // A current operator may legitimately belong to two jewellers.
+      // Never silently bind their new session to the first organisation.
+      await db.query(
+       "INSERT INTO memberships(organisation_id,user_id,role) VALUES($1,$2,'VIEWER')",
+       [outsider.org,admin.user]);
+      const ambiguous=await app.inject({method:'POST',url:'/v1/auth/login',
+       payload:{email:admin.email,password:admin.password}});
+      assert.equal(ambiguous.statusCode,200,ambiguous.body);
+      assert.equal(ambiguous.json().organisationSelectionRequired,true);
+      assert.equal(ambiguous.json().token,undefined);
+      assert.deepEqual(new Set(ambiguous.json().organisations.map(x=>x.id)),
+       new Set([admin.org,outsider.org]));
+      const wrongPassword=await app.inject({method:'POST',url:'/v1/auth/login',
+       payload:{email:admin.email,password:'deliberately-wrong-password'}});
+      assert.equal(wrongPassword.statusCode,401);
+      assert.equal(wrongPassword.json().organisations,undefined);
+      const unavailable=await app.inject({method:'POST',url:'/v1/auth/login',
+       payload:{email:admin.email,password:admin.password,organisationId:distinct()}});
+      assert.equal(unavailable.statusCode,401);
+      const selectedB=await app.inject({method:'POST',url:'/v1/auth/login',
+       payload:{email:admin.email,password:admin.password,organisationId:outsider.org}});
+      assert.equal(selectedB.statusCode,200,selectedB.body);
+      assert.equal(selectedB.json().organisationId,outsider.org);
+      assert.equal(typeof selectedB.json().token,'string');
+      const tenantB={token:selectedB.json().token};
+      const profileB=await request(tenantB,'GET','/v1/auth/me');
+      assert.equal(profileB.statusCode,200);
+      assert.equal(profileB.json().organisation_id,outsider.org);
+      assert.equal(profileB.json().role,'VIEWER');
+      assert.equal(typeof profileB.json().organisation_name,'string');
+      const noCrossStock=await request(tenantB,'GET',
+       '/v1/inventory?status=VOIDED');
+      assert.equal(noCrossStock.statusCode,200);
+      assert.equal(noCrossStock.json().items.some(x=>x.id===item.id),false,
+       'One operator identity must not mix data from the other jeweller');
+      const selectedA=await app.inject({method:'POST',url:'/v1/auth/login',
+       payload:{email:admin.email,password:admin.password,organisationId:admin.org}});
+      assert.equal(selectedA.statusCode,200,selectedA.body);
+      assert.equal(selectedA.json().organisationId,admin.org);
+      const profileA=await request({token:selectedA.json().token},'GET','/v1/auth/me');
+      assert.equal(profileA.json().role,'ADMIN');
+      assert.equal(profileA.json().organisation_id,admin.org);
+
       const changePassword=await request(admin,'POST','/v1/auth/change-password',{
         currentPassword:'random-only-test-secret-123',newPassword:'a-new-admin-password-for-testing-456'
       });
