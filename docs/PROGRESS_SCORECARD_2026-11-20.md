@@ -264,3 +264,33 @@ operator, and the Accounting panel clears old results when identity
 changes. This is source-level protection pending actual multi-session
 and Windows GUI tests. **Overall progress remains approximately 25%.
 PR #29 remains draft, and all customer writes remain disabled.**
+
+## November 21 — Source merge, website pause, and organisation-bound login
+
+**Repository state:** user requested that the full Windows rebuild from
+PR #29 be squash-merged into `main`; GitHub confirmed merge commit
+`bbb12b6f8dd6fbec5bba2625ecf443cdf0c94a0a`. The separate
+`jewellery-licence-admin` Vercel project was paused and preview
+deployments disabled. No Supabase schema or customer books were touched.
+Earlier entries in this scorecard that call PR #29 draft or unmerged
+are historical snapshots before the merge, **not current Git state**.
+
+**New local operator guard:** successful password authentication now
+resolves all current active local memberships. When more than one
+business is linked to an operator's email, the desktop demands an
+explicit business selection and confirms the resulting session's
+organisation before showing stock or accounting. A single-business
+operator's sign-in remains unchanged. The selected membership is
+rechecked under the original password/session transaction lock.
+Cached choices are cleared on credential edits, sign-out and revoked
+login. The Windows verification PowerShell script now verifies the
+required desktop workspace source rather than rejecting `main`
+or detached checkouts.
+
+Seven targeted business-selection cases and six simulated HTTP login
+cases passed in an isolated source evaluator. The disposable PostgreSQL
+two-organisation login scenario is defined but **not run**. Real
+PostgreSQL, offline Windows, signed installer, photos, financial
+reconciliation and two-business Supabase staging remain release gates.
+
+**Product completeness estimate: approximately 25%, unchanged.**

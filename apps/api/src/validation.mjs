@@ -37,7 +37,10 @@ export const relocateSchema = z.strictObject({
 });
 export const loginSchema = z.strictObject({
   email: z.email().max(254).transform(v => v.trim().toLowerCase()),
-  password: z.string().min(1).max(1024)
+  password: z.string().min(1).max(1024),
+  // A user with multiple current memberships MUST select the business
+  // explicitly. Never silently choose the first organisation.
+  organisationId: z.uuid().optional()
 });
 
 export const voidSchema = z.strictObject({

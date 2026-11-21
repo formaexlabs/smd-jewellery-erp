@@ -459,3 +459,26 @@ This is not evidence of safe remote logout after forced shutdown.
       the new session.
 - [ ] Benchmark item-history lookups after realistic business volumes and
       confirm the tenant-first item-history index is used.
+
+## Organisation-aware local Windows login acceptance
+
+- [ ] On disposable PostgreSQL, verify one active business membership
+      authenticates in one step and resolves its exact organisation.
+- [ ] With one operator belonging to two jewellery businesses, the
+      correct password but no explicit organisation must return only
+      available business choices, **never an authenticated token**.
+- [ ] Explicit login to a current member business must bind the session
+      to that business, show the actual organisation name in the
+      Windows UI, and enforce its independent stock, accounting and
+      employee-role scope.
+- [ ] Wrong password, unknown email, unlinked organisation and
+      membership revoked during the login transaction must never
+      return a token, disclose another organisation or create a
+      lasting session. Enforce rate limits on both login steps.
+- [ ] Editing credentials, signing out or changing identity must clear
+      the previously fetched business choices and any previous
+      business ledger/custody data.
+- [ ] Run the local Windows source verification from `main`, a
+      reviewed feature branch and a detached CI checkout. It must
+      reject a legacy/non-desktop source tree while retaining
+      mandatory real-database acceptance for installer builds.
