@@ -44,5 +44,7 @@ The current SMD desktop architecture uses local PostgreSQL as the authoritative 
 - No Supabase or Vercel restoration was attempted through the connectors.
 - Do not create a replacement Supabase project until the correct account, project deletion status, legacy data requirements and backup availability are confirmed.
 - Do not delete, overwrite, or migrate the local PostgreSQL database while investigating the cloud incident.
-- Complete the local encrypted backup and restore workflow documented in `LOCAL_BACKUP_PREVIEW.md` before using real business records.
+- A source-level non-destructive local restore-to-staging workflow has been added on `feature/non-destructive-local-restore-2026-12-01`. It creates a new local database, checks required SMD schema/custody guards, preserves the previous connection for a preflight-checked rollback, and requires explicit administrator acknowledgement before activation. No restore was run and no local or cloud database was changed.
+- Nine isolated Node tests of the restore engine passed with mocked PostgreSQL/process boundaries. The opt-in real PostgreSQL acceptance command and Windows desktop build have not been run; full metal, stone, journal and cross-module ledger reconciliation remains a release gate.
+- No Vercel action was performed. No GitHub Actions workflow was triggered; the repository tree contains no `.github/workflows` files. The restore work is source-only.
 
