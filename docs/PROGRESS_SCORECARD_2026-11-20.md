@@ -327,8 +327,8 @@ schemas. Supabase sync is optional and not the local ERP's authoritative DB.
   backup runs, and a mobile/desktop admin-only UI entry.
 - Setup screen corrected to require all ten local migrations 001–010.
 
-The 8 backup-container and 3 pg_dump orchestration tests passed in an
-isolated Node 22 test workspace (11/11). A separate source read-back
+The 8 backup-container and 5 pg_dump orchestration tests passed in an
+isolated Node 22 test workspace (13/13). A separate source read-back
 assertion pass over current GitHub files passed 15/15. **These are not**
 a full repository test run: no real PostgreSQL backup, restore, React/Vite
 build, Windows/Electron GUI, installer, or power-loss test was executed.
