@@ -330,6 +330,8 @@ ipcMain.handle('smd:backup:restore-activate',async(e,input)=>{
   throw Error('Another database backup or restore operation is already in progress');
  restoreInProgress=true;
  try{
+  if(input?.acknowledgedSchemaOnly!==true)
+   throw Error('Acknowledge that schema preflight is not full business-ledger validation before activation');
   if(service){
    const principal=await localPrincipal(input?.localToken);
    if(principal.role!=='ADMIN')
