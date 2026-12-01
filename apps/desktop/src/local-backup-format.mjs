@@ -80,27 +80,48 @@ async function publishWithoutOverwrite(temp,target){
  await rm(temp,{force:true});
 }
 
-export async function encryptBackupFile(sourcePath,targetPath,passphrase){
- const {source,target}=absoluteDistinctPaths(sourcePath,targetPath);
- const sourceInfo=await assertRegularSource(source);
+export async function encryptBackupStream(readable,targetPath,passphrase,{validateComplete}={}){
+ if(!readable||typeof readable.pipe!=='function')
+  throw Error('A readable backup stream is required');
+ if(validateComplete!==undefined&&typeof validateComplete!=='function')
+  throw Error('Backup completion check must be a function');
+ if(typeof targetPath!=='string'||!targetPath)
+  throw Error('A backup destination file is required');
+ const target=resolve(targetPath);
  await assertTargetMissing(target);
  const salt=randomBytes(SALT_BYTES),nonce=randomBytes(NONCE_BYTES);
  const key=await deriveKey(passphrase,salt);
  const temp=target+'.'+randomUUID()+'.pending';
+ let sourceBytes=0;
+ const counter=new Transform({
+  transform(chunk,encoding,callback){
+   sourceBytes+=chunk.length;
+   callback(null,chunk);
+  }
+ });
  try{
   await pipeline(
-   createReadStream(source),
-   encryptedStream(key,salt,nonce),
+   readable,counter,encryptedStream(key,salt,nonce),
    createWriteStream(temp,{flags:'wx',mode:0o600})
   );
+  if(sourceBytes===0)throw Error('Backup input is empty');
+  // For child-process backups, do not publish a successful-looking file until
+  // pg_dump has also exited successfully.
+  if(validateComplete)await validateComplete();
   await syncFile(temp);
   await publishWithoutOverwrite(temp,target);
   const output=await lstat(target);
-  return {path:target,bytes:output.size,sourceBytes:sourceInfo.size,format:'SMDERP01'};
+  return {path:target,bytes:output.size,sourceBytes,format:'SMDERP01'};
  }finally{
   key.fill(0);
   await rm(temp,{force:true}).catch(()=>{});
  }
+}
+
+export async function encryptBackupFile(sourcePath,targetPath,passphrase){
+ const {source,target}=absoluteDistinctPaths(sourcePath,targetPath);
+ await assertRegularSource(source);
+ return encryptBackupStream(createReadStream(source),target,passphrase);
 }
 
 export async function decryptBackupFile(sourcePath,targetPath,passphrase){
