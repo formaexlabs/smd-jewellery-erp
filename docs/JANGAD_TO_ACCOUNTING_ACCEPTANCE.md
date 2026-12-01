@@ -93,18 +93,24 @@ category, recorded ownership cost, source document and operator identity.
 
 ## Implementation sequence
 
-1. Verify migrations 001–010 and current stock/ledger invariants on
-   disposable local PostgreSQL. No new source-driven writes until that gate.
-2. Design Jangad's local tables: immutable issue/return events,
-   tenant-scoped party/voucher/line references, per-piece custody
-   availability and reversible discrepancies. Review isolation and indexes.
-3. Implement one atomic, idempotent stock+custody transaction path and
-   source-document linkage with real concurrent PostgreSQL tests.
-4. Add operator UI for voucher issue, partial return, reconciliation,
-   photo evidence and printable receipt. Avoid placeholder accounting.
+1. Execute migrations 001–010 and verify current stock/ledger invariants on
+   disposable local PostgreSQL. This is still open; the new same-item issue
+   concurrency case is authored but not executed.
+2. The tenant-scoped local Jangad tables, immutable issue/return records,
+   active custody reservations, stock snapshots and database guards are
+   implemented in migration 010. Review their behavior on real PostgreSQL
+   before enabling any writer.
+3. The atomic, idempotent issue/return source path and read-only custody
+   reconciliation are implemented. Mutation routes remain locked to an
+   explicitly opted-in disposable test database; they are not enabled in the
+   packaged desktop application.
+4. A read-only Jangad operator register and inventory ON_JANGAD availability
+   overlay exist. Still required: operator voucher issue/partial-return
+   workflows, photo evidence, party acknowledgement/signature, printable
+   receipts, and QC/discrepancy handling. Do not imply these are complete.
 5. Connect exact INR/metal ledger entries only when a business-authorized
    monetary event occurs; validate GST/tax logic separately with accountant
-   review.
+   review. No Jangad issue may create revenue or a sale.
 6. Prove offline/cloud conflicts, two separate businesses, backup/restore,
    and actual Windows peripherals, then request production release review.
 
