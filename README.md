@@ -279,7 +279,7 @@ both owners must first see known positive records in all six readable
 cloud tables and their own committed original stock receipt. See
 `docs/STAGING_ACCEPTANCE.md`, `docs/P0_FOUNDATION_PASS_2026-11-19.md`
 and `docs/P1_SYNC_PASS_2026-11-19.md`. The Supabase session-revocation
-checks and staging SQL are staged on the draft branch only; no cloud
+checks and staging SQL are present in the merged main source tree but remain un-deployed; no cloud
 migrations, customer database records or production settings were changed.
 
 
