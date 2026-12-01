@@ -102,7 +102,7 @@ export default function BackupWorkbench({token,principal}){
     setRestoreNotice('Backup restored into a separate staging database. Required SMD schema guards passed. Your current database has not been changed.');
    }else throw Error('The desktop did not confirm a verified staging restore.');
   }catch(error){setRestoreError(error?.message||'The backup could not be restored into staging.');}
-  finally{setRestorePassphrase('');setRestoreWorking(false);}
+  finally{setRestorePassphrase('');setAdminDatabaseUrl('');setRestoreWorking(false);}
  }
  async function activateRestore(){
   if(restoreWorking||!stagedRestore)return;
