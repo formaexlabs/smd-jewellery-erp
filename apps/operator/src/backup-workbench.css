@@ -63,3 +63,6 @@
 
 .backup-restore-previous{margin-top:20px;padding:26px}
 @media(max-width:830px){.backup-restore-previous{padding:21px}}
+
+.backup-restore-discard{margin-top:18px;padding-top:16px;border-top:1px solid #edf1ed}
+.backup-restore-discard .btn{margin-top:12px}
