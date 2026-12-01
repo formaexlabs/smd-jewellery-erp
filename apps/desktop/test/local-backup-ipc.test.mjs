@@ -36,3 +36,15 @@ test('failed pg_dump completion prevents publication and terminates its child pr
  assert.match(backup,/processFailure\|\|error/);
  assert.match(backup,/child\.kill\(\)/);
 });
+
+
+test('offline archive verification is read-only and does not require a database login',()=>{
+ assert.match(source,/ipcMain\.handle\('smd:backup:verify'/);
+ assert.match(source,/dialog\.showOpenDialog\(window/);
+ assert.match(source,/verifyLocalPostgresBackup\(/);
+ assert.doesNotMatch(source.slice(source.indexOf("ipcMain.handle('smd:backup:verify'"),source.indexOf("ipcMain.handle('smd:sync:status'")),/localPrincipal|connectedDatabaseUrl|service\./);
+ assert.match(bridge,/verifyLocalBackup:input=>ipcRenderer\.invoke\('smd:backup:verify',input\)/);
+ assert.match(backup,/spawnImpl\('pg_restore',\['--list'\]/);
+ assert.match(backup,/decryptBackupStream\(backupPath,passphrase,child\.stdin/);
+ assert.doesNotMatch(backup,/--dbname|--create|--clean/);
+});
