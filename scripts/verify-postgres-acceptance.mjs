@@ -30,7 +30,7 @@ export const POSTGRES_REQUIRED_CASES=Object.freeze({
  'isolated-local-ledger.integration.test.mjs':
   'transactional local ledger, idempotency, inter-tenant FK and DB immutability',
  'jangad.integration.test.mjs':
-  'Jangad: 50 issued, 45 returned, 5 outstanding, tenant isolation, immutable reservations and concurrent issue serialization',
+  'Jangad: 50 issued, 45 returned, 5 outstanding, tenant isolation, immutable reservations and concurrent issue serialization and non-GOOD return rejection',
  'manufacturing.integration.test.mjs':
   'manufacturing: conserved source grams, quarantined scrap, admin variance and QC gate',
  'materials.integration.test.mjs':
