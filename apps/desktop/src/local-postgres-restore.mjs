@@ -192,3 +192,49 @@ export async function restoreLocalPostgresBackup({
   if(connected)await admin.end().catch(()=>{});
  }
 }
+/**
+ * Discard only an unactivated SMD staging database. The generated name,
+ * expected owner, loopback endpoint and inactive connection are all checked
+ * by the caller and this function. No source/previous database is accepted.
+ */
+export async function discardLocalPostgresRestore({
+ adminDatabaseUrl,stagedDatabaseUrl,pgModule
+}){
+ const adminValue=validateLocalPostgresAdminUrl(adminDatabaseUrl);
+ const stagedValue=validateLocalDatabaseUrl(stagedDatabaseUrl);
+ const adminUrl=new URL(adminValue),stagedUrl=new URL(stagedValue);
+ if(!sameEndpoint(adminUrl,stagedUrl))
+  throw Error('Administrator and staging connections must use the same local PostgreSQL host and port');
+ const databaseName=decodeURIComponent(stagedUrl.pathname.slice(1));
+ if(!/^smd_restore_stage_[0-9a-f]{32}$/.test(databaseName))
+  throw Error('Only a generated SMD staging database can be discarded');
+ const appRole=decodeURIComponent(stagedUrl.username);
+ const pg=pgModule??await import('pg');
+ if(typeof pg.Client!=='function')throw Error('PostgreSQL client library is unavailable');
+ const admin=new pg.Client({
+  connectionString:adminValue,connectionTimeoutMillis:5000,
+  statement_timeout:10000,application_name:'SMD discard unused restore staging'
+ });
+ let connected=false;
+ try{
+  await admin.connect();connected=true;
+  const found=await admin.query(`SELECT d.datname,
+   pg_catalog.pg_get_userbyid(d.datdba) AS owner
+   FROM pg_catalog.pg_database d WHERE d.datname=$1`,[databaseName]);
+  const row=found.rows?.[0];
+  if(!row)return {discarded:false,missing:true,databaseName};
+  if(row.owner!==appRole)
+   throw Error('Staging database owner does not match the saved SMD application role; it was not dropped');
+  const access=await admin.query(`SELECT r.rolsuper AS admin_superuser,
+   pg_catalog.pg_has_role(current_user,$1,'MEMBER') AS can_drop
+   FROM pg_catalog.pg_roles r WHERE r.rolname=current_user`,[appRole]);
+  const permission=access.rows?.[0];
+  if(permission?.admin_superuser!==true&&permission?.can_drop!==true)
+   throw Error('The maintenance account cannot drop this staging database');
+  await admin.query('DROP DATABASE '+quoteIdentifier(databaseName));
+  return {discarded:true,missing:false,databaseName};
+ }finally{
+  if(connected)await admin.end().catch(()=>{});
+ }
+}
+
