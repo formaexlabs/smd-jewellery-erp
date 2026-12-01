@@ -13,7 +13,7 @@ class RestoreChild extends EventEmitter{
   super();this.stdin=new PassThrough();this.stderr=new PassThrough();
   this.killed=false;this.received=Buffer.alloc(0);this.closed=false;
   this.stdin.on('data',chunk=>{this.received=Buffer.concat([this.received,chunk]);});
-  this.stdin.on('end',()=>{
+  this.stdin.on('finish',()=>{
    if(stderr)this.stderr.write(stderr);
    this.stderr.end();this.closed=true;this.emit('close',exitCode,null);
   });
