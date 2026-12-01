@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {probeDisposablePostgres} from '../../../scripts/postgres-readiness.mjs';
 
 const url='postgresql://test-role:fixture-secret@127.0.0.1:5432/smd_erp_test';
-const good={name:'smd_erp_test',server_addr:'127.0.0.1',
+const good={name:'smd_erp_test',server_addr:'127.0.0.1',server_version_num:'160001',
  organisations:'organisations',ledger:'smd_ledger_postings',
  lines:'smd_ledger_lines',outbox:'smd_sync_outbox',
  jangad:'smd_jangad_vouchers',jangad_returns:'smd_jangad_returns',
@@ -18,6 +18,7 @@ const fake=(row,events=[],connectError=false)=>class {
  async connect(){events.push(['connect']);if(connectError)throw Error('confidential fixture credential');}
  async query(statement){
   events.push(['query']);
+  assert.match(statement,/current_setting\('server_version_num'\)/);
   assert.match(statement,/SELECT current_database\(\)/);
   assert.match(statement,/inet_server_addr/);
   return {rowCount:row===null?0:1,rows:row?[row]:[]};
@@ -25,22 +26,24 @@ const fake=(row,events=[],connectError=false)=>class {
  async end(){events.push(['end']);}
 };
 
-test('read-only probe accepts only the migrated disposable local PostgreSQL',async()=>{
+test('read-only probe accepts only the migrated disposable local PostgreSQL 16+',async()=>{
  const events=[];
  const result=await probeDisposablePostgres(url,{
   ClientClass:fake(good,events)
  });
  assert.deepEqual(result,{database:'smd_erp_test',
-  loopbackVerified:true,requiredSchemaPresent:true});
+  loopbackVerified:true,requiredSchemaPresent:true,postgresMajor:16});
  assert.deepEqual(events.map(x=>x[0]),
   ['constructed','connect','query','end']);
 });
 
-test('read-only probe fails closed for wrong DB, nonlocal server and absent schema',async()=>{
+test('read-only probe fails closed for wrong DB, nonlocal server, old version and absent schema',async()=>{
  for(const broken of [
   {...good,name:'customer_jeweller'},
   {...good,server_addr:'10.2.3.4'},
   {...good,server_addr:null},
+  {...good,server_version_num:'150008'},
+  {...good,server_version_num:'not-a-version'},
   {...good,organisations:null},
   {...good,ledger:null},
   {...good,lines:null},
@@ -54,7 +57,7 @@ test('read-only probe fails closed for wrong DB, nonlocal server and absent sche
   const events=[];
   await assert.rejects(
    probeDisposablePostgres(url,{ClientClass:fake(broken,events)}),
-   /readiness not confirmed/
+   /PostgreSQL 16\+ readiness not confirmed/
   );
   assert.equal(events.some(x=>x[0]==='query'),true);
   assert.equal(events.at(-1)[0],'end','Do not leak a connected client');
@@ -82,14 +85,13 @@ test('probe masks database connection errors and never prints credentials',async
  await assert.rejects(
   probeDisposablePostgres(url,{ClientClass:fake(good,events,true)}),
   error=>{
-   assert.match(error.message,/readiness not confirmed/);
+   assert.match(error.message,/PostgreSQL 16\+ readiness not confirmed/);
    assert.doesNotMatch(error.message,/fixture-secret|confidential/);
    return true;
   }
  );
  assert.equal(events.some(x=>x[0]==='query'),false);
 });
-
 
 test('a stalled backend query has a finite client deadline and masked failure',async()=>{
  let ended=false;
@@ -100,8 +102,6 @@ test('a stalled backend query has a finite client deadline and masked failure',a
   }
   async connect(){}
   async query(){
-   // The pg client's client-side deadline rejects the unresolved query;
-   // simulate that timeout signal in this isolated mock.
    await new Promise(resolve=>setTimeout(resolve,1));
    throw Error('Query read timeout; fixture-secret must remain private');
   }
@@ -110,7 +110,7 @@ test('a stalled backend query has a finite client deadline and masked failure',a
  await assert.rejects(
   probeDisposablePostgres(url,{ClientClass:HungBackendClient}),
   error=>{
-   assert.match(error.message,/readiness not confirmed/);
+   assert.match(error.message,/PostgreSQL 16\+ readiness not confirmed/);
    assert.doesNotMatch(error.message,/fixture-secret|Query read timeout/);
    return true;
   });

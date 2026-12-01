@@ -1,10 +1,11 @@
 // Run ONCE against a completely empty, explicitly opted-in loopback
-// PostgreSQL database named exactly smd_erp_test. Never use for customer data.
+// PostgreSQL 16+ database named exactly smd_erp_test. Never use for customer data.
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {createRequire} from 'node:module';
 import {assertDisposableDatabaseUrl} from '../apps/api/test/helpers/test-database-url.mjs';
+import {assertPostgres16} from './postgres-version.mjs';
 
 export function requireDisposableProvisioning(env){
  if(env.SMD_APPLY_DISPOSABLE_MIGRATIONS!=='YES_APPLY_TO_EMPTY_TEST_DB')
@@ -28,11 +29,13 @@ export async function provisionDisposableTestDatabase(env=process.env){
  try{
   await cx.connect();connected=true;
   const verification=await cx.query(
-   'SELECT current_database() AS db,inet_server_addr()::text AS server_addr');
+   'SELECT current_database() AS db,inet_server_addr()::text AS server_addr, '+
+   "current_setting('server_version_num') AS server_version_num");
   const info=verification.rows[0];
   if(info?.db!=='smd_erp_test'||
      !['127.0.0.1','::1'].includes(info?.server_addr))
    throw Error('Refusing migration: not a loopback smd_erp_test server');
+  assertPostgres16(info.server_version_num);
   const existing=await cx.query(
    'SELECT count(*)::int AS n FROM pg_catalog.pg_class c '+
    'JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace '+
@@ -67,12 +70,12 @@ export async function provisionDisposableTestDatabase(env=process.env){
   if(!check.rows[0]?.org||!check.rows[0]?.ledger||!check.rows[0]?.jangad)
    throw Error('Disposable schema verification failed after migrations');
   return {database:'smd_erp_test',migrationsApplied:migrations.length,
-   disposableOnly:true};
+   postgresMajor:Math.floor(Number(info.server_version_num)/10000),disposableOnly:true};
  }finally{if(connected)await cx.end().catch(()=>{});}
 }
 if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.url)){
  provisionDisposableTestDatabase().then(
-  result=>console.log('Disposable SMD PostgreSQL ready:',JSON.stringify(result))
+  result=>console.log('Disposable SMD migration ready:',JSON.stringify(result))
  ).catch(e=>{console.error('Disposable SMD migration REFUSED:',e.message);
   process.exitCode=1;});
 }
