@@ -82,3 +82,32 @@ test('remote, test and unsupported database targets are refused before spawning'
  assert.equal(launches,0);
  assert.deepEqual(await pending(f.directory),[]);
 });
+
+
+test('invalid recovery phrase is rejected before launching pg_dump',async t=>{
+ const f=await fixture(t);let launches=0;
+ await assert.rejects(createLocalPostgresBackup({
+  databaseUrl:'postgresql://smd_app:local-pass@127.0.0.1:5432/smd_erp',
+  targetPath:f.target,passphrase:'too short',
+  spawnImpl:()=>{launches++;return new FakeChild();}
+ }),/16/);
+ assert.equal(launches,0);
+ assert.deepEqual(await pending(f.directory),[]);
+});
+test('missing pg_dump executable produces a clear error and no backup',async t=>{
+ const f=await fixture(t);
+ class MissingChild extends EventEmitter{
+  constructor(){
+   super();this.stdout=Readable.from([]);this.stderr=new PassThrough();this.killed=false;
+   setImmediate(()=>this.emit('error',Object.assign(Error('spawn pg_dump ENOENT'),{code:'ENOENT'})));
+  }
+  kill(){this.killed=true;return true;}
+ }
+ await assert.rejects(createLocalPostgresBackup({
+  databaseUrl:'postgresql://smd_app:local-pass@127.0.0.1:5432/smd_erp',
+  targetPath:f.target,passphrase:phrase,
+  spawnImpl:()=>new MissingChild()
+ }),/PostgreSQL backup could not start \(ENOENT\)/);
+ await assert.rejects(readFile(f.target),{code:'ENOENT'});
+ assert.deepEqual(await pending(f.directory),[]);
+});
