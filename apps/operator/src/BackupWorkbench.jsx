@@ -26,6 +26,8 @@ export default function BackupWorkbench({token,principal}){
  const [restoreNotice,setRestoreNotice]=useState('');
  const [stagedRestore,setStagedRestore]=useState(null);
  const [restoreAcknowledged,setRestoreAcknowledged]=useState(false);
+ const [previousDatabase,setPreviousDatabase]=useState(null);
+ const [rollbackAcknowledged,setRollbackAcknowledged]=useState(false);
  const restoreSupported=typeof window!=='undefined'&&
   typeof window.smdDesktop?.restoreLocalBackup==='function';
  const supported=typeof window!=='undefined'&&
@@ -38,6 +40,11 @@ export default function BackupWorkbench({token,principal}){
    if(alive&&result?.available)setStagedRestore(result);
   }).catch(error=>{
    if(alive)setRestoreError(error?.message||'Saved restore staging details could not be read.');
+  });
+  window.smdDesktop.pendingPreviousDatabase().then(result=>{
+   if(alive&&result?.available)setPreviousDatabase(result);
+  }).catch(error=>{
+   if(alive)setRestoreError(error?.message||'Previous database recovery details could not be read.');
   });
   return()=>{alive=false;};
  },[restoreSupported]);
@@ -109,6 +116,25 @@ export default function BackupWorkbench({token,principal}){
    setRestoreNotice('The restored database is now the saved local connection. SMD will restart to open it.');
    await window.smdDesktop.restartAfterRestore();
   }catch(error){setRestoreError(error?.message||'The restored database could not be activated.');}
+  finally{setRestoreWorking(false);}
+ }
+
+ async function rollbackPrevious(){
+  if(restoreWorking||!previousDatabase)return;
+  setRestoreError('');setRestoreNotice('');
+  if(!rollbackAcknowledged){
+   setRestoreError('Confirm that you want to reconnect to the previous database.');return;
+  }
+  if(!isAdmin){setRestoreError('Only a local organisation administrator can switch databases.');return;}
+  setRestoreWorking(true);
+  try{
+   const result=await window.smdDesktop.rollbackPreviousDatabase({
+    localToken:token,acknowledgedRollback:true
+   });
+   if(result?.rolledBack!==true)throw Error('The desktop did not confirm the previous database switch.');
+   setRestoreNotice('The previous database passed schema preflight. SMD is restarting to reconnect.');
+   await window.smdDesktop.restartAfterRestore();
+  }catch(error){setRestoreError(error?.message||'The previous database could not be reopened.');}
   finally{setRestoreWorking(false);}
  }
 
@@ -226,6 +252,22 @@ export default function BackupWorkbench({token,principal}){
    </div>}
    {!restoreSupported&&<p className="backup-unavailable">Open the packaged Windows desktop application to restore a local backup. Browser preview mode cannot access PostgreSQL.</p>}
   </section>
+  {previousDatabase&&<section className="panel backup-restore-previous">
+   <div className="backup-panel-heading">
+    <div className="backup-icon"><Database size={22}/></div>
+    <div><span className="eyebrow">PREVIOUS DATABASE PRESERVED</span><h3>{previousDatabase.databaseName}</h3></div>
+   </div>
+   <p className="backup-description">The database connection used before the last restore was kept in Windows-protected storage. SMD will reconnect only if that database still exists and passes the required schema/custody preflight. The restored staging database will not be deleted.</p>
+   <label className="backup-restore-ack">
+    <input type="checkbox" checked={rollbackAcknowledged}
+     onChange={event=>setRollbackAcknowledged(event.target.checked)}/>
+    <span>I want to switch the desktop back to this previous database.</span>
+   </label>
+   <button className="btn subtle" type="button" disabled={restoreWorking||!isAdmin||!rollbackAcknowledged}
+    onClick={rollbackPrevious}>
+    {restoreWorking?'Checking previous database…':'Switch back & restart'}
+   </button>
+  </section>}
   <BackupVerification/>
  </div>;
 }
