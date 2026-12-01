@@ -28,11 +28,17 @@ function dumpArguments(url){
   '--format=custom','--no-owner','--no-acl','--no-password','--file=-'
  ];
 }
-function completionOf(child,getStderr){
+function completionOf(child,getStderr,isAborting){
  return new Promise((resolve,reject)=>{
-  child.once('error',reject);
+  child.once('error',error=>{
+   if(isAborting())return resolve({aborted:true});
+   reject(Error('PostgreSQL backup could not start ('+
+    String(error?.code||'unknown')+
+    '). Install PostgreSQL client tools and ensure pg_dump is on PATH.'));
+  });
   child.once('close',(code,signal)=>{
    if(code===0)return resolve({exitCode:0});
+   if(isAborting())return resolve({aborted:true});
    const detail=getStderr().replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g,' ').trim();
    reject(Error('PostgreSQL backup failed ('+
     (Number.isInteger(code)?'exit '+code:'signal '+String(signal||'unknown'))+
@@ -57,7 +63,10 @@ export async function createLocalPostgresBackup({
  child.stderr.on('data',chunk=>{
   stderr=(stderr+Buffer.from(chunk).toString('utf8')).slice(-4096);
  });
- const completed=completionOf(child,()=>stderr);
+ let aborting=false,processFailure=null;
+ const completed=completionOf(child,()=>stderr,()=>aborting).catch(error=>{
+  processFailure=error;throw error;
+ });
  // Mark the promise handled immediately. The stream pipeline may fail first.
  completed.catch(()=>{});
  try{
@@ -65,8 +74,9 @@ export async function createLocalPostgresBackup({
    validateComplete:()=>completed
   });
  }catch(error){
+  aborting=true;
   if(!child.killed)child.kill();
   await completed.catch(()=>{});
-  throw error;
+  throw processFailure||error;
  }
 }
