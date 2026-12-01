@@ -91,7 +91,7 @@ export async function restoreLocalPostgresBackup({
   connectionString:adminValue,connectionTimeoutMillis:5000,
   statement_timeout:10000,application_name:'SMD local restore staging'
  });
- let connected=false,created=false,pool=null;
+ let connected=false,createAttempted=false,created=false,pool=null;
  const databaseName='smd_restore_stage_'+randomUUID().replace(/-/g,'');
  const appRole=decodeURIComponent(appUrl.username);
  const targetUrl=new URL(appValue);
@@ -124,6 +124,7 @@ export async function restoreLocalPostgresBackup({
   if(exists.rowCount||exists.rows?.length)
    throw Error('A staging database name collision occurred; no existing database was changed');
 
+  createAttempted=true;
   await admin.query('CREATE DATABASE '+quoteIdentifier(databaseName)+
    ' OWNER '+quoteIdentifier(role.app_role)+
    " TEMPLATE template0 ENCODING 'UTF8'");
@@ -169,9 +170,12 @@ export async function restoreLocalPostgresBackup({
    if(pool){await pool.end().catch(()=>{});pool=null;}
   }
  }catch(error){
-  if(created&&connected){
+  if(createAttempted&&connected){
    try{
-    await admin.query('DROP DATABASE '+quoteIdentifier(databaseName));
+    const staging=await admin.query(
+     'SELECT 1 FROM pg_catalog.pg_database WHERE datname=$1',[databaseName]);
+    if(staging.rowCount||staging.rows?.length)
+     await admin.query('DROP DATABASE '+quoteIdentifier(databaseName));
    }catch(cleanupError){
     throw Error('Restore failed and staging database cleanup also failed. Do not use staging database '+
      databaseName+'. Original error: '+String(error?.message||error)+
