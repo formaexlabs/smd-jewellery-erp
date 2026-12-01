@@ -40,6 +40,10 @@ test('restore stages a new database and requires a separate administrator activa
  assert.match(source,/restoreAcknowledged/);
  assert.match(source,/acknowledgedSchemaOnly:true/);
  assert.match(source,/Full metal, stone, journal and cross-module ledger reconciliation is still required/);
+ assert.match(source,/pendingPreviousDatabase/);
+ assert.match(source,/rollbackPreviousDatabase/);
+ assert.match(source,/Switch back & restart/);
+ assert.match(source,/rollbackAcknowledged/);
 });
 test('backup verification is available before sign-in and never modifies a database',()=>{
  assert.match(source,/export function BackupVerification/);
