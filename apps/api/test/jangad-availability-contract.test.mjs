@@ -28,6 +28,6 @@ test('operator exposes Jangad as a separate filter and never offers move or void
 test('Jangad workbench remains read-only and clearly separates custody from ownership and accounting', () => {
   assert.match(jangad, /Read-only view of committed local custody records/);
   assert.match(jangad, /does not confirm cloud sync, payment, sale/);
-  assert.match(jangad, /not available stock or an accounting balance/);
+  assert.match(jangad, /not available-to-sell\\s+stock or an accounting balance/);
   assert.doesNotMatch(jangad, /pilotPost|\/v1\/jangad\/pilot/);
 });
