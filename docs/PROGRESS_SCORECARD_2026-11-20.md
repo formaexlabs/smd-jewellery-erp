@@ -344,6 +344,15 @@ copies, recovery drills, cluster roles/configuration and full Windows
 acceptance. This is a backup-creation and read-only verification preview, not a production disaster
 recovery guarantee.
 
-**Product completeness remains approximately 25%.** The new backup branch
-is not yet merged; the source-only main commits from PR #29 and PR #30
-remain intact. The desktop stays unreleased and no customer data was touched.
+**Product completeness remains approximately 25%.** Backup creation
+was source-only squash-merged in PR #31 (commit
+`d71bdba2d9d4d13db3f7e3eb72dd2efe9dc81f4d`); offline archive verification
+was source-only squash-merged in PR #32 (commit
+`9f7f081f28388ab6c49ac2e62704c6dfb36e4309`). A real disposable PostgreSQL
+round-trip acceptance test and the `npm run test:backup:postgres` command
+are now present on branch `test/local-postgres-backup-restore-acceptance`.
+It requires explicit `SMD_TEST_MODE=1` plus a loopback admin URL, creates
+uniquely named test databases, restores into a separate database in one
+transaction, checks exact per-metal totals and confirms the source is
+unchanged. It has **not** been run against a real database here. The desktop
+stays unreleased and no customer data was touched.

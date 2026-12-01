@@ -1,6 +1,6 @@
 # Manual encrypted local backup preview
 
-**Status:** source implementation added on the development branch; not yet accepted as a production recovery system.
+**Status:** backup creation and read-only archive verification are merged into `main`; neither is yet accepted as a production recovery system.
 
 ## What is implemented
 
@@ -36,6 +36,27 @@ The encrypted temporary file is flushed before it is atomically published withou
 - A read-only archive verifier is available from both the first-run setup screen and the sign-in screen, even when no local database is connected. It streams authenticated decryption into `pg_restore --list` through stdin, checks the PostgreSQL archive table of contents, and never connects to or modifies a database. This verifies the file and archive structure only; it does **not** restore a database or prove that all business records can be reconciled after restore.
 - There is no scheduled backup service, retention rotation, off-device copy verification, signed manifest, backup catalogue, or automated recovery test.
 - No production Windows build or real PostgreSQL backup has been run from this environment.
+
+## Disposable PostgreSQL end-to-end acceptance test
+
+The repository includes `apps/api/test/local-backup-restore.acceptance.test.mjs`
+and the root command `npm run test:backup:postgres`. It is deliberately
+skipped unless both `SMD_TEST_MODE=1` and
+`SMD_BACKUP_ACCEPTANCE_ADMIN_URL` are set.
+
+The admin URL must point to the local loopback host (`127.0.0.1` or
+`localhost`) and the `postgres` maintenance database, using a disposable
+local PostgreSQL role with permission to create and drop databases. The test
+creates uniquely named `smd_backup_acceptance_*` source and restore databases,
+dumps and encrypts synthetic numeric metal-ledger rows, verifies the archive,
+restores into a separate empty database in one transaction, compares exact
+per-metal totals, confirms the source database is unchanged, and drops only
+the two databases it created.
+
+**Never point this test at production or a customer database.** It is an
+end-to-end generic PostgreSQL archive test, not a substitute for restoring
+the actual SMD ERP schema and reconciling its Jangad, inventory, karigar and
+financial ledgers.
 
 ## Mandatory next acceptance work
 
