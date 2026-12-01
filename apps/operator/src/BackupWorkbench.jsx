@@ -1,0 +1,117 @@
+import React,{useState} from 'react';
+import {Database,Download,ShieldCheck,LockKeyhole,AlertTriangle,CheckCircle2,KeyRound} from 'lucide-react';
+import './backup-workbench.css';
+
+function formatBytes(value){
+ const bytes=Number(value);
+ if(!Number.isFinite(bytes)||bytes<0)return '—';
+ if(bytes<1024)return bytes+' B';
+ const units=['KB','MB','GB','TB'];
+ let size=bytes/1024,index=0;
+ while(size>=1024&&index<units.length-1){size/=1024;index++;}
+ return size.toFixed(size>=100?0:size>=10?1:2)+' '+units[index];
+}
+
+export default function BackupWorkbench({token,principal}){
+ const [passphrase,setPassphrase]=useState('');
+ const [confirmation,setConfirmation]=useState('');
+ const [working,setWorking]=useState(false);
+ const [error,setError]=useState('');
+ const [notice,setNotice]=useState('');
+ const [saved,setSaved]=useState(null);
+ const supported=typeof window!=='undefined'&&
+  typeof window.smdDesktop?.createLocalBackup==='function';
+ const isAdmin=principal?.role==='ADMIN';
+
+ async function createBackup(event){
+  event.preventDefault();
+  if(working)return;
+  setError('');setNotice('');setSaved(null);
+  if(!isAdmin){setError('Only an organisation administrator can create a backup.');return;}
+  if(!supported){setError('The secure Windows desktop backup service is unavailable.');return;}
+  const byteLength=new TextEncoder().encode(passphrase).length;
+  if(byteLength<16||byteLength>1024){
+   setError('Use a recovery phrase between 16 and 1024 UTF-8 bytes.');return;
+  }
+  if(passphrase!==confirmation){
+   setError('The recovery phrases do not match.');return;
+  }
+  setWorking(true);
+  try{
+   const result=await window.smdDesktop.createLocalBackup({
+    localToken:token,passphrase
+   });
+   if(result?.cancelled){
+    setNotice('Backup cancelled. No backup file was created.');
+   }else if(result?.saved===true&&typeof result.filename==='string'){
+    setSaved(result);
+    setNotice('Encrypted backup created successfully. Store the recovery phrase separately.');
+   }else throw Error('The desktop did not confirm that a backup was saved.');
+  }catch(e){setError(e?.message||'The encrypted backup could not be created.');}
+  finally{setPassphrase('');setConfirmation('');setWorking(false);}
+ }
+
+ return <div className="backup-workbench">
+  <div className="page-heading">
+   <div>
+    <span className="eyebrow">LOCAL DATA PROTECTION</span>
+    <h1>Database backups<span className="heading-point">.</span></h1>
+    <p>Protect the authoritative SMD database on this Windows computer.</p>
+   </div>
+  </div>
+  <div className="backup-grid">
+   <section className="panel backup-panel">
+    <div className="backup-panel-heading">
+     <div className="backup-icon"><Database size={22}/></div>
+     <div><span className="eyebrow">ENCRYPTED LOCAL EXPORT</span><h3>Create a database backup</h3></div>
+    </div>
+    <p className="backup-description">
+     SMD streams a PostgreSQL custom-format dump directly into an authenticated,
+     encrypted backup file. A plaintext dump is not written to disk.
+    </p>
+    {error&&<div className="backup-message error" role="alert">{error}</div>}
+    {notice&&<div className="backup-message notice" role="status">{notice}</div>}
+    {saved&&<div className="backup-saved">
+     <CheckCircle2 size={18}/>
+     <div><strong>{saved.filename}</strong><span>{formatBytes(saved.bytes)} encrypted · {formatBytes(saved.sourceBytes)} database archive</span></div>
+    </div>}
+    <form className="backup-form" onSubmit={createBackup}>
+     <label>Recovery phrase
+      <input type="password" value={passphrase} maxLength={1024}
+       autoComplete="new-password" spellCheck="false" required
+       onChange={e=>setPassphrase(e.target.value)}
+       placeholder="Enter a long, unique recovery phrase"/>
+     </label>
+     <label>Confirm recovery phrase
+      <input type="password" value={confirmation} maxLength={1024}
+       autoComplete="new-password" spellCheck="false" required
+       onChange={e=>setConfirmation(e.target.value)}
+       placeholder="Re-enter the same phrase"/>
+     </label>
+     <div className="backup-hint"><KeyRound size={16}/>
+      <span>Use at least 16 UTF-8 bytes. SMD never stores this phrase. Losing it means the encrypted backup cannot be opened.</span>
+     </div>
+     <button className="btn primary backup-submit" disabled={working||!isAdmin||!supported}>
+      <Download size={16}/>{working?'Creating encrypted backup…':'Choose location & create backup'}
+     </button>
+    </form>
+    {!supported&&<p className="backup-unavailable">Open the packaged Windows desktop application to create a backup. Browser preview mode cannot access the local database.</p>}
+   </section>
+   <aside className="panel backup-panel backup-security">
+    <div className="backup-panel-heading">
+     <div className="backup-icon"><ShieldCheck size={22}/></div>
+     <div><span className="eyebrow">RECOVERY SAFEGUARDS</span><h3>What this protects</h3></div>
+    </div>
+    <ul>
+     <li><LockKeyhole size={16}/><span><strong>Authenticated encryption</strong> AES-256-GCM with a separate random salt and nonce for each backup.</span></li>
+     <li><Database size={16}/><span><strong>Local database only</strong> No stock or accounting data is uploaded to Vercel or Supabase.</span></li>
+     <li><ShieldCheck size={16}/><span><strong>Administrator-only</strong> The desktop rechecks the active local ADMIN session before opening the save dialog.</span></li>
+     <li><AlertTriangle size={16}/><span><strong>Not full disaster recovery yet</strong> Restore, scheduled backups, retention rotation and a verified Windows recovery drill remain unfinished.</span></li>
+    </ul>
+    <div className="backup-warning">
+     Do not delete your working PostgreSQL database after creating a backup. This feature creates an encrypted archive; the restore workflow must be completed and tested separately before relying on it as your only copy.
+    </div>
+   </aside>
+  </div>
+ </div>;
+}
