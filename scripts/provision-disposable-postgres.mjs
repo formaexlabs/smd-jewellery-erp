@@ -15,7 +15,7 @@ export function requireDisposableProvisioning(env){
 
 export function isTransactionalMigrationText(sql){
  if(typeof sql!=='string')return false;
- const statement=sql.replace(/^(?:\\s*--[^\\n]*\\n|\\s*\\n)*/,'').trim();
+ const statement=sql.replace(/^(?:\s*--[^\n]*\n|\s*\n)*/,'').trim();
  return statement.startsWith('BEGIN;')&&statement.endsWith('COMMIT;');
 }
 
