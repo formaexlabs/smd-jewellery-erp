@@ -1,7 +1,10 @@
 # P2 — Isolated Local Jangad Custody Vertical Slice
 
-**Status: DEVELOPMENT ONLY. NOT exposed through the API, operator UI or
-Supabase. Not safe for real jeweller transactions.** The entire P2 milestone
+**Status: DEVELOPMENT ONLY.** A local read-only Jangad register and custody
+reconciliation are exposed through the desktop API/operator UI. The issue and
+return mutation routes remain test-harness-only (explicit disposable-DB flags),
+are not enabled in packaged Windows builds, and are not connected to Supabase.
+This is not safe for real jeweller transactions. The entire P2 milestone
 depends on execution of the disposable PostgreSQL acceptance test.
 
 ## Implemented draft components
@@ -26,8 +29,10 @@ depends on execution of the disposable PostgreSQL acceptance test.
   opt-in database scenario with 50 originally issued tagged items,
   45 clean returns and five outstanding, plus original-event replay,
   duplicate custody conflicts, stored receipt immutability, tenant
-  separation, concurrent return conflict, and checks for accidental
-  INR journal creation. **The test is authored but NOT executed.**
+  separation, concurrent return conflict, a deterministic two-transaction
+  same-item issue race (both wait on the locked stock row; exactly one voucher
+  and reservation may commit), and checks for accidental INR journal
+  creation. **The test is authored but NOT executed.**
 - \`scripts/provision-disposable-postgres.mjs\` applies migrations
   001–010 to an explicitly opted-in empty, local \`smd_erp_test\`.
   \`scripts/postgres-readiness.mjs\` checks that the Jangad tables exist.
@@ -42,9 +47,10 @@ depends on execution of the disposable PostgreSQL acceptance test.
 - Only \`GOOD\` returns may be recorded through this pilot.
   Damaged/swapped/weight-changed pieces must be handled by an
   **unimplemented QC/discrepancy workflow**, never silently accepted.
-- No Windows Jangad screen, photo evidence approval, signature,
-  printable voucher, party onboarding, scanner integration or
-  invoice/accounting route is currently connected to this code.
+- A Windows read-only Jangad register exists, but no issue/return writer
+  screen, photo evidence approval, signature, printable voucher, party
+  onboarding, scanner integration or invoice/accounting route is connected
+  to this code.
 - Existing inventory read screens still display status \`AVAILABLE\`
   for reserved pieces; the database trigger blocks a conflicting edit,
   but the operator UI would be misleading. Do **not enable this
