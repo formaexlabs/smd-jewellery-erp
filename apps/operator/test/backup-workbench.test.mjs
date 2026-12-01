@@ -26,3 +26,14 @@ test('screen does not claim cloud upload, restore, or scheduling are complete',(
  assert.match(source,/never stores this phrase/);
  assert.match(source,/[Nn]o backup file was created/);
 });
+
+
+test('backup verification is available before sign-in and never modifies a database',()=>{
+ assert.match(source,/export function BackupVerification/);
+ assert.match(source,/window\.smdDesktop\.verifyLocalBackup\(\{passphrase\}\)/);
+ assert.match(source,/Available before sign-in/);
+ assert.match(source,/without connecting to/);
+ assert.match(source,/Nothing was restored/);
+ assert.match(app,/import BackupWorkbench,\{BackupVerification\}/);
+ assert.match(app,/<BackupVerification compact\/>/);
+});
