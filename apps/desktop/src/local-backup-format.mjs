@@ -162,3 +162,46 @@ export async function decryptBackupFile(sourcePath,targetPath,passphrase){
   await rm(temp,{force:true}).catch(()=>{});
  }
 }
+
+export async function decryptBackupStream(sourcePath,passphrase,writable,{validateComplete}={}){
+ if(!writable||typeof writable.write!=='function'||typeof writable.end!=='function')
+  throw Error('A writable verification stream is required');
+ if(validateComplete!==undefined&&typeof validateComplete!=='function')
+  throw Error('Backup completion check must be a function');
+ const source=resolve(sourcePath);
+ const sourceInfo=await assertRegularSource(source);
+ if(sourceInfo.size<=HEADER_BYTES+TAG_BYTES)
+  throw Error('Encrypted backup is truncated or invalid');
+ const handle=await open(source,'r');
+ let header,tag;
+ try{
+  header=Buffer.alloc(HEADER_BYTES);tag=Buffer.alloc(TAG_BYTES);
+  const h=await handle.read(header,0,HEADER_BYTES,0);
+  const t=await handle.read(tag,0,TAG_BYTES,sourceInfo.size-TAG_BYTES);
+  if(h.bytesRead!==HEADER_BYTES||t.bytesRead!==TAG_BYTES)
+   throw Error('Encrypted backup is truncated or invalid');
+ }finally{await handle.close();}
+ if(!header.subarray(0,MAGIC.length).equals(MAGIC))
+  throw Error('Unsupported SMD backup format');
+ const salt=header.subarray(MAGIC.length,MAGIC.length+SALT_BYTES);
+ const nonce=header.subarray(MAGIC.length+SALT_BYTES,HEADER_BYTES);
+ const key=await deriveKey(passphrase,salt);
+ const decipher=createDecipheriv('aes-256-gcm',key,nonce);
+ decipher.setAuthTag(tag);
+ let plaintextBytes=0;
+ const counter=new Transform({
+  transform(chunk,encoding,callback){
+   plaintextBytes+=chunk.length;
+   callback(null,chunk);
+  }
+ });
+ try{
+  await pipeline(
+   createReadStream(source,{start:HEADER_BYTES,end:sourceInfo.size-TAG_BYTES-1}),
+   decipher,counter,writable
+  );
+  if(plaintextBytes===0)throw Error('Encrypted backup contains no archive data');
+  if(validateComplete)await validateComplete();
+  return {sourceBytes:plaintextBytes,format:'SMDERP01'};
+ }finally{key.fill(0);}
+}
