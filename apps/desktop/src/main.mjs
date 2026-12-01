@@ -392,7 +392,10 @@ ipcMain.handle('smd:backup:restore-activate',async(e,input)=>{
   restoreActivated=true;
   return {activated:true,restartRequired:true,
    databaseName:decodeURIComponent(new URL(stagedUrl).pathname.slice(1))};
- }finally{restoreInProgress=false;}
+ }finally{
+  restoreInProgress=false;
+  if(quitAfterBackup){quitAfterBackup=false;app.quit();}
+ }
 });
 ipcMain.handle('smd:backup:restore-discard',async(e,input)=>{
  checkSender(e);
@@ -420,7 +423,10 @@ ipcMain.handle('smd:backup:restore-discard',async(e,input)=>{
   });
   await clearPendingRestore();
   return {discarded:true,missing:result.missing===true,databaseName:result.databaseName};
- }finally{restoreInProgress=false;}
+ }finally{
+  restoreInProgress=false;
+  if(quitAfterBackup){quitAfterBackup=false;app.quit();}
+ }
 });
 ipcMain.handle('smd:backup:restore-previous',e=>{
  checkSender(e);
@@ -451,7 +457,10 @@ ipcMain.handle('smd:backup:restore-rollback',async(e,input)=>{
   restoreActivated=true;
   return {rolledBack:true,restartRequired:true,
    databaseName:decodeURIComponent(new URL(previousUrl).pathname.slice(1))};
- }finally{restoreInProgress=false;}
+ }finally{
+  restoreInProgress=false;
+  if(quitAfterBackup){quitAfterBackup=false;app.quit();}
+ }
 });
 ipcMain.handle('smd:backup:restore-restart',e=>{
  checkSender(e);
