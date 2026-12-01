@@ -22,11 +22,11 @@ test('requires explicit double opt-in and exact loopback-only PostgreSQL URL',()
  }
 });
 test('only explicitly transaction-wrapped migration files are accepted',()=>{
- assert.equal(isTransactionalMigrationText('BEGIN;\nCREATE TABLE a(id int);\nCOMMIT;'),true);
+ assert.equal(isTransactionalMigrationText('BEGIN;\\nCREATE TABLE a(id int);\\nCOMMIT;'),true);
  assert.equal(isTransactionalMigrationText(
-  '-- first comment\n-- second comment\nBEGIN;\nSELECT 1;\nCOMMIT;\n'),true);
+  '-- first comment\\n-- second comment\\nBEGIN;\\nSELECT 1;\\nCOMMIT;\\n'),true);
  assert.equal(isTransactionalMigrationText('CREATE TABLE a(id int);'),false);
- assert.equal(isTransactionalMigrationText('-- comment\nSELECT 1;\nCOMMIT;'),false);
- assert.equal(isTransactionalMigrationText('BEGIN;\nSELECT 1;'),false);
+ assert.equal(isTransactionalMigrationText('-- comment\\nSELECT 1;\\nCOMMIT;'),false);
+ assert.equal(isTransactionalMigrationText('BEGIN;\\nSELECT 1;'),false);
  assert.equal(isTransactionalMigrationText(''),false);
 });
