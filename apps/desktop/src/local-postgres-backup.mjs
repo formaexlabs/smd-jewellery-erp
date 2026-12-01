@@ -1,0 +1,72 @@
+// Local-only PostgreSQL backup orchestration.
+// The database dump is streamed directly into the encrypted SMD container;
+// no plaintext .dump file is created on disk.
+import {spawn} from 'node:child_process';
+import {validateLocalDatabaseUrl} from './config.mjs';
+import {encryptBackupStream} from './local-backup-format.mjs';
+
+function childEnvironment(password){
+ const env={
+  PATH:process.env.PATH??process.env.Path??'',
+  PGPASSWORD:password,
+  PGSSLMODE:'disable',
+  PGCLIENTENCODING:'UTF8',
+  LANG:'C',
+  LC_ALL:'C'
+ };
+ for(const name of ['SystemRoot','WINDIR','TEMP','TMP','USERPROFILE']){
+  if(typeof process.env[name]==='string')env[name]=process.env[name];
+ }
+ return env;
+}
+function dumpArguments(url){
+ return [
+  '--host='+url.hostname,
+  '--port='+(url.port||'5432'),
+  '--username='+decodeURIComponent(url.username),
+  '--dbname='+decodeURIComponent(url.pathname.slice(1)),
+  '--format=custom','--no-owner','--no-acl','--no-password','--file=-'
+ ];
+}
+function completionOf(child,getStderr){
+ return new Promise((resolve,reject)=>{
+  child.once('error',reject);
+  child.once('close',(code,signal)=>{
+   if(code===0)return resolve({exitCode:0});
+   const detail=getStderr().replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g,' ').trim();
+   reject(Error('PostgreSQL backup failed ('+
+    (Number.isInteger(code)?'exit '+code:'signal '+String(signal||'unknown'))+
+    ')'+(detail?': '+detail.slice(-600):'')));
+  });
+ });
+}
+
+export async function createLocalPostgresBackup({
+ databaseUrl,targetPath,passphrase,spawnImpl=spawn
+}){
+ const validated=validateLocalDatabaseUrl(databaseUrl);
+ const url=new URL(validated);
+ const args=dumpArguments(url);
+ const child=spawnImpl('pg_dump',args,{
+  stdio:['ignore','pipe','pipe'],windowsHide:true,
+  env:childEnvironment(decodeURIComponent(url.password))
+ });
+ if(!child||!child.stdout||!child.stderr||typeof child.once!=='function')
+  throw Error('PostgreSQL backup process could not be started');
+ let stderr='';
+ child.stderr.on('data',chunk=>{
+  stderr=(stderr+Buffer.from(chunk).toString('utf8')).slice(-4096);
+ });
+ const completed=completionOf(child,()=>stderr);
+ // Mark the promise handled immediately. The stream pipeline may fail first.
+ completed.catch(()=>{});
+ try{
+  return await encryptBackupStream(child.stdout,targetPath,passphrase,{
+   validateComplete:()=>completed
+  });
+ }catch(error){
+  if(!child.killed)child.kill();
+  await completed.catch(()=>{});
+  throw error;
+ }
+}
