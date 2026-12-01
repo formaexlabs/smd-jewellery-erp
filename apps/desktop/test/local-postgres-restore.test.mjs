@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {EventEmitter} from 'node:events';
 import {PassThrough} from 'node:stream';
-import {restoreLocalPostgresBackup} from '../src/local-postgres-restore.mjs';
+import {restoreLocalPostgresBackup,discardLocalPostgresRestore} from '../src/local-postgres-restore.mjs';
 
 const phrase='SMD local restore acceptance phrase — owner copy';
 const adminUrl='postgresql://restore_admin:admin%3Asecret@127.0.0.1:5432/postgres';
@@ -172,4 +172,70 @@ test('invalid recovery phrase is rejected before archive verification or databas
   verifyBackup:async()=>{verified++;return {verified:true,entries:1};}}),/16/);
  assert.equal(verified,0);
  assert.equal(f.statements.length,0);
+});
+
+
+const stagingUrl='postgresql://smd_app:app%3Asecret@127.0.0.1:5432/smd_restore_stage_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+function discardFixture({owner='smd_app',missing=false,superuser=true,member=true}={}){
+ const statements=[];
+ class Client{
+  async connect(){}
+  async query(sql,params=[]){
+   statements.push({sql,params});
+   if(sql.includes('FROM pg_catalog.pg_database d'))
+    return {rows:missing?[]:[{datname:params[0],owner}],rowCount:missing?0:1};
+   if(sql.includes('FROM pg_catalog.pg_roles r'))
+    return {rows:[{admin_superuser:superuser,can_drop:member}],rowCount:1};
+   if(sql.startsWith('DROP DATABASE'))return {rows:[],rowCount:0};
+   throw Error('Unexpected discard query: '+sql);
+  }
+  async end(){}
+ }
+ return {statements,pgModule:{Client}};
+}
+test('discard removes only a generated staging database owned by the SMD app role',async()=>{
+ const f=discardFixture();
+ const result=await discardLocalPostgresRestore({
+  adminDatabaseUrl:adminUrl,stagedDatabaseUrl:stagingUrl,pgModule:f.pgModule
+ });
+ assert.equal(result.discarded,true);
+ assert.equal(result.databaseName,'smd_restore_stage_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa');
+ assert.ok(f.statements.some(x=>x.sql.startsWith('DROP DATABASE')));
+});
+test('discard refuses a database whose owner does not match the saved app role',async()=>{
+ const f=discardFixture({owner:'other_role'});
+ await assert.rejects(discardLocalPostgresRestore({
+  adminDatabaseUrl:adminUrl,stagedDatabaseUrl:stagingUrl,pgModule:f.pgModule
+ }),/owner does not match/);
+ assert.equal(f.statements.some(x=>x.sql.startsWith('DROP DATABASE')),false);
+});
+test('discard refuses non-generated or remote database targets before connecting',async()=>{
+ const f=discardFixture();
+ await assert.rejects(discardLocalPostgresRestore({
+  adminDatabaseUrl:adminUrl,
+  stagedDatabaseUrl:'postgresql://smd_app:app%3Asecret@127.0.0.1:5432/smd_erp',
+  pgModule:f.pgModule
+ }),/generated SMD staging database/);
+ await assert.rejects(discardLocalPostgresRestore({
+  adminDatabaseUrl:adminUrl,
+  stagedDatabaseUrl:'postgresql://smd_app:app%3Asecret@localhost:5432/smd_restore_stage_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+  pgModule:f.pgModule
+ }),/same local PostgreSQL host and port/);
+ assert.equal(f.statements.length,0);
+});
+test('discard clears a pending reference when the staging database is already missing',async()=>{
+ const f=discardFixture({missing:true});
+ const result=await discardLocalPostgresRestore({
+  adminDatabaseUrl:adminUrl,stagedDatabaseUrl:stagingUrl,pgModule:f.pgModule
+ });
+ assert.equal(result.discarded,false);
+ assert.equal(result.missing,true);
+ assert.equal(f.statements.some(x=>x.sql.startsWith('DROP DATABASE')),false);
+});
+test('discard requires maintenance ownership or superuser permission',async()=>{
+ const f=discardFixture({superuser:false,member:false});
+ await assert.rejects(discardLocalPostgresRestore({
+  adminDatabaseUrl:adminUrl,stagedDatabaseUrl:stagingUrl,pgModule:f.pgModule
+ }),/cannot drop this staging database/);
+ assert.equal(f.statements.some(x=>x.sql.startsWith('DROP DATABASE')),false);
 });
