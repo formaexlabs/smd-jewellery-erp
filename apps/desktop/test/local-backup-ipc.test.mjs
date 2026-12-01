@@ -73,6 +73,9 @@ test('restore IPC is local-only, administrator-gated and activates only a verifi
  assert.match(source,/smd_restore_stage_/);
  assert.match(source,/app\.relaunch\(\)/);
  assert.match(source,/restoreInProgress/);
+ assert.match(source,/Database restore is disabled in disposable test mode/);
+ assert.match(source,/Database restore activation is disabled in disposable test mode/);
+ assert.match(source,/Database rollback is disabled in disposable test mode/);
  assert.match(bridge,/restoreLocalBackup:input=>ipcRenderer\.invoke\('smd:backup:restore-stage',input\)/);
  assert.match(bridge,/activateLocalRestore:input=>ipcRenderer\.invoke\('smd:backup:restore-activate',input\)/);
  assert.doesNotMatch(restore,/--clean|--create/);
