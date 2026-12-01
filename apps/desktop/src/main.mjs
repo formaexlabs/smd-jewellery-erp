@@ -2,11 +2,12 @@ import {app,BrowserWindow,dialog,ipcMain,Menu,safeStorage,session} from 'electro
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
-import {validateLocalDatabaseUrl,validateDesktopRequest,isLocalAuthTransitionPath} from './config.mjs';
+import {validateLocalDatabaseUrl,validateLocalPostgresAdminUrl,validateDesktopRequest,isLocalAuthTransitionPath} from './config.mjs';
 import {createCloudClient} from './cloud-client.mjs';
 import {createSyncCoordinator} from './sync-coordinator.mjs';
 import {verifyCoreLocalSchema} from './schema-preflight.mjs';
 import {createLocalPostgresBackup,verifyLocalPostgresBackup} from './local-postgres-backup.mjs';
+import {restoreLocalPostgresBackup} from './local-postgres-restore.mjs';
 
 const here=path.dirname(fileURLToPath(import.meta.url));
 const dev=!app.isPackaged&&process.env.SMD_DESKTOP_DEV==='1';
@@ -14,9 +15,35 @@ const testModeAtBoot=process.env.SMD_TEST_MODE==='1';
 const apiModule=()=>dev?path.resolve(here,'../../api/src/server.mjs'):
   path.join(app.getAppPath(),'api/src/server.mjs');
 let window=null,service=null,message='',closing=false,syncCoordinator=null,syncInitPromise=null;
-let setupInProgress=false,connectedDatabaseUrl=null,backupInProgress=false,quitAfterBackup=false;
+let setupInProgress=false,connectedDatabaseUrl=null,backupInProgress=false,restoreInProgress=false,restoreActivated=false,quitAfterBackup=false;
 let desktopAuthEpoch=0;
 const settingsPath=()=>path.join(app.getPath('userData'),'local-database.v1.json');
+const pendingRestorePath=()=>path.join(app.getPath('userData'),'pending-local-restore.v1.json');
+async function savePendingRestoreUrl(value){
+ const validated=validateLocalDatabaseUrl(value);
+ if(!safeStorage.isEncryptionAvailable())throw Error('Windows secure storage is unavailable');
+ const file=pendingRestorePath(),temp=file+'.pending';
+ await fs.mkdir(path.dirname(file),{recursive:true});
+ try{
+  await fs.writeFile(temp,JSON.stringify({version:1,
+   ciphertext:safeStorage.encryptString(validated).toString('base64')}),{mode:0o600});
+  await fs.rename(temp,file);
+ }finally{await fs.rm(temp,{force:true}).catch(()=>{});}
+}
+async function loadPendingRestoreUrl(){
+ let raw;
+ try{raw=JSON.parse(await fs.readFile(pendingRestorePath(),'utf8'));}
+ catch(error){if(error.code==='ENOENT')return null;throw Error('Staged restore settings are unreadable');}
+ if(raw?.version!==1||typeof raw.ciphertext!=='string')
+  throw Error('Staged restore settings are invalid');
+ if(!safeStorage.isEncryptionAvailable())
+  throw Error('Windows secure storage is unavailable');
+ try{return validateLocalDatabaseUrl(safeStorage.decryptString(Buffer.from(raw.ciphertext,'base64')));}
+ catch{throw Error('Staged restore settings cannot be decrypted by this Windows user');}
+}
+async function clearPendingRestore(){
+ await fs.rm(pendingRestorePath(),{force:true});
+}
 function checkSender(e){
  if(!window||e.sender!==window.webContents||e.senderFrame!==window.webContents.mainFrame)
    throw Error('Untrusted desktop window');
@@ -238,6 +265,85 @@ ipcMain.handle('smd:backup:verify',async(e,input)=>{
   if(quitAfterBackup){quitAfterBackup=false;app.quit();}
  }
 });
+ipcMain.handle('smd:backup:restore-stage',async(e,input)=>{
+ checkSender(e);
+ if(backupInProgress||restoreInProgress)
+  throw Error('Another database backup or restore operation is already in progress');
+ restoreInProgress=true;
+ try{
+  if(typeof input?.passphrase!=='string')
+   throw Error('Enter the recovery phrase for this backup');
+  let applicationDatabaseUrl;
+  if(service){
+   const principal=await localPrincipal(input?.localToken);
+   if(principal.role!=='ADMIN')
+    throw Error('Only a local organisation administrator can stage a restore');
+   applicationDatabaseUrl=connectedDatabaseUrl;
+  }else{
+   applicationDatabaseUrl=validateLocalDatabaseUrl(input?.applicationDatabaseUrl);
+  }
+  const adminDatabaseUrl=validateLocalPostgresAdminUrl(input?.adminDatabaseUrl);
+  const selection=await dialog.showOpenDialog(window,{
+   title:'Restore an encrypted SMD backup into a new staging database',
+   buttonLabel:'Verify & restore to staging',
+   properties:['openFile'],
+   filters:[{name:'SMD encrypted database backup',extensions:['smdbackup']}]
+  });
+  if(selection.canceled||!selection.filePaths?.[0])return {cancelled:true};
+  const restored=await restoreLocalPostgresBackup({
+   adminDatabaseUrl,applicationDatabaseUrl,
+   backupPath:selection.filePaths[0],passphrase:input.passphrase
+  });
+  try{await savePendingRestoreUrl(restored.databaseUrl);}
+  catch(error){
+   throw Error('The restored staging database '+restored.databaseName+
+    ' passed schema checks, but its protected activation record could not be saved. '+
+    'Do not use it yet. '+String(error?.message||error));
+  }
+  return {staged:true,databaseName:restored.databaseName,
+   entries:restored.entries,sourceBytes:restored.sourceBytes,
+   schema:restored.schema};
+ }finally{
+  restoreInProgress=false;
+  if(quitAfterBackup){quitAfterBackup=false;app.quit();}
+ }
+});
+ipcMain.handle('smd:backup:restore-pending',e=>{
+ checkSender(e);
+ return loadPendingRestoreUrl().then(value=>value?{
+  available:true,databaseName:decodeURIComponent(new URL(value).pathname.slice(1))
+ }:{available:false});
+});
+ipcMain.handle('smd:backup:restore-activate',async(e,input)=>{
+ checkSender(e);
+ if(backupInProgress||restoreInProgress)
+  throw Error('Another database backup or restore operation is already in progress');
+ restoreInProgress=true;
+ try{
+  if(service){
+   const principal=await localPrincipal(input?.localToken);
+   if(principal.role!=='ADMIN')
+    throw Error('Only a local organisation administrator can activate a restored database');
+  }
+  const stagedUrl=await loadPendingRestoreUrl();
+  if(!stagedUrl)throw Error('There is no verified staging database to activate');
+  await verifyLocalSchema(stagedUrl);
+  // Change only the protected connection setting. The previous database is
+  // left untouched and remains available for manual rollback.
+  await saveUrl(stagedUrl);
+  await clearPendingRestore().catch(()=>{});
+  restoreActivated=true;
+  return {activated:true,restartRequired:true,
+   databaseName:decodeURIComponent(new URL(stagedUrl).pathname.slice(1))};
+ }finally{restoreInProgress=false;}
+});
+ipcMain.handle('smd:backup:restore-restart',e=>{
+ checkSender(e);
+ if(!restoreActivated)throw Error('Activate a verified staging database before restarting');
+ app.relaunch();
+ app.exit(0);
+ return {restarting:true};
+});
 ipcMain.handle('smd:sync:status',async(e,localToken)=>{
  checkSender(e);
  const local=await localPrincipal(localToken);
@@ -378,7 +484,7 @@ app.whenReady().then(async()=>{
 }).catch(e=>{dialog.showErrorBox('Desktop startup failed',readableError(e));app.quit()});
 app.on('window-all-closed',()=>app.quit());
 app.on('before-quit',e=>{
- if(backupInProgress){
+ if(backupInProgress||restoreInProgress){
   e.preventDefault();quitAfterBackup=true;
   if(window&&!window.isDestroyed())void dialog.showMessageBox(window,{
    type:'info',title:'Encrypted archive operation in progress',
