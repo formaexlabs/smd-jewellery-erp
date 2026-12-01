@@ -69,6 +69,9 @@ const rollbackButton=document.getElementById('rollback-previous');
 const rollbackStatus=document.getElementById('rollback-status');
 const restoreAck=document.getElementById('restore-acknowledge');
 const restoreAckLabel=document.getElementById('restore-ack-label');
+const restoreDiscard=document.getElementById('restore-discard');
+const restoreDiscardAck=document.getElementById('restore-discard-acknowledge');
+const restoreDiscardAckLabel=document.getElementById('restore-discard-ack-label');
 let stagedRestoreAvailable=false;
 function reportRestore(message,isError=false){
  restoreStatus.textContent=message;
@@ -81,6 +84,9 @@ window.smdDesktop.pendingLocalRestore().then(result=>{
   restoreAckLabel.hidden=false;
   restoreActivate.hidden=false;
   restoreActivate.disabled=!restoreAck.checked;
+  restoreDiscardAckLabel.hidden=false;
+  restoreDiscard.hidden=false;
+  restoreDiscard.disabled=true;
   reportRestore('A verified staging database is waiting: '+result.databaseName+
    '. Review the backup and activate this copy when ready.');
  }
@@ -138,6 +144,9 @@ restoreForm.addEventListener('submit',async event=>{
    restoreAckLabel.hidden=false;
    restoreActivate.hidden=false;
    restoreActivate.disabled=!restoreAck.checked;
+   restoreDiscardAckLabel.hidden=false;
+   restoreDiscard.hidden=false;
+   restoreDiscard.disabled=true;
    reportRestore('Verified staging database '+result.databaseName+
     '. Required SMD tables and custody guards passed. Full business-ledger reconciliation is still required; no existing database was overwritten.');
   }else throw Error('The desktop did not confirm a verified staging restore.');
@@ -147,6 +156,36 @@ restoreForm.addEventListener('submit',async event=>{
   restoreAdmin.value='';restoreApp.value='';restorePhrase.value='';
   restoreSubmit.disabled=stagedRestoreAvailable;
  }
+});
+restoreDiscardAck.addEventListener('change',()=>{
+ restoreDiscard.disabled=!restoreDiscardAck.checked||!restoreAdmin.value.trim();
+});
+restoreAdmin.addEventListener('input',()=>{
+ restoreDiscard.disabled=!restoreDiscardAck.checked||!restoreAdmin.value.trim();
+});
+restoreDiscard.addEventListener('click',async()=>{
+ if(!restoreDiscardAck.checked||!restoreAdmin.value.trim()){
+  reportRestore('Confirm the discard and enter the local maintenance connection first.',true);return;
+ }
+ restoreDiscard.disabled=true;
+ reportRestore('Checking ownership and discarding only the unused staging database…');
+ try{
+  const result=await window.smdDesktop.discardLocalRestore({
+   adminDatabaseUrl:restoreAdmin.value,acknowledgedDiscard:true
+  });
+  if(result?.discarded!==true)throw Error('The desktop did not confirm staging database discard.');
+  stagedRestoreAvailable=false;
+  restoreSubmit.disabled=false;
+  restoreAckLabel.hidden=true;restoreActivate.hidden=true;
+  restoreDiscardAckLabel.hidden=true;restoreDiscard.hidden=true;
+  restoreAck.checked=false;restoreDiscardAck.checked=false;
+  reportRestore(result.missing
+   ?'The staging database was already missing. Its pending activation record has been cleared.'
+   :'The unused staging database was dropped. The source and previous databases were not changed.');
+ }catch(error){
+  reportRestore(error?.message||'The staging database could not be discarded.',true);
+  restoreDiscard.disabled=!restoreDiscardAck.checked||!restoreAdmin.value.trim();
+ }finally{restoreAdmin.value='';}
 });
 restoreAck.addEventListener('change',()=>{restoreActivate.disabled=!restoreAck.checked;});
 restoreActivate.addEventListener('click',async()=>{
