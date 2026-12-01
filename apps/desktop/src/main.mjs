@@ -302,6 +302,8 @@ ipcMain.handle('smd:backup:restore-stage',async(e,input)=>{
  try{
   if(testModeAtBoot||process.env.SMD_TEST_MODE==='1')
    throw Error('Database restore is disabled in disposable test mode');
+  if(!safeStorage.isEncryptionAvailable())
+   throw Error('Windows secure storage is required before creating a staging restore');
   if(typeof input?.passphrase!=='string')
    throw Error('Enter the recovery phrase for this backup');
   if(await loadPendingRestoreUrl())
