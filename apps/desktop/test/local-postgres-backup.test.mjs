@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {EventEmitter} from 'node:events';
 import {PassThrough,Readable} from 'node:stream';
-import {mkdtemp,readFile,readdir,rm} from 'node:fs/promises';
+import {mkdtemp,readFile,readdir,rm,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {createLocalPostgresBackup,verifyLocalPostgresBackup} from '../src/local-postgres-backup.mjs';
@@ -62,7 +62,7 @@ test('nonzero pg_dump exit cannot publish an apparently valid backup',async t=>{
   targetPath:f.target,passphrase:phrase,
   spawnImpl:()=>new FakeChild({output:Buffer.from('partial PGDMP'),exitCode:1,
    stderr:'pg_dump: error: permission denied for table inventory_items'})
- }),/PostgreSQL backup failed.*permission denied/);
+ }),/PostgreSQL pg_dump failed.*permission denied/);
  await assert.rejects(readFile(f.target),{code:'ENOENT'});
  assert.deepEqual(await pending(f.directory),[]);
 });
