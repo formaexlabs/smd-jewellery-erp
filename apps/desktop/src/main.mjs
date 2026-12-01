@@ -352,6 +352,8 @@ ipcMain.handle('smd:backup:restore-pending',e=>{
 });
 ipcMain.handle('smd:backup:restore-activate',async(e,input)=>{
  checkSender(e);
+ if(testModeAtBoot||process.env.SMD_TEST_MODE==='1')
+  throw Error('Database restore activation is disabled in disposable test mode');
  if(backupInProgress||restoreInProgress)
   throw Error('Another database backup or restore operation is already in progress');
  restoreInProgress=true;
@@ -389,6 +391,8 @@ ipcMain.handle('smd:backup:restore-previous',e=>{
 });
 ipcMain.handle('smd:backup:restore-rollback',async(e,input)=>{
  checkSender(e);
+ if(testModeAtBoot||process.env.SMD_TEST_MODE==='1')
+  throw Error('Database rollback is disabled in disposable test mode');
  if(backupInProgress||restoreInProgress)
   throw Error('Another database backup or restore operation is already in progress');
  if(input?.acknowledgedRollback!==true)
