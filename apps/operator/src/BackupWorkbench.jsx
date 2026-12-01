@@ -1,5 +1,5 @@
-import React,{useState} from 'react';
-import {Database,Download,ShieldCheck,LockKeyhole,AlertTriangle,CheckCircle2,KeyRound} from 'lucide-react';
+import React,{useEffect,useState} from 'react';
+import {Database,Download,ShieldCheck,LockKeyhole,AlertTriangle,CheckCircle2,KeyRound,RefreshCw} from 'lucide-react';
 import './backup-workbench.css';
 
 function formatBytes(value){
@@ -19,9 +19,27 @@ export default function BackupWorkbench({token,principal}){
  const [error,setError]=useState('');
  const [notice,setNotice]=useState('');
  const [saved,setSaved]=useState(null);
+ const [adminDatabaseUrl,setAdminDatabaseUrl]=useState('');
+ const [restorePassphrase,setRestorePassphrase]=useState('');
+ const [restoreWorking,setRestoreWorking]=useState(false);
+ const [restoreError,setRestoreError]=useState('');
+ const [restoreNotice,setRestoreNotice]=useState('');
+ const [stagedRestore,setStagedRestore]=useState(null);
+ const restoreSupported=typeof window!=='undefined'&&
+  typeof window.smdDesktop?.restoreLocalBackup==='function';
  const supported=typeof window!=='undefined'&&
   typeof window.smdDesktop?.createLocalBackup==='function';
  const isAdmin=principal?.role==='ADMIN';
+ useEffect(()=>{
+  if(!restoreSupported)return;
+  let alive=true;
+  window.smdDesktop.pendingLocalRestore().then(result=>{
+   if(alive&&result?.available)setStagedRestore(result);
+  }).catch(error=>{
+   if(alive)setRestoreError(error?.message||'Saved restore staging details could not be read.');
+  });
+  return()=>{alive=false;};
+ },[restoreSupported]);
 
  async function createBackup(event){
   event.preventDefault();
