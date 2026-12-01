@@ -56,3 +56,7 @@
 .backup-restore-activate{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-top:18px;padding-top:18px;border-top:1px solid #edf1ed}
 .backup-restore-activate p{margin:0;color:#788b7e;font-size:12px;line-height:1.6}
 @media(max-width:830px){.backup-restore{padding:21px}.backup-restore-form{grid-template-columns:1fr}.backup-restore-form .backup-hint{grid-column:auto}.backup-restore-activate{align-items:flex-start;flex-direction:column}}
+
+.backup-restore-ack{display:flex;align-items:flex-start;gap:10px;margin:18px 0 0;color:#788b7e;font-size:11px;line-height:1.65;font-weight:500;max-width:900px}
+.backup-restore-ack input{width:16px;height:16px;flex-shrink:0;margin:2px 0 0;accent-color:#37634b}
+.backup-restore-ack span{display:block}
