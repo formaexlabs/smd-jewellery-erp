@@ -15,6 +15,7 @@
 - Restore first verifies the encrypted archive, then creates a uniquely named `smd_restore_stage_*` database from `template0`. It never passes the existing/source database to `pg_restore`.
 - A local maintenance connection is restricted to the loopback `postgres` database. A separate non-superuser LOGIN role owns the staging database and restored objects; credentials are used for the operation only and are not saved.
 - Before activation, the prior database connection is retained in Windows-protected storage. An administrator can switch back only if that prior database still exists and passes schema/custody preflight; the previous database is never deleted by this workflow.
+- An unused pending staging database can be explicitly discarded. The discard path accepts only the generated staging-name pattern, confirms the saved SMD app role owns it, verifies the maintenance role can drop it, refuses to drop the active database, and clears the pending activation record only after success or a confirmed-missing result.
 - `pg_restore` receives the decrypted archive through stdin with `--no-owner --no-acl --exit-on-error --single-transaction`; no `--clean` or `--create` option is used.
 - Required SMD schema tables and immutable/Jangad custody guards are checked before the staging database can be activated. Activation is a separate administrator action, rechecks schema preflight, changes only the encrypted local connection setting, and restarts the desktop.
 
