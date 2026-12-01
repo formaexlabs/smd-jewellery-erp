@@ -4,7 +4,7 @@
 // directory, encrypt it, and securely remove it after success or failure.
 import {createCipheriv,createDecipheriv,randomBytes,randomUUID,scrypt as scryptCallback} from 'node:crypto';
 import {createReadStream,createWriteStream} from 'node:fs';
-import {link,lstat,mkdir,open,rm} from 'node:fs/promises';
+import {link,lstat,open,rm} from 'node:fs/promises';
 import {dirname,resolve} from 'node:path';
 import {Transform} from 'node:stream';
 import {pipeline} from 'node:stream/promises';
@@ -30,7 +30,9 @@ export function validateBackupPassphrase(passphrase){
 }
 async function deriveKey(passphrase,salt){
  validateBackupPassphrase(passphrase);
- return scrypt(Buffer.from(passphrase,'utf8'),salt,KEY_BYTES,SCRYPT_OPTIONS);
+ const secret=Buffer.from(passphrase,'utf8');
+ try{return await scrypt(secret,salt,KEY_BYTES,SCRYPT_OPTIONS);}
+ finally{secret.fill(0);}
 }
 function encryptedStream(key,salt,nonce){
  const cipher=createCipheriv('aes-256-gcm',key,nonce);
