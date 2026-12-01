@@ -184,7 +184,7 @@ function discardFixture({owner='smd_app',missing=false,superuser=true,member=tru
    statements.push({sql,params});
    if(sql.includes('FROM pg_catalog.pg_database d'))
     return {rows:missing?[]:[{datname:params[0],owner}],rowCount:missing?0:1};
-   if(sql.includes('FROM pg_catalog.pg_roles r'))
+   if(sql.includes('FROM pg_catalog.pg_roles admin'))
     return {rows:[{admin_superuser:superuser,can_drop:member}],rowCount:1};
    if(sql.startsWith('DROP DATABASE'))return {rows:[],rowCount:0};
    throw Error('Unexpected discard query: '+sql);
