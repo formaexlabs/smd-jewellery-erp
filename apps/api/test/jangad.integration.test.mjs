@@ -93,10 +93,13 @@ if(!url){
     await blocker.query(
      'SELECT id FROM inventory_items WHERE organisation_id=$1 AND id=$2 FOR UPDATE',
      [raceBusiness.org,contested.id]);
-    raceAttempts.push(issueIsolatedJangad({
-     db,principal:raceBusiness.principal,command:raceCommands[0]}));
-    raceAttempts.push(issueIsolatedJangad({
-     db,principal:raceBusiness.principal,command:raceCommands[1]}));
+    const firstAttempt=issueIsolatedJangad({
+     db,principal:raceBusiness.principal,command:raceCommands[0]});
+    const secondAttempt=issueIsolatedJangad({
+     db,principal:raceBusiness.principal,command:raceCommands[1]});
+    // Attach rejection handlers immediately while both transactions wait.
+    firstAttempt.catch(()=>{});secondAttempt.catch(()=>{});
+    raceAttempts.push(firstAttempt,secondAttempt);
     const deadline=Date.now()+5000;
     let waiting=0;
     while(Date.now()<deadline){
