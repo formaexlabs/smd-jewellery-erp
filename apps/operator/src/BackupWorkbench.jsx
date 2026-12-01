@@ -28,6 +28,7 @@ export default function BackupWorkbench({token,principal}){
  const [restoreAcknowledged,setRestoreAcknowledged]=useState(false);
  const [previousDatabase,setPreviousDatabase]=useState(null);
  const [rollbackAcknowledged,setRollbackAcknowledged]=useState(false);
+ const [discardAcknowledged,setDiscardAcknowledged]=useState(false);
  const restoreSupported=typeof window!=='undefined'&&
   typeof window.smdDesktop?.restoreLocalBackup==='function';
  const supported=typeof window!=='undefined'&&
@@ -117,6 +118,26 @@ export default function BackupWorkbench({token,principal}){
    await window.smdDesktop.restartAfterRestore();
   }catch(error){setRestoreError(error?.message||'The restored database could not be activated.');}
   finally{setRestoreWorking(false);}
+ }
+
+ async function discardRestore(){
+  if(restoreWorking||!stagedRestore)return;
+  setRestoreError('');setRestoreNotice('');
+  if(!isAdmin){setRestoreError('Only a local organisation administrator can discard a staging database.');return;}
+  if(!discardAcknowledged){setRestoreError('Confirm that you want to discard only the unused staging database.');return;}
+  if(!adminDatabaseUrl.trim()){setRestoreError('Enter the local PostgreSQL maintenance connection URL to discard this staging database.');return;}
+  setRestoreWorking(true);
+  try{
+   const result=await window.smdDesktop.discardLocalRestore({
+    localToken:token,adminDatabaseUrl,acknowledgedDiscard:true
+   });
+   if(result?.discarded!==true)throw Error('The desktop did not confirm staging database discard.');
+   setStagedRestore(null);setRestoreAcknowledged(false);setDiscardAcknowledged(false);
+   setRestoreNotice(result.missing
+    ?'The staging database was already missing. Its pending activation record has been cleared.'
+    :'The unused staging database was dropped. The current and previous databases were not changed.');
+  }catch(error){setRestoreError(error?.message||'The staging database could not be discarded.');}
+  finally{setAdminDatabaseUrl('');setRestoreWorking(false);}
  }
 
  async function rollbackPrevious(){
@@ -243,6 +264,18 @@ export default function BackupWorkbench({token,principal}){
      onChange={event=>setRestoreAcknowledged(event.target.checked)}/>
     <span>I understand this preflight checks required tables and custody guards only. Full metal, stone, journal and cross-module ledger reconciliation is still required before live business use.</span>
    </label>}
+   {stagedRestore&&<div className="backup-restore-discard">
+    <label className="backup-restore-ack">
+     <input type="checkbox" checked={discardAcknowledged}
+      onChange={event=>setDiscardAcknowledged(event.target.checked)}/>
+     <span>I want to discard only this unused staging database. The original and previous databases will not be touched.</span>
+    </label>
+    <button className="btn subtle" type="button"
+     disabled={restoreWorking||!isAdmin||!discardAcknowledged||!adminDatabaseUrl.trim()}
+     onClick={discardRestore}>
+     {restoreWorking?'Discarding staging database…':'Discard unused staging database'}
+    </button>
+   </div>}
    {stagedRestore&&<div className="backup-restore-activate">
     <p>Review the backup source and date before switching the desktop connection to this restored copy.</p>
     <button className="btn primary" type="button" disabled={restoreWorking||!isAdmin||!restoreAcknowledged}
