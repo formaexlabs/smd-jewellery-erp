@@ -111,7 +111,7 @@ restoreForm.addEventListener('submit',async event=>{
   reportRestore(error?.message||'The backup could not be restored into staging.',true);
  }finally{
   restoreAdmin.value='';restoreApp.value='';restorePhrase.value='';
-  restoreSubmit.disabled=false;
+  restoreSubmit.disabled=stagedRestoreAvailable;
  }
 });
 restoreAck.addEventListener('change',()=>{restoreActivate.disabled=!restoreAck.checked;});
