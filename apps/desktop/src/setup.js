@@ -62,6 +62,11 @@ const restorePhrase=document.getElementById('restore-passphrase');
 const restoreSubmit=document.getElementById('restore-stage-submit');
 const restoreStatus=document.getElementById('restore-stage-status');
 const restoreActivate=document.getElementById('restore-activate');
+const previousSection=document.getElementById('previous-database-recovery');
+const previousName=document.getElementById('previous-database-name');
+const rollbackAck=document.getElementById('rollback-acknowledge');
+const rollbackButton=document.getElementById('rollback-previous');
+const rollbackStatus=document.getElementById('rollback-status');
 const restoreAck=document.getElementById('restore-acknowledge');
 const restoreAckLabel=document.getElementById('restore-ack-label');
 let stagedRestoreAvailable=false;
@@ -80,6 +85,35 @@ window.smdDesktop.pendingLocalRestore().then(result=>{
    '. Review the backup and activate this copy when ready.');
  }
 }).catch(error=>reportRestore(error?.message||'Saved restore details could not be read.',true));
+function reportRollback(message,isError=false){
+ rollbackStatus.textContent=message;
+ rollbackStatus.classList.toggle('error',isError);
+}
+window.smdDesktop.pendingPreviousDatabase().then(result=>{
+ if(result?.available){
+  previousSection.hidden=false;
+  previousName.textContent='Preserved database: '+result.databaseName+
+   '. It will be reopened only if it still exists and passes the required schema/custody preflight.';
+ }
+}).catch(error=>{
+ previousSection.hidden=false;
+ reportRollback(error?.message||'Previous database recovery details could not be read.',true);
+});
+rollbackAck.addEventListener('change',()=>{rollbackButton.disabled=!rollbackAck.checked;});
+rollbackButton.addEventListener('click',async()=>{
+ if(!rollbackAck.checked){reportRollback('Confirm the previous database switch first.',true);return;}
+ rollbackButton.disabled=true;
+ reportRollback('Checking the previous database schema and saving its connection…');
+ try{
+  const result=await window.smdDesktop.rollbackPreviousDatabase({acknowledgedRollback:true});
+  if(result?.rolledBack!==true)throw Error('The desktop did not confirm the previous database switch.');
+  reportRollback('Previous database passed preflight. SMD is restarting to reconnect.');
+  await window.smdDesktop.restartAfterRestore();
+ }catch(error){
+  reportRollback(error?.message||'The previous database could not be reopened.',true);
+  rollbackButton.disabled=false;
+ }
+});
 restoreForm.addEventListener('submit',async event=>{
  event.preventDefault();
  const adminDatabaseUrl=restoreAdmin.value;
