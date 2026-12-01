@@ -20,7 +20,7 @@ const tap=(values={},fileName=POSTGRES_INTEGRATION_FILES[0])=>{
 
 test('Jangad PostgreSQL acceptance requires the same-item concurrent issue race',()=>{
  assert.match(POSTGRES_REQUIRED_CASES['jangad.integration.test.mjs'],
-  /concurrent issue serialization/);
+  /concurrent issue serialization and non-GOOD return rejection/);
 });
 test('strict database gate approves a complete zero-skip result only',()=>{
  const result=assertPostgresTapAccepted(tap(),0,POSTGRES_INTEGRATION_FILES[0]);
