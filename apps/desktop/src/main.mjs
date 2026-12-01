@@ -19,6 +19,32 @@ let setupInProgress=false,connectedDatabaseUrl=null,backupInProgress=false,resto
 let desktopAuthEpoch=0;
 const settingsPath=()=>path.join(app.getPath('userData'),'local-database.v1.json');
 const pendingRestorePath=()=>path.join(app.getPath('userData'),'pending-local-restore.v1.json');
+const previousDatabasePath=()=>path.join(app.getPath('userData'),'previous-local-database.v1.json');
+async function savePreviousDatabaseUrl(value){
+ const validated=validateLocalDatabaseUrl(value);
+ if(!safeStorage.isEncryptionAvailable())throw Error('Windows secure storage is unavailable');
+ const file=previousDatabasePath(),temp=file+'.pending';
+ await fs.mkdir(path.dirname(file),{recursive:true});
+ try{
+  await fs.writeFile(temp,JSON.stringify({version:1,
+   ciphertext:safeStorage.encryptString(validated).toString('base64')}),{mode:0o600});
+  await fs.rename(temp,file);
+ }finally{await fs.rm(temp,{force:true}).catch(()=>{});}
+}
+async function loadPreviousDatabaseUrl(){
+ let raw;
+ try{raw=JSON.parse(await fs.readFile(previousDatabasePath(),'utf8'));}
+ catch(error){if(error.code==='ENOENT')return null;throw Error('Previous database recovery settings are unreadable');}
+ if(raw?.version!==1||typeof raw.ciphertext!=='string')
+  throw Error('Previous database recovery settings are invalid');
+ if(!safeStorage.isEncryptionAvailable())throw Error('Windows secure storage is unavailable');
+ try{return validateLocalDatabaseUrl(safeStorage.decryptString(Buffer.from(raw.ciphertext,'base64')));}
+ catch{throw Error('Previous database settings cannot be decrypted by this Windows user');}
+}
+async function clearPreviousDatabaseUrl(){
+ await fs.rm(previousDatabasePath(),{force:true});
+}
+
 async function savePendingRestoreUrl(value){
  const validated=validateLocalDatabaseUrl(value);
  const databaseName=decodeURIComponent(new URL(validated).pathname.slice(1));
@@ -343,13 +369,45 @@ ipcMain.handle('smd:backup:restore-activate',async(e,input)=>{
   if(!/^smd_restore_stage_[0-9a-f]{32}$/.test(stagedName))
    throw Error('Staged restore target is not a generated SMD staging database');
   await verifyLocalSchema(stagedUrl);
-  // Change only the protected connection setting. The previous database is
-  // never passed to pg_restore and is left physically untouched.
+  // Keep the previous connection encrypted so an administrator can switch
+  // back if the restored copy fails operational review. Its database is never
+  // passed to pg_restore and is never modified by this workflow.
+  const previousUrl=service?connectedDatabaseUrl:await storedUrl();
+  if(previousUrl&&previousUrl!==stagedUrl)await savePreviousDatabaseUrl(previousUrl);
   await saveUrl(stagedUrl);
   await clearPendingRestore().catch(()=>{});
   restoreActivated=true;
   return {activated:true,restartRequired:true,
    databaseName:decodeURIComponent(new URL(stagedUrl).pathname.slice(1))};
+ }finally{restoreInProgress=false;}
+});
+ipcMain.handle('smd:backup:restore-previous',e=>{
+ checkSender(e);
+ return loadPreviousDatabaseUrl().then(value=>value?{
+  available:true,databaseName:decodeURIComponent(new URL(value).pathname.slice(1))
+ }:{available:false});
+});
+ipcMain.handle('smd:backup:restore-rollback',async(e,input)=>{
+ checkSender(e);
+ if(backupInProgress||restoreInProgress)
+  throw Error('Another database backup or restore operation is already in progress');
+ if(input?.acknowledgedRollback!==true)
+  throw Error('Confirm that you want to reconnect to the previous database');
+ restoreInProgress=true;
+ try{
+  if(service){
+   const principal=await localPrincipal(input?.localToken);
+   if(principal.role!=='ADMIN')
+    throw Error('Only a local organisation administrator can switch back to the previous database');
+  }
+  const previousUrl=await loadPreviousDatabaseUrl();
+  if(!previousUrl)throw Error('No previous database connection is available');
+  await verifyLocalSchema(previousUrl);
+  await saveUrl(previousUrl);
+  await clearPreviousDatabaseUrl().catch(()=>{});
+  restoreActivated=true;
+  return {rolledBack:true,restartRequired:true,
+   databaseName:decodeURIComponent(new URL(previousUrl).pathname.slice(1))};
  }finally{restoreInProgress=false;}
 });
 ipcMain.handle('smd:backup:restore-restart',e=>{
