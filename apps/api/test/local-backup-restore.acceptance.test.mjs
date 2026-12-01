@@ -10,9 +10,9 @@ import {createLocalPostgresBackup,verifyLocalPostgresBackup} from '../../desktop
 import {decryptBackupStream} from '../../desktop/src/local-backup-format.mjs';
 
 const adminUrl=process.env.SMD_BACKUP_ACCEPTANCE_ADMIN_URL;
-
 function parseDisposableAdminUrl(value){
- if(typeof value!=='string'||value.length>2048)throw Error('Set SMD_BACKUP_ACCEPTANCE_ADMIN_URL to a local disposable PostgreSQL admin URL');
+ if(typeof value!=='string'||value.length>2048)
+  throw Error('Set SMD_BACKUP_ACCEPTANCE_ADMIN_URL to a local disposable PostgreSQL admin URL');
  const url=new URL(value);
  if(!['postgres:','postgresql:'].includes(url.protocol)||
     !['127.0.0.1','localhost'].includes(url.hostname)||
@@ -52,38 +52,38 @@ async function restoreToIsolatedDatabase(backupPath,passphrase,targetUrl){
  });
  let stderr='';
  child.stderr.on('data',chunk=>{stderr=(stderr+chunk.toString('utf8')).slice(-4096);});
+ let aborting=false,processFailure=null;
  const completed=new Promise((resolve,reject)=>{
-  child.once('error',reject);
+  child.once('error',error=>reject(Error('pg_restore could not start: '+String(error?.code||'unknown'))));
   child.once('close',(code,signal)=>{
    if(code===0)return resolve();
+   if(aborting)return resolve();
    reject(Error('Isolated pg_restore failed ('+
     (Number.isInteger(code)?'exit '+code:'signal '+String(signal||'unknown'))+
     '): '+stderr.trim().slice(-600)));
   });
- });
+ }).catch(error=>{processFailure=error;throw error;});
  completed.catch(()=>{});
  try{
   return await decryptBackupStream(backupPath,passphrase,child.stdin,{
    validateComplete:()=>completed
   });
  }catch(error){
+  aborting=true;
   if(!child.killed)child.kill();
   await completed.catch(()=>{});
-  throw error;
+  throw processFailure||error;
  }
 }
 
-if(!adminUrl){
- test('local encrypted backup/restore acceptance requires SMD_BACKUP_ACCEPTANCE_ADMIN_URL',{
-  skip:'Set an explicitly disposable loopback PostgreSQL admin URL to run the real dump/restore drill'
+if(!adminUrl||process.env.SMD_TEST_MODE!=='1'){
+ test('local encrypted backup/restore acceptance requires explicit disposable database opt-in',{
+  skip:'Set SMD_TEST_MODE=1 and SMD_BACKUP_ACCEPTANCE_ADMIN_URL to a loopback postgres admin URL'
  },()=>{});
 }else{
- test('local PostgreSQL backup verifies and restores into a separate empty database without altering source',async t=>{
+ test('local PostgreSQL backup verifies and restores into a separate empty database without altering source',async()=>{
   const {url:parsedAdmin,username}=parseDisposableAdminUrl(adminUrl);
   const admin=new Client({connectionString:parsedAdmin.toString()});
-  await admin.connect();
-  const server=await admin.query("SELECT current_setting('server_version_num')::int AS version");
-  assert.ok(Number(server.rows[0].version)>=160000,'PostgreSQL 16 or newer is required');
   const suffix=randomUUID().replaceAll('-','');
   const sourceName='smd_backup_acceptance_src_'+suffix;
   const targetName='smd_backup_acceptance_restore_'+suffix;
@@ -92,8 +92,12 @@ if(!adminUrl){
   const directory=await mkdtemp(join(tmpdir(),'smd-backup-restore-'));
   const backupPath=join(directory,'acceptance.smdbackup');
   const phrase='Disposable SMD backup acceptance phrase '+suffix;
-  let sourceCreated=false,targetCreated=false,sourceClient=null,targetClient=null;
+  let adminConnected=false,sourceCreated=false,targetCreated=false;
+  let sourceClient=null,targetClient=null;
   try{
+   await admin.connect();adminConnected=true;
+   const server=await admin.query("SELECT current_setting('server_version_num')::int AS version");
+   assert.ok(Number(server.rows[0].version)>=160000,'PostgreSQL 16 or newer is required');
    await admin.query('CREATE DATABASE '+quoteIdentifier(sourceName)+' OWNER '+quoteIdentifier(username));
    sourceCreated=true;
    sourceClient=new Client({connectionString:sourceUrl});
@@ -112,9 +116,17 @@ if(!adminUrl){
     sum(gross)::text AS gross,sum(deduction)::text AS deduction,
     sum(net)::text AS net,sum(fine)::text AS fine
     FROM backup_acceptance_ledger`);
+   const metalBefore=await sourceClient.query(`SELECT metal,count(*)::int AS rows,
+    sum(gross)::text AS gross,sum(deduction)::text AS deduction,
+    sum(net)::text AS net,sum(fine)::text AS fine
+    FROM backup_acceptance_ledger GROUP BY metal ORDER BY metal`);
    assert.deepEqual(before.rows[0],{
     rows:2,gross:'30.0000',deduction:'0.3000',net:'29.7000',fine:'28.8834'
    });
+   assert.deepEqual(metalBefore.rows,[
+    {metal:'GOLD',rows:1,gross:'10.0000',deduction:'0.1000',net:'9.9000',fine:'9.0834'},
+    {metal:'SILVER',rows:1,gross:'20.0000',deduction:'0.2000',net:'19.8000',fine:'19.8000'}
+   ]);
    await sourceClient.end();sourceClient=null;
 
    const created=await createLocalPostgresBackup({
@@ -129,8 +141,7 @@ if(!adminUrl){
     verifyLocalPostgresBackup({backupPath,passphrase:'incorrect acceptance phrase'}),
     /authenticate|Unsupported state/i
    );
-   const files=await readdir(directory);
-   assert.deepEqual(files,['acceptance.smdbackup'],
+   assert.deepEqual(await readdir(directory),['acceptance.smdbackup'],
     'the source dump must not be written as a plaintext temporary file');
 
    await admin.query('CREATE DATABASE '+quoteIdentifier(targetName)+' OWNER '+quoteIdentifier(username));
@@ -142,17 +153,31 @@ if(!adminUrl){
     sum(gross)::text AS gross,sum(deduction)::text AS deduction,
     sum(net)::text AS net,sum(fine)::text AS fine
     FROM backup_acceptance_ledger`);
+   const metalAfter=await targetClient.query(`SELECT metal,count(*)::int AS rows,
+    sum(gross)::text AS gross,sum(deduction)::text AS deduction,
+    sum(net)::text AS net,sum(fine)::text AS fine
+    FROM backup_acceptance_ledger GROUP BY metal ORDER BY metal`);
    assert.deepEqual(after.rows[0],before.rows[0]);
-   const sourceAfter=await admin.query(
-    'SELECT datname FROM pg_database WHERE datname=$1',[sourceName]);
-   assert.equal(sourceAfter.rowCount,1,'the original source database must remain present');
-   t.diagnostic('Verified encrypted backup and exact restored numeric ledger totals in a separate disposable database.');
+   assert.deepEqual(metalAfter.rows,metalBefore.rows);
+   await targetClient.end();targetClient=null;
+
+   sourceClient=new Client({connectionString:sourceUrl});
+   await sourceClient.connect();
+   const sourceAfter=await sourceClient.query(`SELECT count(*)::int AS rows,
+    sum(gross)::text AS gross,sum(deduction)::text AS deduction,
+    sum(net)::text AS net,sum(fine)::text AS fine
+    FROM backup_acceptance_ledger`);
+   assert.deepEqual(sourceAfter.rows[0],before.rows[0],
+    'the original source database must remain unchanged');
+   await sourceClient.end();sourceClient=null;
   }finally{
    if(sourceClient)await sourceClient.end().catch(()=>{});
    if(targetClient)await targetClient.end().catch(()=>{});
-   if(targetCreated)await admin.query('DROP DATABASE IF EXISTS '+quoteIdentifier(targetName)+' WITH (FORCE)').catch(()=>{});
-   if(sourceCreated)await admin.query('DROP DATABASE IF EXISTS '+quoteIdentifier(sourceName)+' WITH (FORCE)').catch(()=>{});
-   await admin.end();
+   if(adminConnected&&targetCreated)
+    await admin.query('DROP DATABASE IF EXISTS '+quoteIdentifier(targetName)+' WITH (FORCE)').catch(()=>{});
+   if(adminConnected&&sourceCreated)
+    await admin.query('DROP DATABASE IF EXISTS '+quoteIdentifier(sourceName)+' WITH (FORCE)').catch(()=>{});
+   if(adminConnected)await admin.end();
    await rm(directory,{recursive:true,force:true});
   }
  });
