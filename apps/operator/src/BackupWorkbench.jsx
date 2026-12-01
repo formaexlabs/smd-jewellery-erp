@@ -69,6 +69,47 @@ export default function BackupWorkbench({token,principal}){
   finally{setPassphrase('');setConfirmation('');setWorking(false);}
  }
 
+ async function stageRestore(event){
+  event.preventDefault();
+  if(restoreWorking)return;
+  setRestoreError('');setRestoreNotice('');
+  if(!isAdmin){setRestoreError('Only a local organisation administrator can restore a database.');return;}
+  if(!restoreSupported){setRestoreError('The native Windows restore service is unavailable.');return;}
+  const byteLength=new TextEncoder().encode(restorePassphrase).length;
+  if(byteLength<16||byteLength>1024){
+   setRestoreError('Use the recovery phrase from 16 to 1024 UTF-8 bytes.');return;
+  }
+  if(!adminDatabaseUrl.trim()){
+   setRestoreError('Enter the local PostgreSQL maintenance connection URL.');return;
+  }
+  setRestoreWorking(true);
+  try{
+   const result=await window.smdDesktop.restoreLocalBackup({
+    localToken:token,adminDatabaseUrl,passphrase:restorePassphrase
+   });
+   if(result?.cancelled){
+    setRestoreNotice('Restore cancelled. No staging database was created.');
+   }else if(result?.staged===true&&typeof result.databaseName==='string'){
+    setStagedRestore(result);
+    setRestoreNotice('Backup restored into a separate staging database. Required SMD schema guards passed. Your current database has not been changed.');
+   }else throw Error('The desktop did not confirm a verified staging restore.');
+  }catch(error){setRestoreError(error?.message||'The backup could not be restored into staging.');}
+  finally{setRestorePassphrase('');setRestoreWorking(false);}
+ }
+ async function activateRestore(){
+  if(restoreWorking||!stagedRestore)return;
+  setRestoreError('');setRestoreNotice('');
+  if(!isAdmin){setRestoreError('Only a local organisation administrator can activate a restored database.');return;}
+  setRestoreWorking(true);
+  try{
+   const result=await window.smdDesktop.activateLocalRestore({localToken:token});
+   if(result?.activated!==true)throw Error('The desktop did not confirm database activation.');
+   setRestoreNotice('The restored database is now the saved local connection. SMD will restart to open it.');
+   await window.smdDesktop.restartAfterRestore();
+  }catch(error){setRestoreError(error?.message||'The restored database could not be activated.');}
+  finally{setRestoreWorking(false);}
+ }
+
  return <div className="backup-workbench">
   <div className="page-heading">
    <div>
