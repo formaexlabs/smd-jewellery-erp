@@ -99,6 +99,7 @@ export async function verifyLocalPostgresBackup({
   stderr=(stderr+Buffer.from(chunk).toString('utf8')).slice(-4096);
  });
  const lines=createInterface({input:child.stdout,crlfDelay:Infinity});
+ const outputComplete=new Promise(resolve=>lines.once('close',resolve));
  lines.on('line',line=>{
   const value=line.trim();
   if(value&&!value.startsWith(';'))entries++;
@@ -110,7 +111,7 @@ export async function verifyLocalPostgresBackup({
  completed.catch(()=>{});
  try{
   const archive=await decryptBackupStream(backupPath,passphrase,child.stdin,{
-   validateComplete:()=>completed
+   validateComplete:async()=>{await completed;await outputComplete;}
   });
   if(entries===0)throw Error('PostgreSQL archive contains no restorable objects');
   return {verified:true,entries,sourceBytes:archive.sourceBytes,format:archive.format};
