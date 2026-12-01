@@ -165,13 +165,60 @@ export default function BackupWorkbench({token,principal}){
      <li><LockKeyhole size={16}/><span><strong>Authenticated encryption</strong> AES-256-GCM with a separate random salt and nonce for each backup.</span></li>
      <li><Database size={16}/><span><strong>Local database only</strong> No stock or accounting data is uploaded to Vercel or Supabase.</span></li>
      <li><ShieldCheck size={16}/><span><strong>Administrator-only</strong> The desktop rechecks the active local ADMIN session before opening the save dialog.</span></li>
-     <li><AlertTriangle size={16}/><span><strong>Not full disaster recovery yet</strong> Restore, scheduled backups, retention rotation and a verified Windows recovery drill remain unfinished.</span></li>
+     <li><AlertTriangle size={16}/><span><strong>Staged restore is implemented, but Windows/PG recovery drills, scheduled backups and retention rotation remain unfinished</strong> Restore, scheduled backups, retention rotation and a verified Windows recovery drill remain unfinished.</span></li>
     </ul>
     <div className="backup-warning">
-     Do not delete your working PostgreSQL database after creating a backup. This feature creates an encrypted archive; the restore workflow must be completed and tested separately before relying on it as your only copy.
+     Do not delete your working PostgreSQL database after creating a backup. Restore creates a separate staging database and never overwrites the source, but do not rely on it as your only recovery copy until actual Windows + PostgreSQL restore drills pass.
     </div>
    </aside>
   </div>
+  <section className="panel backup-restore">
+   <div className="backup-panel-heading">
+    <div className="backup-icon"><RefreshCw size={22}/></div>
+    <div><span className="eyebrow">NON-DESTRUCTIVE RECOVERY</span><h3>Restore into a separate database</h3></div>
+   </div>
+   <p className="backup-description">
+    SMD verifies the encrypted archive, then restores it into a newly created
+    staging database. The current database is never the restore target. Switching
+    to the recovered copy is a separate administrator action.
+   </p>
+   {restoreError&&<div className="backup-message error" role="alert">{restoreError}</div>}
+   {restoreNotice&&<div className="backup-message notice" role="status">{restoreNotice}</div>}
+   {stagedRestore&&<div className="backup-saved">
+    <CheckCircle2 size={18}/>
+    <div><strong>Verified staging database: {stagedRestore.databaseName}</strong>
+     <span>{stagedRestore.entries?stagedRestore.entries+' archive entries · ':''}Required SMD schema and custody guards passed. Existing database remains untouched.</span>
+    </div>
+   </div>}
+   <form className="backup-restore-form" onSubmit={stageRestore}>
+    <label>Local PostgreSQL maintenance connection
+     <input type="password" value={adminDatabaseUrl} maxLength={2048}
+      autoComplete="new-password" spellCheck="false" required
+      onChange={e=>setAdminDatabaseUrl(e.target.value)}
+      placeholder="postgresql://restore_admin:password@127.0.0.1:5432/postgres"/>
+    </label>
+    <label>Backup recovery phrase
+     <input type="password" value={restorePassphrase} maxLength={1024}
+      autoComplete="new-password" spellCheck="false" required
+      onChange={e=>setRestorePassphrase(e.target.value)}
+      placeholder="Enter the phrase used when the backup was created"/>
+    </label>
+    <div className="backup-hint"><LockKeyhole size={16}/>
+     <span>The maintenance account must be local and able to create a database owned by the existing, non-superuser SMD application account. Credentials are used only for this operation and are not saved.</span>
+    </div>
+    <button className="btn subtle" disabled={restoreWorking||!isAdmin||!restoreSupported}>
+     <RefreshCw size={16}/>{restoreWorking?'Verifying and restoring…':'Choose backup & restore to staging'}
+    </button>
+   </form>
+   {stagedRestore&&<div className="backup-restore-activate">
+    <p>Review the backup source and date before switching the desktop connection to this restored copy.</p>
+    <button className="btn primary" type="button" disabled={restoreWorking||!isAdmin}
+     onClick={activateRestore}>
+     {restoreWorking?'Activating…':'Activate restored copy & restart'}
+    </button>
+   </div>}
+   {!restoreSupported&&<p className="backup-unavailable">Open the packaged Windows desktop application to restore a local backup. Browser preview mode cannot access PostgreSQL.</p>}
+  </section>
   <BackupVerification/>
  </div>;
 }
