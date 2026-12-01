@@ -302,7 +302,7 @@ See `docs/P1_LOCAL_LEDGER_SLICE.md`. This internal slice is not a production fin
 - [ ] Run the real Windows developer installer, schema preflight,
       offline/logout recovery, printer/scale and two-machine validations
 
-The strict release-gate helper has **7/7 isolated tests passing**;
+The strict release-gate helper has **11/11 isolated runner tests passing**;
 the PostgreSQL suites themselves remain UNEXECUTED.
 
 ## Installer entry-point guard and per-file PostgreSQL acceptance (20 November 2026)
@@ -317,8 +317,8 @@ the PostgreSQL suites themselves remain UNEXECUTED.
 - [x] Reject a zero-test file, skipped/cancelled/todo/failed suite,
       missing summary, nonzero process exit, or missing disposable URL
 - [x] Test release-gate logic with **8/8 isolated JavaScript cases**
-- [ ] Execute the seven real PostgreSQL integration suites after applying
-      migrations 001–009 to an empty local `smd_erp_test`; **not done here**
+- [ ] Execute the eight real PostgreSQL integration suites after applying
+      migrations 001–010 to an empty local `smd_erp_test`; **not done here**
 - [ ] Confirm Windows installer smoke tests and actual Supabase Auth/RLS
       two-business isolation; neither has been run as a live acceptance test
 
@@ -340,7 +340,7 @@ cryptographically enforce packaging policy against arbitrary tooling.
       failed preflight, skipped/failing suites and incomplete TAP summaries
 - [x] Validate the gate with 11/11 isolated runner cases and 4/4 isolated
       loopback-probe cases, including the real Node 22 empty-file TAP form
-- [ ] Run all seven integration test files with an actual local PostgreSQL
+- [ ] Run all eight integration test files with an actual local PostgreSQL
       server and review the real queries executed; still NOT completed
 - [ ] Implement persistent, encrypted recovery for unconfirmed Supabase
       logout after an offline Windows shutdown
