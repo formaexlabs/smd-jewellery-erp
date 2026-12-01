@@ -1,0 +1,38 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+
+const source=readFileSync(new URL('../src/main.mjs',import.meta.url),'utf8');
+const bridge=readFileSync(new URL('../src/preload.cjs',import.meta.url),'utf8');
+const backup=readFileSync(new URL('../src/local-postgres-backup.mjs',import.meta.url),'utf8');
+
+test('native backup IPC is bound to the live local administrator and native save dialog',()=>{
+ assert.match(source,/ipcMain\.handle\('smd:backup:create'/);
+ assert.match(source,/const principal=await localPrincipal\(input\?\.localToken\)/);
+ assert.match(source,/if\(principal\.role!=='ADMIN'\)/);
+ assert.match(source,/dialog\.showSaveDialog\(window/);
+ assert.match(source,/createLocalPostgresBackup\(/);
+ assert.match(source,/process\.env\.SMD_TEST_MODE==='1'/);
+ assert.match(bridge,/createLocalBackup:input=>ipcRenderer\.invoke\('smd:backup:create',input\)/);
+});
+test('application exit is deferred while the dump is being encrypted',()=>{
+ assert.match(source,/if\(backupInProgress\)\{\s*e\.preventDefault\(\);quitAfterBackup=true/);
+ assert.match(source,/if\(quitAfterBackup\)\{quitAfterBackup=false;app\.quit\(\);\}/);
+});
+test('pg_dump uses a local-only database URL and never places the password in argv',()=>{
+ assert.match(backup,/validateLocalDatabaseUrl\(databaseUrl\)/);
+ assert.match(backup,/PGPASSWORD:password/);
+ assert.match(backup,/--format=custom/);
+ assert.match(backup,/--no-owner/);
+ assert.match(backup,/--no-acl/);
+ assert.match(backup,/--no-password/);
+ assert.match(backup,/--file=-/);
+ assert.match(backup,/encryptBackupStream\(child\.stdout/);
+ assert.doesNotMatch(backup,/shell:\s*true/);
+ assert.doesNotMatch(backup,/DATABASE_URL:/);
+});
+test('failed pg_dump completion prevents publication and terminates its child process',()=>{
+ assert.match(backup,/validateComplete:\(\)=>completed/);
+ assert.match(backup,/processFailure\|\|error/);
+ assert.match(backup,/child\.kill\(\)/);
+});

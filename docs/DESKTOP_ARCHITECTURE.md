@@ -1,4 +1,4 @@
-# SMD Windows Desktop Architecture — Draft Production Contract
+# SMD Windows Desktop Architecture — Production Contract (Release Gates Open)
 
 ## Product definition
 
@@ -21,7 +21,7 @@ SMD is a **Windows jewellery ERP application**, not a website. The existing Reac
 
 **Business operation:** operator signs in → UI invokes a constrained IPC request → local API validates identity/role and performs one transactional PostgreSQL operation → UI receives structured result. No public website, internet, browser tab, or Vercel deployment is involved.
 
-**Exit:** close API and DB pool. No background worker is promised. A future production-grade local database service and scheduled backup manager require their own independently verified lifecycle and restart strategy.
+**Exit:** close API and DB pool. No background worker is promised. A manual, administrator-only encrypted backup preview exists, but scheduled backup management, retention, restore, and restore verification still require their own independently tested lifecycle and restart strategy.
 
 ## Windows installer and support boundaries
 
@@ -38,7 +38,15 @@ The business transaction engine is currently **single-computer local**. A separa
 5. User accounts, local passwords, secrets, update signatures and database files need Windows security review and ordinary installer support—not instructions to bypass Windows Defender or SmartScreen.
 6. Real Windows installer, offline/power-failure scenarios, multi-operator tests and printer/label workflows must pass before declaring production-ready.
 
-All desktop code here remains on draft PR #29, pending actual Windows integration testing.
+The desktop foundation and organisation-aware login have been merged into `main` as source code. No signed customer installer has been released; actual Windows integration testing and all gates below remain open.
+
+## Manual encrypted local backup preview
+
+The unpackaged and packaged desktop source now includes an **administrator-only manual backup creation preview**. It rechecks the active local ADMIN session in the Electron main process and opens a native Windows save dialog. PostgreSQL `pg_dump` custom-format output is streamed directly into an authenticated encrypted `.smdbackup` container; no plaintext dump file is created on disk.
+
+The versioned `SMDERP01` container uses AES-256-GCM, a fresh 16-byte salt and 12-byte nonce per backup, and scrypt (N=32768, r=8, p=1) to derive its 256-bit key from a user-supplied recovery phrase. The 16-byte GCM authentication tag detects corruption or wrong phrases. The phrase is never persisted by SMD. The encrypted temporary file is flushed before an atomic no-overwrite publish; a failed `pg_dump` exit cannot publish a partial backup. PostgreSQL client tools must be installed and `pg_dump` must be available on PATH.
+
+**This is not yet full disaster recovery.** Restore is not wired into the UI; there is no scheduled backup, retention rotation, external-copy verification, manifest/signature, role/global-object backup, or tested Windows restore drill. A backup must not be treated as recoverable until the restore workflow has been completed and tested against an isolated database. The current feature must not be used as the only copy of important records.
 
 ## Supabase integration boundary (phase 6)
 

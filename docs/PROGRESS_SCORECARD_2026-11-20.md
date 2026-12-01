@@ -294,3 +294,51 @@ PostgreSQL, offline Windows, signed installer, photos, financial
 reconciliation and two-business Supabase staging remain release gates.
 
 **Product completeness estimate: approximately 25%, unchanged.**
+
+## December 1 — Incident investigation and manual encrypted local backup preview
+
+**Recovery inspection (read-only):** the SMD licence-admin Vercel project
+'jewellery-licence-admin' and its last known deployment are no longer
+visible to the connected Vercel team (project and deployment lookups return
+404). The website remains offline as requested; no new project or deployment
+was created. The SMD ERP itself is a native Windows desktop application and
+does not require Vercel.
+
+The public cloud configuration references SMD Supabase project ref
+'uvdsppbrlizdlgsncnvi'. The currently connected Supabase organisation lists
+only Bankverto, and the SMD project is not visible; a direct lookup is denied.
+This does **not** distinguish project deletion from an account/organisation
+change or revoked access. No Supabase SQL, migrations, restore, or replacement
+project creation was attempted. The previous 19 November read-only review
+records that the SMD project had private legacy 'erp' and 'erp_control'
+schemas. Supabase sync is optional and not the local ERP's authoritative DB.
+
+**Manual backup preview added on feature branch**
+'feat/encrypted-local-backup-container':
+
+- Admin-only Electron IPC and a native save dialog; local principal is
+  rechecked in the main process.
+- Local-only 'pg_dump' custom-format stream goes directly into a
+  'SMDERP01' AES-256-GCM container; no plaintext dump file is created.
+- Per-file random salt/nonce, scrypt key derivation, authentication tag,
+  16–1024-byte recovery phrase, no stored phrase, fail-closed producer
+  exit and no-overwrite atomic publication.
+- Test-mode/disposable database guard, application exit deferred while
+  backup runs, and a mobile/desktop admin-only UI entry.
+- Setup screen corrected to require all ten local migrations 001–010.
+
+The 8 backup-container and 5 pg_dump orchestration tests passed in an
+isolated Node 22 test workspace (13/13). A separate source read-back
+assertion pass over current GitHub files passed 15/15. **These are not**
+a full repository test run: no real PostgreSQL backup, restore, React/Vite
+build, Windows/Electron GUI, installer, or power-loss test was executed.
+
+**Still incomplete:** restore to a separate isolated DB, journal/metal/stone
+reconciliation of restored data, scheduled backups, retention, external
+copies, recovery drills, cluster roles/configuration and full Windows
+acceptance. This is a backup-creation preview, not a production disaster
+recovery guarantee.
+
+**Product completeness remains approximately 25%.** The new backup branch
+is not yet merged; the source-only main commits from PR #29 and PR #30
+remain intact. The desktop stays unreleased and no customer data was touched.

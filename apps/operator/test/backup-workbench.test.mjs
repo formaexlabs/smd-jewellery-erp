@@ -1,0 +1,28 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+
+const source=readFileSync(new URL('../src/BackupWorkbench.jsx',import.meta.url),'utf8');
+const app=readFileSync(new URL('../src/main.jsx',import.meta.url),'utf8');
+
+test('local backup screen requires an ADMIN role and the native desktop bridge',()=>{
+ assert.match(source,/const isAdmin=principal\?\.role==='ADMIN'/);
+ assert.match(source,/window\.smdDesktop\.createLocalBackup/);
+ assert.match(source,/if\(!isAdmin\)/);
+ assert.match(source,/localToken:token,passphrase/);
+ assert.match(app,/active==='backups'&&isAdmin\?<BackupWorkbench/);
+ assert.match(app,/\(id==='settings'\|\|id==='backups'\)&&!isAdmin/);
+});
+test('recovery phrase is confirmed, byte-limited, and cleared after IPC completes',()=>{
+ assert.match(source,/new TextEncoder\(\)\.encode\(passphrase\)\.length/);
+ assert.match(source,/byteLength<16\|\|byteLength>1024/);
+ assert.match(source,/passphrase!==confirmation/);
+ assert.match(source,/setPassphrase\(''\);setConfirmation\(''\);/);
+ assert.match(source,/autoComplete="new-password"/);
+});
+test('screen does not claim cloud upload, restore, or scheduling are complete',()=>{
+ assert.match(source,/No stock or accounting data is uploaded to Vercel or Supabase/);
+ assert.match(source,/Restore, scheduled backups, retention rotation and a verified Windows recovery drill remain unfinished/);
+ assert.match(source,/never stores this phrase/);
+ assert.match(source,/[Nn]o backup file was created/);
+});

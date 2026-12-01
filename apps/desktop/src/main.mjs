@@ -6,13 +6,15 @@ import {validateLocalDatabaseUrl,validateDesktopRequest,isLocalAuthTransitionPat
 import {createCloudClient} from './cloud-client.mjs';
 import {createSyncCoordinator} from './sync-coordinator.mjs';
 import {verifyCoreLocalSchema} from './schema-preflight.mjs';
+import {createLocalPostgresBackup} from './local-postgres-backup.mjs';
 
 const here=path.dirname(fileURLToPath(import.meta.url));
 const dev=!app.isPackaged&&process.env.SMD_DESKTOP_DEV==='1';
+const testModeAtBoot=process.env.SMD_TEST_MODE==='1';
 const apiModule=()=>dev?path.resolve(here,'../../api/src/server.mjs'):
   path.join(app.getAppPath(),'api/src/server.mjs');
 let window=null,service=null,message='',closing=false,syncCoordinator=null,syncInitPromise=null;
-let setupInProgress=false,connectedDatabaseUrl=null;
+let setupInProgress=false,connectedDatabaseUrl=null,backupInProgress=false,quitAfterBackup=false;
 let desktopAuthEpoch=0;
 const settingsPath=()=>path.join(app.getPath('userData'),'local-database.v1.json');
 function checkSender(e){
@@ -169,6 +171,45 @@ ipcMain.handle('smd:configure',async(e,connection)=>{
  }catch(err){return {ok:false,error:readableError(err)}}
  finally{setupInProgress=false;}
 });
+ipcMain.handle('smd:backup:create',async(e,input)=>{
+ checkSender(e);
+ if(!service||!connectedDatabaseUrl)
+  throw Error('The local SMD database is not connected');
+ if(backupInProgress)throw Error('A database backup is already in progress');
+ if(testModeAtBoot||process.env.SMD_TEST_MODE==='1'||
+   (process.env.SMD_TEST_DATABASE_URL&&connectedDatabaseUrl===process.env.SMD_TEST_DATABASE_URL))
+  throw Error('Backups are disabled for disposable test databases');
+ const principal=await localPrincipal(input?.localToken);
+ if(principal.role!=='ADMIN')
+  throw Error('Only an organisation administrator can create a database backup');
+ if(typeof input?.passphrase!=='string')
+  throw Error('Enter a separate recovery passphrase');
+ backupInProgress=true;
+ try{
+  const stamp=new Date().toISOString().replace(/[:.]/g,'-');
+  const selection=await dialog.showSaveDialog(window,{
+   title:'Create encrypted SMD database backup',
+   buttonLabel:'Save encrypted backup',
+   defaultPath:path.join(app.getPath('documents'),'SMD-ERP-'+stamp+'.smdbackup'),
+   filters:[{name:'SMD encrypted database backup',extensions:['smdbackup']}],
+   showOverwriteConfirmation:false
+  });
+  if(selection.canceled||!selection.filePath)return {cancelled:true};
+  const saved=await createLocalPostgresBackup({
+   databaseUrl:connectedDatabaseUrl,
+   targetPath:path.extname(selection.filePath).toLowerCase()==='.smdbackup'
+    ?selection.filePath:selection.filePath+'.smdbackup',
+   passphrase:input.passphrase
+  });
+  return {
+   saved:true,filename:path.basename(saved.path),
+   bytes:saved.bytes,sourceBytes:saved.sourceBytes,format:saved.format
+  };
+ }finally{
+  backupInProgress=false;
+  if(quitAfterBackup){quitAfterBackup=false;app.quit();}
+ }
+});
 ipcMain.handle('smd:sync:status',async(e,localToken)=>{
  checkSender(e);
  const local=await localPrincipal(localToken);
@@ -309,6 +350,15 @@ app.whenReady().then(async()=>{
 }).catch(e=>{dialog.showErrorBox('Desktop startup failed',readableError(e));app.quit()});
 app.on('window-all-closed',()=>app.quit());
 app.on('before-quit',e=>{
+ if(backupInProgress){
+  e.preventDefault();quitAfterBackup=true;
+  if(window&&!window.isDestroyed())void dialog.showMessageBox(window,{
+   type:'info',title:'Encrypted backup in progress',
+   message:'SMD will close after the backup finishes.',
+   detail:'The database archive is being streamed and verified. The application will wait before closing.'
+  }).catch(()=>{});
+  return;
+ }
  if(!service||closing)return;
  e.preventDefault();closing=true;
  const old=service;service=null;
