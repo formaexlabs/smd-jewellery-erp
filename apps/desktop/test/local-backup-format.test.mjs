@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import {mkdtemp,readFile,readdir,rm,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
-import {decryptBackupFile,encryptBackupFile,validateBackupPassphrase} from '../src/local-backup-format.mjs';
+import {Readable} from 'node:stream';
+import {decryptBackupFile,encryptBackupFile,encryptBackupStream,validateBackupPassphrase} from '../src/local-backup-format.mjs';
 
 const passphrase='SMD recovery phrase — shop owner keeps this';
 async function fixture(t){
@@ -95,5 +96,28 @@ test('rejects empty input and directory inputs',async t=>{
  await writeFile(f.source,Buffer.alloc(0));
  await assert.rejects(encryptBackupFile(f.source,f.encrypted,passphrase),/empty/);
  await assert.rejects(encryptBackupFile(f.directory,f.encrypted,passphrase),/regular file/);
+ assert.deepEqual(await pendingFiles(f.directory),[]);
+});
+
+
+test('accepts a direct database-dump stream and gates publication on successful producer exit',async t=>{
+ const f=await fixture(t),parts=[Buffer.from('PGDMP'),Buffer.alloc(32768,0x7b)];
+ let verified=false;
+ const saved=await encryptBackupStream(Readable.from(parts),f.encrypted,passphrase,{
+  validateComplete:async()=>{verified=true;}
+ });
+ assert.equal(verified,true);
+ assert.equal(saved.sourceBytes,parts.reduce((sum,x)=>sum+x.length,0));
+ await decryptBackupFile(f.encrypted,f.restored,passphrase);
+ assert.deepEqual(await readFile(f.restored),Buffer.concat(parts));
+});
+test('does not publish a partial database backup when the producer reports failure',async t=>{
+ const f=await fixture(t);
+ await assert.rejects(
+  encryptBackupStream(Readable.from([Buffer.from('partial dump')]),f.encrypted,passphrase,{
+   validateComplete:async()=>{throw Error('pg_dump failed');}
+  }),/pg_dump failed/
+ );
+ await assert.rejects(readFile(f.encrypted),{code:'ENOENT'});
  assert.deepEqual(await pendingFiles(f.directory),[]);
 });
