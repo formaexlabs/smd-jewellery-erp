@@ -44,7 +44,13 @@ Current status: foundation phase. A login and working internal inventory registe
 - [ ] Run `npm run test:desktop` and actual Electron smoke tests in a clean Windows 11 user profile, not only a browser preview
 - [ ] Run `npm run desktop:win` on Windows and verify signed installer install, upgrade, uninstall, rollback and branded taskbar/EXE icon
 - [ ] Package a supported local PostgreSQL provisioning workflow and restricted service account without relying on separate manual SQL instructions
-- [ ] Implement encrypted, integrity-verified, scheduled local backups and restore drills, with explicit customer ownership and offline retention settings
+- [ ] Complete encrypted, integrity-verified, scheduled local backups and restore drills, with explicit customer ownership and offline retention settings (manual encrypted creation preview exists but is not yet accepted for production)
+- [ ] Run the manual `SMDERP01` backup preview on actual Windows + PostgreSQL 16+, verify `pg_dump` compatibility and restore the archive into a separate empty database
+- [ ] Validate migrations 001–010, immutable journal history, exact per-metal and per-stone conservation, operator memberships and schema preflight on the restored database before any connection switch
+- [ ] Prove the current live database remains untouched throughout restore validation; require a separately approved connection switch only after the restored copy passes every check
+- [ ] Test wrong recovery phrase, modified authentication tag, truncated archive, empty dump, failed `pg_dump`, insufficient disk, interrupted process, power loss, existing target, removable volume and cross-Windows-user recovery
+- [ ] Include database roles/permissions, extensions, external media, Windows PostgreSQL service configuration and restore prerequisites in a documented full-system recovery plan
+- [ ] Implement scheduled backup lifecycle, retention rotation, verified off-device copies and recovery phrase/ownership procedures; never store the recovery phrase in SMD
 - [ ] Verify Electron isolation: no Node in renderer, safe IPC allowlist, no external URLs, no HTTP listener, permissions denied and safe encrypted configuration
 - [ ] Verify offline startup and CRUD, power-loss recovery, interrupted transaction rollback, concurrent local operators and negative authentication cases
 - [ ] Decide whether to support on-premise multi-terminal LAN access; current host deliberately rejects remote database connections
