@@ -31,7 +31,8 @@ depends on execution of the disposable PostgreSQL acceptance test.
   duplicate custody conflicts, stored receipt immutability, tenant
   separation, concurrent return conflict, a deterministic two-transaction
   same-item issue race (both wait on the locked stock row; exactly one voucher
-  and reservation may commit), and checks for accidental INR journal
+  and reservation may commit), non-GOOD return rejection (the item stays
+  outstanding until QC exists), and checks for accidental INR journal
   creation. **The test is authored but NOT executed.**
 - \`scripts/provision-disposable-postgres.mjs\` applies migrations
   001–010 to an explicitly opted-in empty, local \`smd_erp_test\`.
