@@ -54,3 +54,69 @@ verifyForm.addEventListener('submit',async e=>{
   verifySubmit.disabled=false;
  }
 });
+
+const restoreForm=document.getElementById('restore-stage-form');
+const restoreAdmin=document.getElementById('restore-admin-url');
+const restoreApp=document.getElementById('restore-app-url');
+const restorePhrase=document.getElementById('restore-passphrase');
+const restoreSubmit=document.getElementById('restore-stage-submit');
+const restoreStatus=document.getElementById('restore-stage-status');
+const restoreActivate=document.getElementById('restore-activate');
+let stagedRestoreAvailable=false;
+function reportRestore(message,isError=false){
+ restoreStatus.textContent=message;
+ restoreStatus.classList.toggle('error',isError);
+}
+window.smdDesktop.pendingLocalRestore().then(result=>{
+ if(result?.available){
+  stagedRestoreAvailable=true;
+  restoreActivate.hidden=false;
+  reportRestore('A verified staging database is waiting: '+result.databaseName+
+   '. Review the backup and activate this copy when ready.');
+ }
+}).catch(error=>reportRestore(error?.message||'Saved restore details could not be read.',true));
+restoreForm.addEventListener('submit',async event=>{
+ event.preventDefault();
+ const adminDatabaseUrl=restoreAdmin.value;
+ const applicationDatabaseUrl=restoreApp.value;
+ const passphrase=restorePhrase.value;
+ const bytes=new TextEncoder().encode(passphrase).length;
+ if(bytes<16||bytes>1024){
+  reportRestore('Enter the 16–1024 byte recovery phrase used for this backup.',true);
+  return;
+ }
+ restoreSubmit.disabled=true;
+ reportRestore('Verifying the encrypted archive and restoring into a separate staging database…');
+ try{
+  const result=await window.smdDesktop.restoreLocalBackup({
+   adminDatabaseUrl,applicationDatabaseUrl,passphrase
+  });
+  if(result?.cancelled){
+   reportRestore('Restore cancelled. No staging database was created.');
+  }else if(result?.staged===true){
+   stagedRestoreAvailable=true;
+   restoreActivate.hidden=false;
+   reportRestore('Verified staging database '+result.databaseName+
+    '. Required SMD tables and custody guards passed. No existing database was overwritten.');
+  }else throw Error('The desktop did not confirm a verified staging restore.');
+ }catch(error){
+  reportRestore(error?.message||'The backup could not be restored into staging.',true);
+ }finally{
+  restoreAdmin.value='';restoreApp.value='';restorePhrase.value='';
+  restoreSubmit.disabled=false;
+ }
+});
+restoreActivate.addEventListener('click',async()=>{
+ if(!stagedRestoreAvailable)return;
+ restoreActivate.disabled=true;
+ reportRestore('Rechecking the staging schema and saving the recovered database connection…');
+ try{
+  const result=await window.smdDesktop.activateLocalRestore({});
+  if(result?.activated!==true)throw Error('The desktop did not confirm database activation.');
+  reportRestore('Restored database activated. SMD is restarting to open the recovered workspace.');
+  await window.smdDesktop.restartAfterRestore();
+ }catch(error){
+  reportRestore(error?.message||'The restored database could not be activated.',true);
+  restoreActivate.disabled=false;
+ }
+});
