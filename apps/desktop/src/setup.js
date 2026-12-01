@@ -185,7 +185,7 @@ restoreDiscard.addEventListener('click',async()=>{
  }catch(error){
   reportRestore(error?.message||'The staging database could not be discarded.',true);
   restoreDiscard.disabled=!restoreDiscardAck.checked||!restoreAdmin.value.trim();
- }finally{restoreAdmin.value='';}
+ }finally{restoreAdmin.value='';restoreDiscard.disabled=true;}
 });
 restoreAck.addEventListener('change',()=>{restoreActivate.disabled=!restoreAck.checked;});
 restoreActivate.addEventListener('click',async()=>{
