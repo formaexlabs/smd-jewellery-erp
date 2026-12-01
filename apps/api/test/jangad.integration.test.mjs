@@ -70,7 +70,7 @@ if(!url){
   actorId:x.actor,condition:'GOOD',
   note:'Good condition verified synthetic custody return',...extra
  });
- test('Jangad: 50 issued, 45 returned, 5 outstanding, no sale, tenant isolation and immutable reservations',async()=>{
+ test('Jangad: 50 issued, 45 returned, 5 outstanding, tenant isolation, immutable reservations and concurrent issue serialization',async()=>{
   try{
    assert.equal((await db.query('SELECT current_database() AS name')).rows[0].name,'smd_erp_test');
    const r=await db.query("SELECT to_regclass('public.smd_jangad_vouchers') AS vouchers,"+
@@ -78,6 +78,67 @@ if(!url){
    assert.ok(r.rows[0].vouchers&&r.rows[0].returns,
     'Apply local-only migration 010 to disposable PostgreSQL first');
    const a=await createBusiness(),b=await createBusiness();
+   // Two independent issue transactions must serialize on the same physical
+   // inventory row. Hold the row first so both attempts are demonstrably
+   // blocked before either is allowed to proceed.
+   const raceBusiness=await createBusiness();
+   const contested=await item(raceBusiness,999);
+   const raceCommands=[
+    issue(raceBusiness,[contested]),
+    issue(raceBusiness,[contested])
+   ];
+   const blocker=await db.connect(),raceAttempts=[];
+   try{
+    await blocker.query('BEGIN');
+    await blocker.query(
+     'SELECT id FROM inventory_items WHERE organisation_id=$1 AND id=$2 FOR UPDATE',
+     [raceBusiness.org,contested.id]);
+    raceAttempts.push(issueIsolatedJangad({
+     db,principal:raceBusiness.principal,command:raceCommands[0]}));
+    raceAttempts.push(issueIsolatedJangad({
+     db,principal:raceBusiness.principal,command:raceCommands[1]}));
+    const deadline=Date.now()+5000;
+    let waiting=0;
+    while(Date.now()<deadline){
+     const blocked=await db.query(
+      "SELECT count(*)::int AS n FROM pg_stat_activity "+
+      "WHERE datname=current_database() AND wait_event_type='Lock' "+
+      "AND query LIKE 'SELECT id,tag_code,row_version,status FROM inventory_items%'");
+     waiting=Number(blocked.rows[0]?.n||0);
+     if(waiting===2)break;
+     await new Promise(resolve=>setTimeout(resolve,25));
+    }
+    assert.equal(waiting,2,
+     'Both same-item issue transactions must be waiting on the held stock row');
+    await blocker.query('COMMIT');
+    const outcomes=await Promise.allSettled(raceAttempts);
+    assert.equal(outcomes.filter(x=>x.status==='fulfilled').length,1,
+     'Exactly one concurrent issue may reserve a tagged item');
+    assert.equal(outcomes.filter(x=>x.status==='rejected').length,1,
+     'The losing issue must fail after the stock row version changes');
+    const winner=outcomes.find(x=>x.status==='fulfilled').value;
+    assert.equal(winner.issued,1);
+    const activeRace=await db.query(
+     'SELECT count(*)::int AS n FROM smd_jangad_active_items '+
+     'WHERE organisation_id=$1 AND item_id=$2',
+     [raceBusiness.org,contested.id]);
+    assert.equal(activeRace.rows[0].n,1,
+     'Only one durable active custody reservation may exist');
+    const voucherRace=await db.query(
+     'SELECT count(*)::int AS n FROM smd_jangad_vouchers '+
+     'WHERE organisation_id=$1 AND sealed=true',[raceBusiness.org]);
+    assert.equal(voucherRace.rows[0].n,1,
+     'The losing transaction must not leave an orphan voucher');
+    const versionRace=await db.query(
+     'SELECT row_version FROM inventory_items WHERE organisation_id=$1 AND id=$2',
+     [raceBusiness.org,contested.id]);
+    assert.equal(Number(versionRace.rows[0].row_version),Number(contested.row_version)+1,
+     'The winning issue must increment the stock version exactly once');
+   }finally{
+    await blocker.query('ROLLBACK').catch(()=>{});
+    blocker.release();
+    if(raceAttempts.length)await Promise.allSettled(raceAttempts);
+   }
    // Direct SQL must not create a fake sealed voucher without any
    // source-checked reserved pieces (pre-sealed INSERT bypass).
    await assert.rejects(db.query(
