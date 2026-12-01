@@ -10,6 +10,7 @@ import {createLocalPostgresBackup} from './local-postgres-backup.mjs';
 
 const here=path.dirname(fileURLToPath(import.meta.url));
 const dev=!app.isPackaged&&process.env.SMD_DESKTOP_DEV==='1';
+const testModeAtBoot=process.env.SMD_TEST_MODE==='1';
 const apiModule=()=>dev?path.resolve(here,'../../api/src/server.mjs'):
   path.join(app.getAppPath(),'api/src/server.mjs');
 let window=null,service=null,message='',closing=false,syncCoordinator=null,syncInitPromise=null;
@@ -175,8 +176,9 @@ ipcMain.handle('smd:backup:create',async(e,input)=>{
  if(!service||!connectedDatabaseUrl)
   throw Error('The local SMD database is not connected');
  if(backupInProgress)throw Error('A database backup is already in progress');
- if(process.env.SMD_TEST_MODE==='1')
-  throw Error('Backups are disabled in test mode');
+ if(testModeAtBoot||process.env.SMD_TEST_MODE==='1'||
+   (process.env.SMD_TEST_DATABASE_URL&&connectedDatabaseUrl===process.env.SMD_TEST_DATABASE_URL))
+  throw Error('Backups are disabled for disposable test databases');
  const principal=await localPrincipal(input?.localToken);
  if(principal.role!=='ADMIN')
   throw Error('Only an organisation administrator can create a database backup');
