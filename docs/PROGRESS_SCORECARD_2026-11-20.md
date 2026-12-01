@@ -295,7 +295,7 @@ reconciliation and two-business Supabase staging remain release gates.
 
 **Product completeness estimate: approximately 25%, unchanged.**
 
-## December 1 — Incident investigation and manual encrypted local backup preview
+## December 1 — Incident investigation and encrypted local backup/recovery preview
 
 **Recovery inspection (read-only):** the SMD licence-admin Vercel project
 'jewellery-licence-admin' and its last known deployment are no longer
@@ -314,7 +314,7 @@ records that the SMD project had private legacy 'erp' and 'erp_control'
 schemas. Supabase sync is optional and not the local ERP's authoritative DB.
 
 **Manual backup preview added on feature branch**
-'feat/encrypted-local-backup-container':
+'feat/verify-encrypted-backups':
 
 - Admin-only Electron IPC and a native save dialog; local principal is
   rechecked in the main process.
@@ -326,17 +326,22 @@ schemas. Supabase sync is optional and not the local ERP's authoritative DB.
 - Test-mode/disposable database guard, application exit deferred while
   backup runs, and a mobile/desktop admin-only UI entry.
 - Setup screen corrected to require all ten local migrations 001–010.
+- A read-only archive verifier streams decryption into `pg_restore --list`;
+  it checks the GCM tag and archive table of contents without any database
+  connection or writes. It is available from first-run setup and sign-in,
+  including when the local business database is unavailable.
 
-The 8 backup-container and 5 pg_dump orchestration tests passed in an
-isolated Node 22 test workspace (13/13). A separate source read-back
-assertion pass over current GitHub files passed 15/15. **These are not**
-a full repository test run: no real PostgreSQL backup, restore, React/Vite
-build, Windows/Electron GUI, installer, or power-loss test was executed.
+The 10 encrypted-container and 9 pg_dump/pg_restore verification tests passed
+in an isolated Node 22 test workspace (19/19). A separate source read-back
+assertion pass over current GitHub files passed 11/11, and 9/9 JavaScript
+modules/test files passed syntax parsing. **These are not** a full repository
+test run: no real PostgreSQL backup/restore, React/Vite build, Windows/Electron
+GUI, installer, or power-loss test was executed.
 
 **Still incomplete:** restore to a separate isolated DB, journal/metal/stone
 reconciliation of restored data, scheduled backups, retention, external
 copies, recovery drills, cluster roles/configuration and full Windows
-acceptance. This is a backup-creation preview, not a production disaster
+acceptance. This is a backup-creation and read-only verification preview, not a production disaster
 recovery guarantee.
 
 **Product completeness remains approximately 25%.** The new backup branch

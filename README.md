@@ -23,9 +23,9 @@ The customer-facing product is **SMD Jewellery ERP for Windows**. The React oper
 
 ### Manual encrypted backup preview
 
-An organisation administrator can open **Local backups** in the desktop UI and create an encrypted PostgreSQL custom-format backup. The dump is streamed from local `pg_dump` into an AES-256-GCM container using a separate recovery phrase; the phrase is not stored. This preview requires PostgreSQL client tools with `pg_dump` on PATH.
+An organisation administrator can open **Local backups** in the desktop UI and create an encrypted PostgreSQL custom-format backup. The dump is streamed from local `pg_dump` into an AES-256-GCM container using a separate recovery phrase; the phrase is not stored. A read-only verifier is also available from first-run setup and sign-in, even without a local database connection; it uses `pg_restore --list` to verify the archive structure without restoring anything. These previews require PostgreSQL client tools with `pg_dump` and `pg_restore` on PATH.
 
-**Creation only:** no restore workflow, schedule, retention rotation or verified Windows recovery drill is available yet. Do not delete the working database or rely on a backup as the only copy until a restore has been completed and tested. See `docs/LOCAL_BACKUP_PREVIEW.md`.
+**Recovery preview only:** an encrypted backup can now be checked offline from first-run setup or sign-in using the read-only archive verifier. It does not restore data. No restore workflow, schedule, retention rotation or verified Windows recovery drill is available yet. Do not delete the working database or rely on a backup as the only copy until a restore has been completed and tested. See `docs/LOCAL_BACKUP_PREVIEW.md`.
 
 See `docs/DESKTOP_ARCHITECTURE.md` for the explicit desktop security and release contract.
 

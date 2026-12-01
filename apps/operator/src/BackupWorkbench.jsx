@@ -113,5 +113,69 @@ export default function BackupWorkbench({token,principal}){
     </div>
    </aside>
   </div>
+  <BackupVerification/>
  </div>;
+}
+
+export function BackupVerification({compact=false}){
+ const [passphrase,setPassphrase]=useState('');
+ const [working,setWorking]=useState(false);
+ const [error,setError]=useState('');
+ const [notice,setNotice]=useState('');
+ const [result,setResult]=useState(null);
+ const supported=typeof window!=='undefined'&&
+  typeof window.smdDesktop?.verifyLocalBackup==='function';
+
+ async function verify(event){
+  event.preventDefault();
+  if(working)return;
+  setError('');setNotice('');setResult(null);
+  const byteLength=new TextEncoder().encode(passphrase).length;
+  if(byteLength<16||byteLength>1024){
+   setError('Use the recovery phrase from 16 to 1024 UTF-8 bytes.');return;
+  }
+  if(!supported){setError('The native Windows backup verifier is unavailable.');return;}
+  setWorking(true);
+  try{
+   const response=await window.smdDesktop.verifyLocalBackup({passphrase});
+   if(response?.cancelled){
+    setNotice('Verification cancelled. No database was changed.');
+   }else if(response?.verified===true){
+    setResult(response);
+    setNotice('Encrypted file and PostgreSQL archive structure verified. Nothing was restored.');
+   }else throw Error('The desktop did not confirm archive verification.');
+  }catch(e){setError(e?.message||'The encrypted backup could not be verified.');}
+  finally{setPassphrase('');setWorking(false);}
+ }
+
+ return <section className={'panel backup-verify '+(compact?'compact':'')}>
+  <div className="backup-panel-heading">
+   <div className="backup-icon"><ShieldCheck size={22}/></div>
+   <div><span className="eyebrow">READ-ONLY RECOVERY CHECK</span><h3>Verify an existing backup</h3></div>
+  </div>
+  <p className="backup-description">
+   Available from first-run setup and before sign-in. SMD decrypts the selected file directly into
+   PostgreSQL's read-only archive-list command. It verifies the recovery
+   phrase, authentication tag and archive contents without connecting to
+   or changing a database.
+  </p>
+  {error&&<div className="backup-message error" role="alert">{error}</div>}
+  {notice&&<div className="backup-message notice" role="status">{notice}</div>}
+  {result&&<div className="backup-saved">
+   <CheckCircle2 size={18}/>
+   <div><strong>{result.filename}</strong><span>{result.entries} archive entries · {formatBytes(result.sourceBytes)} verified</span></div>
+  </div>}
+  <form className="backup-verify-form" onSubmit={verify}>
+   <label>Recovery phrase
+    <input type="password" value={passphrase} maxLength={1024}
+     autoComplete="new-password" spellCheck="false" required
+     onChange={e=>setPassphrase(e.target.value)}
+     placeholder="Enter the backup recovery phrase"/>
+   </label>
+   <button className="btn subtle" disabled={working||!supported}>
+    <ShieldCheck size={16}/>{working?'Verifying archive…':'Choose backup & verify'}
+   </button>
+  </form>
+  {!supported&&<p className="backup-unavailable">Open the Windows desktop application. Browser preview mode cannot inspect local backup files.</p>}
+ </section>;
 }

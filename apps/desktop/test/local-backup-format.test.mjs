@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import {mkdtemp,readFile,readdir,rm,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
-import {Readable} from 'node:stream';
-import {decryptBackupFile,encryptBackupFile,encryptBackupStream,validateBackupPassphrase} from '../src/local-backup-format.mjs';
+import {Readable,Writable} from 'node:stream';
+import {decryptBackupFile,decryptBackupStream,encryptBackupFile,encryptBackupStream,validateBackupPassphrase} from '../src/local-backup-format.mjs';
 
 const passphrase='SMD recovery phrase — shop owner keeps this';
 async function fixture(t){
@@ -119,5 +119,35 @@ test('does not publish a partial database backup when the producer reports failu
   }),/pg_dump failed/
  );
  await assert.rejects(readFile(f.encrypted),{code:'ENOENT'});
+ assert.deepEqual(await pendingFiles(f.directory),[]);
+});
+
+test('decrypts an encrypted archive directly into a read-only verification stream',async t=>{
+ const f=await fixture(t),input=Buffer.from('PGDMP\u0000verification stream payload');
+ await writeFile(f.source,input);
+ await encryptBackupFile(f.source,f.encrypted,passphrase);
+ const chunks=[];let checked=false;
+ const sink=new Writable({write(chunk,encoding,callback){chunks.push(Buffer.from(chunk));callback();}});
+ const result=await decryptBackupStream(f.encrypted,passphrase,sink,{
+  validateComplete:async()=>{checked=true;}
+ });
+ assert.equal(checked,true);
+ assert.equal(result.format,'SMDERP01');
+ assert.equal(result.sourceBytes,input.length);
+ assert.deepEqual(Buffer.concat(chunks),input);
+ assert.deepEqual(await pendingFiles(f.directory),[]);
+});
+test('tampered encrypted stream fails authentication before verifier completion',async t=>{
+ const f=await fixture(t);
+ await writeFile(f.source,Buffer.alloc(4096,0x31));
+ await encryptBackupFile(f.source,f.encrypted,passphrase);
+ const sealed=await readFile(f.encrypted);sealed[sealed.length-1]^=0x01;
+ const damaged=path.join(f.directory,'damaged.smdbackup');await writeFile(damaged,sealed);
+ const sink=new Writable({write(chunk,encoding,callback){callback();}});
+ let checked=false;
+ await assert.rejects(decryptBackupStream(damaged,passphrase,sink,{
+  validateComplete:async()=>{checked=true;}
+ }),/authenticate|Unsupported state/i);
+ assert.equal(checked,false);
  assert.deepEqual(await pendingFiles(f.directory),[]);
 });

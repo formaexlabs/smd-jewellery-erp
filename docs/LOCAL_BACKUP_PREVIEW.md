@@ -33,7 +33,7 @@ The encrypted temporary file is flushed before it is atomically published withou
 
 - PostgreSQL client tools must be installed and a compatible `pg_dump` executable must be available on PATH.
 - The dump is a single-database archive. It does not include cluster-wide roles, external files outside PostgreSQL, Windows service configuration, or future media stored outside the database.
-- The current implementation does **not** restore a database.
+- A read-only archive verifier is available from both the first-run setup screen and the sign-in screen, even when no local database is connected. It streams authenticated decryption into `pg_restore --list` through stdin, checks the PostgreSQL archive table of contents, and never connects to or modifies a database. This verifies the file and archive structure only; it does **not** restore a database or prove that all business records can be reconciled after restore.
 - There is no scheduled backup service, retention rotation, off-device copy verification, signed manifest, backup catalogue, or automated recovery test.
 - No production Windows build or real PostgreSQL backup has been run from this environment.
 
