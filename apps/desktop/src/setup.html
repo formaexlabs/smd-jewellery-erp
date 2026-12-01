@@ -27,6 +27,7 @@ label{display:block;color:#425f70;font-size:12px;font-weight:680;margin-bottom:1
 .status{background:#edf4f8;border:1px solid #dfe9f0;color:#40677d;padding:13px 15px;border-radius:12px;font-size:12px;margin:12px 0;line-height:1.5}
 .status.error{background:#fff4f1;border-color:#f0d5cd;color:#9e5544}
 @media(max-width:600px){body{padding:12px}.content{padding:25px 20px}.brand{padding:18px 20px}.steps{grid-template-columns:1fr}}
+.backup-recovery{margin-top:30px;padding-top:24px;border-top:1px solid #e6ecf0}.backup-recovery h2{font-size:20px;letter-spacing:-.035em;margin:10px 0}.backup-recovery p{margin-bottom:16px}.backup-recovery .field{margin-bottom:8px}.backup-recovery .submit{margin-top:6px}.backup-recovery .status{margin-top:14px}
 </style></head><body>
 <main class="shell">
  <header class="brand"><img src="../../operator/public/smd-logo.png" alt="SMD approved logo"><small>WINDOWS DESKTOP ERP</small></header>
@@ -46,6 +47,17 @@ label{display:block;color:#425f70;font-size:12px;font-weight:680;margin-bottom:1
    <button class="submit" id="submit" type="submit">Connect local database</button>
   </form>
   <div class="note" id="instructions">Your connection secret is encrypted using the Windows account's credential protection before being stored locally. No remote database or public ERP service is configured.</div>
+  <section class="backup-recovery" aria-labelledby="backup-recovery-title">
+   <span class="eyebrow">OFFLINE RECOVERY</span>
+   <h2 id="backup-recovery-title">Verify an existing encrypted backup.</h2>
+   <p>This read-only check works without connecting to a database. It verifies the recovery phrase, file integrity and PostgreSQL archive structure; it does not restore or change any data.</p>
+   <form id="backup-verify-form" autocomplete="off">
+    <label for="backup-recovery-phrase">Backup recovery phrase</label>
+    <div class="field"><input id="backup-recovery-phrase" type="password" spellcheck="false" autocomplete="new-password" required placeholder="Enter the phrase used when the backup was created"></div>
+    <button class="submit" id="backup-verify-submit" type="submit">Choose backup & verify</button>
+   </form>
+   <div class="status" id="backup-verify-status" role="status">No database connection is needed for this check. PostgreSQL client tools must be installed.</div>
+  </section>
  </section>
 </main>
 <script src="./setup.js"></script>
