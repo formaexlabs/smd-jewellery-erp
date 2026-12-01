@@ -1,6 +1,6 @@
 # Manual encrypted local backup preview
 
-**Status:** source implementation added on the development branch; not yet accepted as a production recovery system.
+**Status:** backup creation and read-only archive verification are merged into `main`; neither is yet accepted as a production recovery system.
 
 ## What is implemented
 
