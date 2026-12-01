@@ -7,6 +7,8 @@ contextBridge.exposeInMainWorld('smdDesktop',Object.freeze({
  restoreLocalBackup:input=>ipcRenderer.invoke('smd:backup:restore-stage',input),
  pendingLocalRestore:()=>ipcRenderer.invoke('smd:backup:restore-pending'),
  activateLocalRestore:input=>ipcRenderer.invoke('smd:backup:restore-activate',input),
+ pendingPreviousDatabase:()=>ipcRenderer.invoke('smd:backup:restore-previous'),
+ rollbackPreviousDatabase:input=>ipcRenderer.invoke('smd:backup:restore-rollback',input),
  restartAfterRestore:()=>ipcRenderer.invoke('smd:backup:restore-restart'),
  configure:url=>ipcRenderer.invoke('smd:configure',url),
  status:()=>ipcRenderer.invoke('smd:status'),
