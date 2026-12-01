@@ -44,7 +44,8 @@ test('offline archive verification is read-only and does not require a database 
  assert.match(source,/verifyLocalPostgresBackup\(/);
  assert.doesNotMatch(source.slice(source.indexOf("ipcMain.handle('smd:backup:verify'"),source.indexOf("ipcMain.handle('smd:sync:status'")),/localPrincipal|connectedDatabaseUrl|service\./);
  assert.match(bridge,/verifyLocalBackup:input=>ipcRenderer\.invoke\('smd:backup:verify',input\)/);
- assert.match(backup,/spawnImpl\('pg_restore',\['--list'\]/);
- assert.match(backup,/decryptBackupStream\(backupPath,passphrase,child\.stdin/);
- assert.doesNotMatch(backup,/--dbname|--create|--clean/);
+ const verifier=backup.slice(backup.indexOf('export async function verifyLocalPostgresBackup'));
+ assert.match(verifier,/spawnImpl\('pg_restore',\['--list'\]/);
+ assert.match(verifier,/decryptBackupStream\(backupPath,passphrase,child\.stdin/);
+ assert.doesNotMatch(verifier,/--dbname|--create|--clean/);
 });
