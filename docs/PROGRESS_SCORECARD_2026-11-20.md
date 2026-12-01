@@ -344,6 +344,11 @@ copies, recovery drills, cluster roles/configuration and full Windows
 acceptance. This is a backup-creation and read-only verification preview, not a production disaster
 recovery guarantee.
 
-**Product completeness remains approximately 25%.** The new backup branch
-is not yet merged; the source-only main commits from PR #29 and PR #30
-remain intact. The desktop stays unreleased and no customer data was touched.
+**Product completeness remains approximately 25%.** Backup creation
+was source-only squash-merged in PR #31 (commit
+`d71bdba2d9d4d13db3f7e3eb72dd2efe9dc81f4d`); offline archive verification
+was source-only squash-merged in PR #32 (commit
+`9f7f081f28388ab6c49ac2e62704c6dfb36e4309`). A real disposable PostgreSQL
+round-trip acceptance test is now being added on branch
+`test/local-postgres-backup-restore-acceptance`; it has not been run against
+a real database. The desktop stays unreleased and no customer data was touched.
