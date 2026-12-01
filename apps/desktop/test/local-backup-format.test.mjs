@@ -68,7 +68,9 @@ test('ciphertext tampering is detected by the GCM authentication tag',async t=>{
 test('rejects invalid headers and truncated encrypted containers before publication',async t=>{
  const f=await fixture(t);
  await writeFile(f.source,Buffer.from('source archive'));
- await writeFile(f.encrypted,Buffer.from('not-an-smd-backup-file'));
+ const invalidHeader=Buffer.alloc(64,0x21);
+ Buffer.from('NOTSMD01').copy(invalidHeader);
+ await writeFile(f.encrypted,invalidHeader);
  await assert.rejects(decryptBackupFile(f.encrypted,f.restored,passphrase),/Unsupported SMD backup format/);
  await writeFile(f.encrypted,Buffer.from('SMDERP01'));
  await assert.rejects(decryptBackupFile(f.encrypted,f.restored,passphrase),/truncated or invalid/);
