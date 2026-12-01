@@ -25,6 +25,7 @@ export default function BackupWorkbench({token,principal}){
  const [restoreError,setRestoreError]=useState('');
  const [restoreNotice,setRestoreNotice]=useState('');
  const [stagedRestore,setStagedRestore]=useState(null);
+ const [restoreAcknowledged,setRestoreAcknowledged]=useState(false);
  const restoreSupported=typeof window!=='undefined'&&
   typeof window.smdDesktop?.restoreLocalBackup==='function';
  const supported=typeof window!=='undefined'&&
@@ -72,7 +73,7 @@ export default function BackupWorkbench({token,principal}){
  async function stageRestore(event){
   event.preventDefault();
   if(restoreWorking)return;
-  setRestoreError('');setRestoreNotice('');
+  setRestoreError('');setRestoreNotice('');setRestoreAcknowledged(false);
   if(!isAdmin){setRestoreError('Only a local organisation administrator can restore a database.');return;}
   if(!restoreSupported){setRestoreError('The native Windows restore service is unavailable.');return;}
   const byteLength=new TextEncoder().encode(restorePassphrase).length;
@@ -90,7 +91,7 @@ export default function BackupWorkbench({token,principal}){
    if(result?.cancelled){
     setRestoreNotice('Restore cancelled. No staging database was created.');
    }else if(result?.staged===true&&typeof result.databaseName==='string'){
-    setStagedRestore(result);
+    setStagedRestore(result);setRestoreAcknowledged(false);
     setRestoreNotice('Backup restored into a separate staging database. Required SMD schema guards passed. Your current database has not been changed.');
    }else throw Error('The desktop did not confirm a verified staging restore.');
   }catch(error){setRestoreError(error?.message||'The backup could not be restored into staging.');}
@@ -99,10 +100,11 @@ export default function BackupWorkbench({token,principal}){
  async function activateRestore(){
   if(restoreWorking||!stagedRestore)return;
   setRestoreError('');setRestoreNotice('');
+  if(!restoreAcknowledged){setRestoreError('Acknowledge that schema checks are not full business-ledger validation before activation.');return;}
   if(!isAdmin){setRestoreError('Only a local organisation administrator can activate a restored database.');return;}
   setRestoreWorking(true);
   try{
-   const result=await window.smdDesktop.activateLocalRestore({localToken:token});
+   const result=await window.smdDesktop.activateLocalRestore({localToken:token,acknowledgedSchemaOnly:true});
    if(result?.activated!==true)throw Error('The desktop did not confirm database activation.');
    setRestoreNotice('The restored database is now the saved local connection. SMD will restart to open it.');
    await window.smdDesktop.restartAfterRestore();
@@ -210,9 +212,14 @@ export default function BackupWorkbench({token,principal}){
      <RefreshCw size={16}/>{restoreWorking?'Verifying and restoring…':'Choose backup & restore to staging'}
     </button>
    </form>
+   {stagedRestore&&<label className="backup-restore-ack">
+    <input type="checkbox" checked={restoreAcknowledged}
+     onChange={event=>setRestoreAcknowledged(event.target.checked)}/>
+    <span>I understand this preflight checks required tables and custody guards only. Full metal, stone, journal and cross-module ledger reconciliation is still required before live business use.</span>
+   </label>}
    {stagedRestore&&<div className="backup-restore-activate">
     <p>Review the backup source and date before switching the desktop connection to this restored copy.</p>
-    <button className="btn primary" type="button" disabled={restoreWorking||!isAdmin}
+    <button className="btn primary" type="button" disabled={restoreWorking||!isAdmin||!restoreAcknowledged}
      onClick={activateRestore}>
      {restoreWorking?'Activating…':'Activate restored copy & restart'}
     </button>
