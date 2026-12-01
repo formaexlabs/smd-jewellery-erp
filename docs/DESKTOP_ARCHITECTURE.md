@@ -21,7 +21,7 @@ SMD is a **Windows jewellery ERP application**, not a website. The existing Reac
 
 **Business operation:** operator signs in → UI invokes a constrained IPC request → local API validates identity/role and performs one transactional PostgreSQL operation → UI receives structured result. No public website, internet, browser tab, or Vercel deployment is involved.
 
-**Exit:** close API and DB pool. No background worker is promised. A manual, administrator-only encrypted backup preview exists, but scheduled backup management, retention, restore, and restore verification still require their own independently tested lifecycle and restart strategy.
+**Exit:** close API and DB pool. No background worker is promised. Manual encrypted backup creation, offline archive verification, and a source-level non-destructive restore-to-staging flow exist. The restore uses a separate local maintenance account and a non-superuser application role, creates a fresh staging database, checks the required SMD schema/custody guards, and requires an administrator activation/restart. It retains the previous connection in Windows-protected storage for schema-checked rollback, and unused staging copies can be discarded only after generated-name, app-role owner and maintenance-permission checks; the active database is refused. Real Windows/PostgreSQL restore drills, full ledger reconciliation, scheduled backup management and retention still require independent acceptance.
 
 ## Windows installer and support boundaries
 
@@ -46,7 +46,7 @@ The unpackaged and packaged desktop source now includes an **administrator-only 
 
 The versioned `SMDERP01` container uses AES-256-GCM, a fresh 16-byte salt and 12-byte nonce per backup, and scrypt (N=32768, r=8, p=1) to derive its 256-bit key from a user-supplied recovery phrase. The 16-byte GCM authentication tag detects corruption or wrong phrases. The phrase is never persisted by SMD. The encrypted temporary file is flushed before an atomic no-overwrite publish; a failed `pg_dump` exit cannot publish a partial backup. PostgreSQL client tools must be installed and `pg_dump` must be available on PATH.
 
-**This is not yet full disaster recovery.** A read-only verifier is available from first-run setup and sign-in; it authenticates the encrypted file and checks the PostgreSQL archive table of contents with `pg_restore --list`, without connecting to a database. It does not restore records. Restore is not wired into the UI; there is no scheduled backup, retention rotation, external-copy verification, manifest/signature, role/global-object backup, or tested Windows restore drill. A backup must not be treated as recoverable until the restore workflow has been completed and tested against an isolated database. The current feature must not be used as the only copy of important records.
+**This is not yet full disaster recovery.** The read-only verifier checks the archive; the restore workbench can now restore into a new `smd_restore_stage_*` database and perform required schema/custody preflight before an explicit administrator activation/restart. It never targets the existing database and does not use `--clean` or `--create`. It does not yet validate all business ledger totals, record hashes or cross-module reconciliation. There is no scheduled backup, retention rotation, external-copy verification, manifest/signature, role/global-object backup, or tested Windows restore drill. The current feature must not be used as the only copy of important records.
 
 ## Supabase integration boundary (phase 6)
 

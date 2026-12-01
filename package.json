@@ -27,6 +27,7 @@
     "verify:staging:readonly": "node cloud/tests/staging-readonly.mjs",
     "db:test:provision": "node scripts/provision-disposable-postgres.mjs",
     "test:postgres:acceptance": "node scripts/verify-postgres-acceptance.mjs",
-    "test:backup:postgres": "node --test apps/api/test/local-backup-restore.acceptance.test.mjs"
+    "test:backup:postgres": "node --test apps/api/test/local-backup-restore.acceptance.test.mjs",
+    "test:backup:restore:postgres": "node --test apps/desktop/test/local-postgres-restore.acceptance.test.mjs"
   }
 }

@@ -28,6 +28,8 @@ label{display:block;color:#425f70;font-size:12px;font-weight:680;margin-bottom:1
 .status.error{background:#fff4f1;border-color:#f0d5cd;color:#9e5544}
 @media(max-width:600px){body{padding:12px}.content{padding:25px 20px}.brand{padding:18px 20px}.steps{grid-template-columns:1fr}}
 .backup-recovery{margin-top:30px;padding-top:24px;border-top:1px solid #e6ecf0}.backup-recovery h2{font-size:20px;letter-spacing:-.035em;margin:10px 0}.backup-recovery p{margin-bottom:16px}.backup-recovery .field{margin-bottom:8px}.backup-recovery .submit{margin-top:6px}.backup-recovery .status{margin-top:14px}
+.restore-ack{display:flex;align-items:flex-start;gap:10px;margin:15px 0;color:#718694;font-size:11px;line-height:1.6;font-weight:500}.restore-ack input{width:auto;min-width:16px;margin:3px 0 0;accent-color:#2a6b8a}
+.restore-help{margin:4px 0 12px!important;color:#8193a0!important;font-size:11px!important;line-height:1.55}
 </style></head><body>
 <main class="shell">
  <header class="brand"><img src="../../operator/public/smd-logo.png" alt="SMD approved logo"><small>WINDOWS DESKTOP ERP</small></header>
@@ -57,6 +59,46 @@ label{display:block;color:#425f70;font-size:12px;font-weight:680;margin-bottom:1
     <button class="submit" id="backup-verify-submit" type="submit">Choose backup & verify</button>
    </form>
    <div class="status" id="backup-verify-status" role="status">No database connection is needed for this check. PostgreSQL client tools must be installed.</div>
+   </section>
+  <section class="backup-recovery" aria-labelledby="restore-title">
+   <span class="eyebrow">NON-DESTRUCTIVE DATABASE RESTORE</span>
+   <h2 id="restore-title">Recover into a new staging database.</h2>
+   <p>SMD verifies the encrypted archive and restores it into a newly created database. It never restores over the selected or existing database. After schema checks, you can explicitly activate the recovered copy.</p>
+   <form id="restore-stage-form" autocomplete="off">
+    <label for="restore-admin-url">Local PostgreSQL maintenance connection</label>
+    <div class="field"><input id="restore-admin-url" type="password" spellcheck="false" autocomplete="new-password" required
+     placeholder="postgresql://restore_admin:password@127.0.0.1:5432/postgres"></div>
+    <label for="restore-app-url">Non-superuser SMD application connection</label>
+    <div class="field"><input id="restore-app-url" type="password" spellcheck="false" autocomplete="new-password" required
+     placeholder="postgresql://smd_app:password@127.0.0.1:5432/smd_erp"></div>
+    <p class="restore-help">The database name is only a placeholder and may be the previous SMD database name even if it no longer exists. SMD replaces it with a new staging name; the non-superuser account credentials own the recovered data.</p>
+    <label for="restore-passphrase">Backup recovery phrase</label>
+    <div class="field"><input id="restore-passphrase" type="password" spellcheck="false" autocomplete="new-password" required
+     placeholder="Enter the phrase used when the backup was created"></div>
+    <button class="submit" id="restore-stage-submit" type="submit">Choose backup & restore to staging</button>
+   </form>
+   <div class="status" id="restore-stage-status" role="status">The maintenance account must be local and able to create a database owned by the existing non-superuser application account. These credentials are used only for the restore and are not saved.</div>
+   <label class="restore-ack" id="restore-ack-label" hidden>
+    <input id="restore-acknowledge" type="checkbox">
+    <span>This check validates required tables and custody guards only. Full metal, stone, journal and cross-module ledger reconciliation is still required before live business use.</span>
+   </label>
+   <button class="submit" id="restore-activate" type="button" hidden disabled>Activate restored copy & restart</button>
+   <label class="restore-ack" id="restore-discard-ack-label" hidden>
+    <input id="restore-discard-acknowledge" type="checkbox">
+    <span>Discard only this unused generated staging database. The source and previous databases will not be touched.</span>
+   </label>
+   <button class="submit" id="restore-discard" type="button" hidden disabled>Discard unused staging database</button>
+  </section>
+  <section class="backup-recovery" id="previous-database-recovery" hidden>
+   <span class="eyebrow">PREVIOUS DATABASE ROLLBACK</span>
+   <h2>Reconnect to the previous database.</h2>
+   <p id="previous-database-name">A previous connection was preserved in Windows-protected storage. SMD will reconnect only if it still exists and passes the required schema/custody preflight. The restored staging database will not be deleted.</p>
+   <label class="restore-ack" id="rollback-ack-label">
+    <input id="rollback-acknowledge" type="checkbox">
+    <span>I want to switch the desktop back to the previous database.</span>
+   </label>
+   <button class="submit" id="rollback-previous" type="button" disabled>Switch back & restart</button>
+   <div class="status" id="rollback-status" role="status">The previous database will not be changed.</div>
   </section>
  </section>
 </main>

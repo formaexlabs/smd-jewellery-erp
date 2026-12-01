@@ -1,6 +1,6 @@
 # SMD Jewellery ERP — Engineering progress scorecard
 
-**As of 20 November 2026 | Draft PR #29 | Not a production approval**
+**Updated 1 December 2026 | Source-only engineering update | Not a production approval**
 
 **Approximate complete-product progress: 25% (roughly 26.3% weighted,
 rounded to the nearest 5%).** This is a human engineering estimate,
@@ -338,11 +338,11 @@ modules/test files passed syntax parsing. **These are not** a full repository
 test run: no real PostgreSQL backup/restore, React/Vite build, Windows/Electron
 GUI, installer, or power-loss test was executed.
 
-**Still incomplete:** restore to a separate isolated DB, journal/metal/stone
-reconciliation of restored data, scheduled backups, retention, external
-copies, recovery drills, cluster roles/configuration and full Windows
-acceptance. This is a backup-creation and read-only verification preview, not a production disaster
-recovery guarantee.
+**Still incomplete:** actual Windows/PostgreSQL staging-restore acceptance,
+full journal/metal/stone and cross-module reconciliation of restored data,
+scheduled backups, retention, external copies, recovery drills, cluster
+roles/configuration and full Windows acceptance. The new restore path is
+source-level and is not a production disaster-recovery guarantee.
 
 **Product completeness remains approximately 25%.** Backup creation
 was source-only squash-merged in PR #31 (commit
@@ -357,3 +357,37 @@ databases, restores into a separate database in one transaction, checks
 exact per-metal totals and confirms the source is unchanged. It has
 **not** been run against a real database here. The desktop stays unreleased
 and no customer data was touched.
+
+
+## 1 December 2026 — non-destructive staged restore source update
+
+Branch: `feature/non-destructive-local-restore-2026-12-01`
+
+- Adds a staged restore engine that verifies the encrypted archive before
+  contacting PostgreSQL, creates a fresh `smd_restore_stage_*` database,
+  assigns it to an existing non-superuser app role, and restores from stdin
+  with `--no-owner --no-acl --exit-on-error --single-transaction`.
+- It never passes the current/source database to `pg_restore`, never uses
+  `--clean` or `--create`, and drops only the newly created staging database
+  when restore or schema preflight fails.
+- Adds explicit administrator activation, a schema-only acknowledgement,
+  encrypted preservation of the previous connection, and a preflight-checked
+  rollback path.
+- Adds an explicit discard path for an unused stage; it checks the generated
+  database name, app-role ownership and maintenance permissions, and refuses
+  to discard the active database.
+- Adds a manual opt-in real PostgreSQL acceptance command:
+  `npm run test:backup:restore:postgres`. It requires
+  `SMD_TEST_MODE=1`, `SMD_BACKUP_ACCEPTANCE_ADMIN_URL`, and
+  `SMD_BACKUP_ACCEPTANCE_APP_URL`. It has **not** been run here.
+- Fourteen isolated Node 22 restore-engine and staging-discard tests passed with mocked PostgreSQL,
+  pg_restore process and schema preflight (9/9). This is not a real database
+  round-trip, a full repository test run, a Windows build, or a full business
+  ledger validation.
+- No Vercel project, deployment, domain or environment was accessed or changed.
+  No GitHub Actions workflow was triggered.
+
+**Product completeness remains approximately 25%.** The staged restore source
+work does not increase the validated product-completeness estimate until real
+PostgreSQL and Windows acceptance, plus full business-ledger reconciliation,
+pass.

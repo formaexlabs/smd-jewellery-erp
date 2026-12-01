@@ -22,12 +22,33 @@ test('recovery phrase is confirmed, byte-limited, and cleared after IPC complete
 });
 test('screen does not claim cloud upload, restore, or scheduling are complete',()=>{
  assert.match(source,/No stock or accounting data is uploaded to Vercel or Supabase/);
- assert.match(source,/Restore, scheduled backups, retention rotation and a verified Windows recovery drill remain unfinished/);
+ assert.match(source,/Staged restore preview/);
  assert.match(source,/never stores this phrase/);
  assert.match(source,/[Nn]o backup file was created/);
 });
 
 
+test('restore stages a new database and requires a separate administrator activation',()=>{
+ assert.match(source,/window\.smdDesktop\.restoreLocalBackup/);
+ assert.match(source,/if\(!isAdmin\)/);
+ assert.match(source,/localToken:token,adminDatabaseUrl,passphrase/);
+ assert.match(source,/Verified staging database/);
+ assert.match(source,/current database is never the restore target/);
+ assert.match(source,/window\.smdDesktop\.activateLocalRestore/);
+ assert.match(source,/window\.smdDesktop\.restartAfterRestore/);
+ assert.match(source,/Activate restored copy & restart/);
+ assert.match(source,/restoreAcknowledged/);
+ assert.match(source,/acknowledgedSchemaOnly:true/);
+ assert.match(source,/Full metal, stone, journal and cross-module ledger reconciliation is still required/);
+ assert.match(source,/pendingPreviousDatabase/);
+ assert.match(source,/rollbackPreviousDatabase/);
+ assert.match(source,/Switch back & restart/);
+ assert.match(source,/rollbackAcknowledged/);
+ assert.match(source,/setAdminDatabaseUrl\(''\)/);
+ assert.match(source,/discardLocalRestore/);
+ assert.match(source,/discardAcknowledged/);
+ assert.match(source,/Discard unused staging database/);
+});
 test('backup verification is available before sign-in and never modifies a database',()=>{
  assert.match(source,/export function BackupVerification/);
  assert.match(source,/window\.smdDesktop\.verifyLocalBackup\(\{passphrase\}\)/);
