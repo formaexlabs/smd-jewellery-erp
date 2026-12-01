@@ -70,7 +70,7 @@ if(!url){
   actorId:x.actor,condition:'GOOD',
   note:'Good condition verified synthetic custody return',...extra
  });
- test('Jangad: 50 issued, 45 returned, 5 outstanding, tenant isolation, immutable reservations and concurrent issue serialization',async()=>{
+ test('Jangad: 50 issued, 45 returned, 5 outstanding, tenant isolation, immutable reservations and concurrent issue serialization and non-GOOD return rejection',async()=>{
   try{
    assert.equal((await db.query('SELECT current_database() AS name')).rows[0].name,'smd_erp_test');
    const r=await db.query("SELECT to_regclass('public.smd_jangad_vouchers') AS vouchers,"+
