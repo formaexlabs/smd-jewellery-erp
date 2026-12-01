@@ -81,15 +81,15 @@ export async function runPostgresAcceptance({
   throw Error('Invalid PostgreSQL integration timeout');
  // A passing mock or a zero-work source-only TAP result is not database
  // acceptance. Confirm the actual test database on loopback, with all
- // nine local migrations' required tables installed, BEFORE any suite runs.
+ // ten local migrations' required tables installed, BEFORE any suite runs.
  const verified=await probeImpl(url);
  if(verified?.database!=='smd_erp_test'||verified.loopbackVerified!==true||
     verified.requiredSchemaPresent!==true)
   throw Error('Disposable PostgreSQL readiness proof missing; installer blocked');
  const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
  // Node's TAP reporter shows test names, not necessarily the source
- // filename. A combined test process cannot prove that all seven pinned
- // files actually executed if six files happen to contain >=7 tests.
+ // filename. A combined test process cannot prove that all eight pinned
+ // files actually executed if seven other files happen to contain >=7 tests.
  // Run each of the eight pinned files separately and reject an empty/skipped result.
  let total=0,verifiedSuites=0;
  for(const name of POSTGRES_INTEGRATION_FILES){
