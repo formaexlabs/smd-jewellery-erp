@@ -381,9 +381,9 @@ app.on('before-quit',e=>{
  if(backupInProgress){
   e.preventDefault();quitAfterBackup=true;
   if(window&&!window.isDestroyed())void dialog.showMessageBox(window,{
-   type:'info',title:'Encrypted backup in progress',
-   message:'SMD will close after the backup finishes.',
-   detail:'The database archive is being streamed and verified. The application will wait before closing.'
+   type:'info',title:'Encrypted archive operation in progress',
+   message:'SMD will close after the current archive operation finishes.',
+   detail:'The encrypted archive is being created or verified. The application will wait before closing.'
   }).catch(()=>{});
   return;
  }
