@@ -361,7 +361,8 @@ This is not evidence of safe remote logout after forced shutdown.
       isolated JavaScript harness
 - [x] Add eighth, named disposable PostgreSQL integration suite covering
       50 issued / 45 returned / 5 outstanding, idempotency, tenant isolation,
-      direct SQL tampering, zero sale and simultaneous returns
+      direct SQL tampering, zero sale, simultaneous returns and concurrent
+      same-item issue serialization
 - [ ] **Execute** migrations 001–010 against a fresh disposable local
       PostgreSQL server and run all eight real integration suites without
       skipped tests; migration 010 has NOT been executed here
@@ -383,6 +384,8 @@ This is not evidence of safe remote logout after forced shutdown.
 
 ## Jangad custody concurrency and immutable material release
 
+- [x] Add a deterministic same-item issue race to the named integration suite: hold the inventory row, prove both issue transactions are blocked, then release it and assert exactly one sealed voucher/reservation and one row-version increment.
+- [ ] Execute the new same-item issue race on actual disposable PostgreSQL 16+ and confirm the losing transaction leaves no orphan voucher or active reservation.
 - [ ] With migration 010 on a fresh, disposable PostgreSQL 16+,
       prove a `REPEATABLE READ` stock edit opened before issue fails with
       SQLSTATE `40001` when it attempts to edit an issued piece.
