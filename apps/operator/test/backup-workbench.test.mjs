@@ -31,7 +31,7 @@ test('screen does not claim cloud upload, restore, or scheduling are complete',(
 test('backup verification is available before sign-in and never modifies a database',()=>{
  assert.match(source,/export function BackupVerification/);
  assert.match(source,/window\.smdDesktop\.verifyLocalBackup\(\{passphrase\}\)/);
- assert.match(source,/Available before sign-in/);
+ assert.match(source,/Available from first-run setup and before sign-in/);
  assert.match(source,/without connecting to/);
  assert.match(source,/Nothing was restored/);
  assert.match(app,/import BackupWorkbench,\{BackupVerification\}/);
