@@ -5,6 +5,8 @@ import {readFileSync} from 'node:fs';
 const source=readFileSync(new URL('../src/main.mjs',import.meta.url),'utf8');
 const bridge=readFileSync(new URL('../src/preload.cjs',import.meta.url),'utf8');
 const backup=readFileSync(new URL('../src/local-postgres-backup.mjs',import.meta.url),'utf8');
+const setup=readFileSync(new URL('../src/setup.html',import.meta.url),'utf8');
+const setupScript=readFileSync(new URL('../src/setup.js',import.meta.url),'utf8');
 
 test('native backup IPC is bound to the live local administrator and native save dialog',()=>{
  assert.match(source,/ipcMain\.handle\('smd:backup:create'/);
@@ -48,4 +50,11 @@ test('offline archive verification is read-only and does not require a database 
  assert.match(verifier,/spawnImpl\('pg_restore',\['--list'\]/);
  assert.match(verifier,/decryptBackupStream\(backupPath,passphrase,child\.stdin/);
  assert.doesNotMatch(verifier,/--dbname|--create|--clean/);
+});
+test('first-run setup can verify a backup without any local database or login',()=>{
+ assert.match(setup,/id="backup-verify-form"/);
+ assert.match(setup,/id="backup-recovery-phrase"/);
+ assert.match(setup,/does not restore or change any data/);
+ assert.match(setupScript,/window\.smdDesktop\.verifyLocalBackup\(\{passphrase\}\)/);
+ assert.match(setupScript,/verifyPhrase\.value=''/);
 });
