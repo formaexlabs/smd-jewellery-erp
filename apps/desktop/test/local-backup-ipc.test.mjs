@@ -18,7 +18,7 @@ test('native backup IPC is bound to the live local administrator and native save
  assert.match(source,/process\.env\.SMD_TEST_MODE==='1'/);
  assert.match(bridge,/createLocalBackup:input=>ipcRenderer\.invoke\('smd:backup:create',input\)/);
 });
-test('application exit is deferred while the dump is being encrypted',()=>{
+test('application exit is deferred while a backup or restore operation is active',()=>{
  assert.match(source,/if\(backupInProgress\|\|restoreInProgress\)\{\s*e\.preventDefault\(\);quitAfterBackup=true/);
  assert.match(source,/if\(quitAfterBackup\)\{quitAfterBackup=false;app\.quit\(\);\}/);
 });
@@ -62,6 +62,10 @@ test('restore IPC is local-only, administrator-gated and activates only a verifi
  assert.match(source,/await verifyLocalSchema\(stagedUrl\)/);
  assert.match(source,/acknowledgedSchemaOnly!==true/);
  assert.match(source,/savePreviousDatabaseUrl\(previousUrl\)/);
+ assert.match(source,/previous-local-database\.v1\.json/);
+ assert.match(source,/safeStorage\.encryptString\(validated\)/);
+ assert.match(source,/safeStorage\.decryptString/);
+ assert.match(source,/ipcMain\.handle\('smd:backup:restore-previous'/);
  assert.match(source,/ipcMain\.handle\('smd:backup:restore-rollback'/);
  assert.match(source,/acknowledgedRollback!==true/);
  assert.match(source,/await verifyLocalSchema\(previousUrl\)/);
