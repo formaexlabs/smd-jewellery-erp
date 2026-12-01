@@ -60,6 +60,7 @@ test('restore IPC is local-only, administrator-gated and activates only a verifi
  assert.match(source,/A verified staging database is already waiting for activation/);
  assert.match(source,/ipcMain\.handle\('smd:backup:restore-activate'/);
  assert.match(source,/await verifyLocalSchema\(stagedUrl\)/);
+ assert.match(source,/acknowledgedSchemaOnly!==true/);
  assert.match(source,/smd_restore_stage_/);
  assert.match(source,/app\.relaunch\(\)/);
  assert.match(source,/restoreInProgress/);
@@ -73,9 +74,11 @@ test('first-run setup exposes restore when the original local database is unavai
  assert.match(setup,/id="restore-stage-form"/);
  assert.match(setup,/id="restore-admin-url"/);
  assert.match(setup,/id="restore-app-url"/);
+ assert.match(setup,/id="restore-acknowledge"/);
  assert.match(setupScript,/window\.smdDesktop\.restoreLocalBackup/);
  assert.match(setupScript,/window\.smdDesktop\.activateLocalRestore/);
  assert.match(setupScript,/window\.smdDesktop\.restartAfterRestore/);
+ assert.match(setupScript,/acknowledgedSchemaOnly:true/);
 });
 test('first-run setup can verify a backup without any local database or login',()=>{
  assert.match(setup,/id="backup-verify-form"/);
