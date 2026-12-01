@@ -82,7 +82,18 @@ label{display:block;color:#425f70;font-size:12px;font-weight:680;margin-bottom:1
    </label>
    <button class="submit" id="restore-activate" type="button" hidden disabled>Activate restored copy & restart</button>
   </section>
- </section>
+  </section>
+  <section class="backup-recovery" id="previous-database-recovery" hidden>
+   <span class="eyebrow">PREVIOUS DATABASE ROLLBACK</span>
+   <h2>Reconnect to the previous database.</h2>
+   <p id="previous-database-name">A previous connection was preserved in Windows-protected storage. SMD will reconnect only if it still exists and passes the required schema/custody preflight. The restored staging database will not be deleted.</p>
+   <label class="restore-ack" id="rollback-ack-label">
+    <input id="rollback-acknowledge" type="checkbox">
+    <span>I want to switch the desktop back to the previous database.</span>
+   </label>
+   <button class="submit" id="rollback-previous" type="button" disabled>Switch back & restart</button>
+   <div class="status" id="rollback-status" role="status">The previous database will not be changed.</div>
+  </section>
  </section>
 </main>
 <script src="./setup.js"></script>
