@@ -90,7 +90,7 @@ export async function runPostgresAcceptance({
  // Node's TAP reporter shows test names, not necessarily the source
  // filename. A combined test process cannot prove that all seven pinned
  // files actually executed if six files happen to contain >=7 tests.
- // Run each pinned file separately and reject an empty/skipped result.
+ // Run each of the eight pinned files separately and reject an empty/skipped result.
  let total=0,verifiedSuites=0;
  for(const name of POSTGRES_INTEGRATION_FILES){
   const file='apps/api/test/'+name;
