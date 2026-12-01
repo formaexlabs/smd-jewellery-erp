@@ -373,6 +373,9 @@ Branch: `feature/non-destructive-local-restore-2026-12-01`
 - Adds explicit administrator activation, a schema-only acknowledgement,
   encrypted preservation of the previous connection, and a preflight-checked
   rollback path.
+- Adds an explicit discard path for an unused stage; it checks the generated
+  database name, app-role ownership and maintenance permissions, and refuses
+  to discard the active database.
 - Adds a manual opt-in real PostgreSQL acceptance command:
   `npm run test:backup:restore:postgres`. It requires
   `SMD_TEST_MODE=1`, `SMD_BACKUP_ACCEPTANCE_ADMIN_URL`, and
