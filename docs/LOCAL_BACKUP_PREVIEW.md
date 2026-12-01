@@ -1,6 +1,6 @@
 # Manual encrypted local backup preview
 
-**Status:** encrypted backup creation and read-only archive verification are merged into `main`. A non-destructive restore-to-staging workflow is now implemented on the current source branch, but has not yet passed real Windows/PostgreSQL acceptance and is not a production recovery system.
+**Status:** encrypted backup creation and read-only archive verification are merged into `main`. A non-destructive restore-to-staging workflow is now merged into `main` as source-only code, but has not yet passed real Windows/PostgreSQL acceptance and is not a production recovery system.
 
 ## What is implemented
 
