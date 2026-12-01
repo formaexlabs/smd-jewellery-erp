@@ -57,7 +57,27 @@ label{display:block;color:#425f70;font-size:12px;font-weight:680;margin-bottom:1
     <button class="submit" id="backup-verify-submit" type="submit">Choose backup & verify</button>
    </form>
    <div class="status" id="backup-verify-status" role="status">No database connection is needed for this check. PostgreSQL client tools must be installed.</div>
+   </section>
+  <section class="backup-recovery" aria-labelledby="restore-title">
+   <span class="eyebrow">NON-DESTRUCTIVE DATABASE RESTORE</span>
+   <h2 id="restore-title">Recover into a new staging database.</h2>
+   <p>SMD verifies the encrypted archive and restores it into a newly created database. It never restores over the selected or existing database. After schema checks, you can explicitly activate the recovered copy.</p>
+   <form id="restore-stage-form" autocomplete="off">
+    <label for="restore-admin-url">Local PostgreSQL maintenance connection</label>
+    <div class="field"><input id="restore-admin-url" type="password" spellcheck="false" autocomplete="new-password" required
+     placeholder="postgresql://restore_admin:password@127.0.0.1:5432/postgres"></div>
+    <label for="restore-app-url">Non-superuser SMD application connection</label>
+    <div class="field"><input id="restore-app-url" type="password" spellcheck="false" autocomplete="new-password" required
+     placeholder="postgresql://smd_app:password@127.0.0.1:5432/smd_erp"></div>
+    <label for="restore-passphrase">Backup recovery phrase</label>
+    <div class="field"><input id="restore-passphrase" type="password" spellcheck="false" autocomplete="new-password" required
+     placeholder="Enter the phrase used when the backup was created"></div>
+    <button class="submit" id="restore-stage-submit" type="submit">Choose backup & restore to staging</button>
+   </form>
+   <div class="status" id="restore-stage-status" role="status">The maintenance account must be local and able to create a database owned by the existing non-superuser application account. These credentials are used only for the restore and are not saved.</div>
+   <button class="submit" id="restore-activate" type="button" hidden>Activate restored copy & restart</button>
   </section>
+ </section>
  </section>
 </main>
 <script src="./setup.js"></script>
