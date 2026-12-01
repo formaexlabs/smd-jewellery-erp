@@ -37,6 +37,9 @@ test('restore stages a new database and requires a separate administrator activa
  assert.match(source,/window\.smdDesktop\.activateLocalRestore/);
  assert.match(source,/window\.smdDesktop\.restartAfterRestore/);
  assert.match(source,/Activate restored copy & restart/);
+ assert.match(source,/restoreAcknowledged/);
+ assert.match(source,/acknowledgedSchemaOnly:true/);
+ assert.match(source,/Full metal, stone, journal and cross-module ledger reconciliation is still required/);
 });
 test('backup verification is available before sign-in and never modifies a database',()=>{
  assert.match(source,/export function BackupVerification/);
