@@ -202,7 +202,7 @@ ipcMain.handle('smd:backup:create',async(e,input)=>{
  checkSender(e);
  if(!service||!connectedDatabaseUrl)
   throw Error('The local SMD database is not connected');
- if(backupInProgress)throw Error('A database backup is already in progress');
+ if(backupInProgress||restoreInProgress)throw Error('Another database backup or restore operation is already in progress');
  if(testModeAtBoot||process.env.SMD_TEST_MODE==='1'||
    (process.env.SMD_TEST_DATABASE_URL&&connectedDatabaseUrl===process.env.SMD_TEST_DATABASE_URL))
   throw Error('Backups are disabled for disposable test databases');
@@ -239,7 +239,7 @@ ipcMain.handle('smd:backup:create',async(e,input)=>{
 });
 ipcMain.handle('smd:backup:verify',async(e,input)=>{
  checkSender(e);
- if(backupInProgress)throw Error('Another backup operation is already in progress');
+ if(backupInProgress||restoreInProgress)throw Error('Another database backup or restore operation is already in progress');
  if(typeof input?.passphrase!=='string')
   throw Error('Enter the recovery phrase for this backup');
  backupInProgress=true;
