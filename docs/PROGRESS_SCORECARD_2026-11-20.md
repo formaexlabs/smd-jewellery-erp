@@ -402,7 +402,7 @@ pass.
   voucher/reservation and exactly one stock row-version increment.
 - Updated the pinned PostgreSQL acceptance case name so an empty or skipped
   Jangad suite cannot be mistaken for passing this new scenario.
-- The strict PostgreSQL gate's 11 source-level tests passed in an isolated
+- The strict PostgreSQL gate's 12 source-level tests passed in an isolated
   Node 22 harness using mocked readiness/process results. This does **not**
   execute the Jangad SQL or prove the race on PostgreSQL.
 - The real `npm run test:postgres:acceptance` remains unrun; all eight pinned
