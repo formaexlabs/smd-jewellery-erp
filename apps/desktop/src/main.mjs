@@ -21,6 +21,9 @@ const settingsPath=()=>path.join(app.getPath('userData'),'local-database.v1.json
 const pendingRestorePath=()=>path.join(app.getPath('userData'),'pending-local-restore.v1.json');
 async function savePendingRestoreUrl(value){
  const validated=validateLocalDatabaseUrl(value);
+ const databaseName=decodeURIComponent(new URL(validated).pathname.slice(1));
+ if(!/^smd_restore_stage_[0-9a-f]{32}$/.test(databaseName))
+  throw Error('Only a generated SMD staging database can be saved for activation');
  if(!safeStorage.isEncryptionAvailable())throw Error('Windows secure storage is unavailable');
  const file=pendingRestorePath(),temp=file+'.pending';
  await fs.mkdir(path.dirname(file),{recursive:true});
@@ -271,8 +274,12 @@ ipcMain.handle('smd:backup:restore-stage',async(e,input)=>{
   throw Error('Another database backup or restore operation is already in progress');
  restoreInProgress=true;
  try{
+  if(testModeAtBoot||process.env.SMD_TEST_MODE==='1')
+   throw Error('Database restore is disabled in disposable test mode');
   if(typeof input?.passphrase!=='string')
    throw Error('Enter the recovery phrase for this backup');
+  if(await loadPendingRestoreUrl())
+   throw Error('A verified staging database is already waiting for activation');
   let applicationDatabaseUrl;
   if(service){
    const principal=await localPrincipal(input?.localToken);
@@ -282,6 +289,9 @@ ipcMain.handle('smd:backup:restore-stage',async(e,input)=>{
   }else{
    applicationDatabaseUrl=validateLocalDatabaseUrl(input?.applicationDatabaseUrl);
   }
+  if(process.env.SMD_TEST_DATABASE_URL&&
+     applicationDatabaseUrl===process.env.SMD_TEST_DATABASE_URL)
+   throw Error('Database restore is disabled for disposable test databases');
   const adminDatabaseUrl=validateLocalPostgresAdminUrl(input?.adminDatabaseUrl);
   const selection=await dialog.showOpenDialog(window,{
    title:'Restore an encrypted SMD backup into a new staging database',
@@ -327,9 +337,12 @@ ipcMain.handle('smd:backup:restore-activate',async(e,input)=>{
   }
   const stagedUrl=await loadPendingRestoreUrl();
   if(!stagedUrl)throw Error('There is no verified staging database to activate');
+  const stagedName=decodeURIComponent(new URL(stagedUrl).pathname.slice(1));
+  if(!/^smd_restore_stage_[0-9a-f]{32}$/.test(stagedName))
+   throw Error('Staged restore target is not a generated SMD staging database');
   await verifyLocalSchema(stagedUrl);
   // Change only the protected connection setting. The previous database is
-  // left untouched and remains available for manual rollback.
+  // never passed to pg_restore and is left physically untouched.
   await saveUrl(stagedUrl);
   await clearPendingRestore().catch(()=>{});
   restoreActivated=true;
