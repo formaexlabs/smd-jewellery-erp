@@ -18,6 +18,10 @@ const tap=(values={},fileName=POSTGRES_INTEGRATION_FILES[0])=>{
   Object.entries(counts).map(([name,n])=>'# '+name+' '+n).join('\n')+'\n';
 };
 
+test('Jangad PostgreSQL acceptance requires the same-item concurrent issue race',()=>{
+ assert.match(POSTGRES_REQUIRED_CASES['jangad.integration.test.mjs'],
+  /concurrent issue serialization/);
+});
 test('strict database gate approves a complete zero-skip result only',()=>{
  const result=assertPostgresTapAccepted(tap(),0,POSTGRES_INTEGRATION_FILES[0]);
  assert.deepEqual(result,{
