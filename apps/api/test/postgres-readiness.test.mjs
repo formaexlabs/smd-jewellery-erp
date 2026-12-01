@@ -18,8 +18,8 @@ const fake=(row,events=[],connectError=false)=>class {
  async connect(){events.push(['connect']);if(connectError)throw Error('confidential fixture credential');}
  async query(statement){
   events.push(['query']);
-  assert.match(statement,/current_setting\\('server_version_num'\\)/);
-  assert.match(statement,/SELECT current_database\\(\\)/);
+  assert.match(statement,/current_setting\('server_version_num'\)/);
+  assert.match(statement,/SELECT current_database\(\)/);
   assert.match(statement,/inet_server_addr/);
   return {rowCount:row===null?0:1,rows:row?[row]:[]};
  }
@@ -57,7 +57,7 @@ test('read-only probe fails closed for wrong DB, nonlocal server, old version an
   const events=[];
   await assert.rejects(
    probeDisposablePostgres(url,{ClientClass:fake(broken,events)}),
-   /PostgreSQL 16\\+ readiness not confirmed/
+   /PostgreSQL 16\+ readiness not confirmed/
   );
   assert.equal(events.some(x=>x[0]==='query'),true);
   assert.equal(events.at(-1)[0],'end','Do not leak a connected client');
@@ -85,7 +85,7 @@ test('probe masks database connection errors and never prints credentials',async
  await assert.rejects(
   probeDisposablePostgres(url,{ClientClass:fake(good,events,true)}),
   error=>{
-   assert.match(error.message,/PostgreSQL 16\\+ readiness not confirmed/);
+   assert.match(error.message,/PostgreSQL 16\+ readiness not confirmed/);
    assert.doesNotMatch(error.message,/fixture-secret|confidential/);
    return true;
   }
@@ -110,7 +110,7 @@ test('a stalled backend query has a finite client deadline and masked failure',a
  await assert.rejects(
   probeDisposablePostgres(url,{ClientClass:HungBackendClient}),
   error=>{
-   assert.match(error.message,/PostgreSQL 16\\+ readiness not confirmed/);
+   assert.match(error.message,/PostgreSQL 16\+ readiness not confirmed/);
    assert.doesNotMatch(error.message,/fixture-secret|Query read timeout/);
    return true;
   });
