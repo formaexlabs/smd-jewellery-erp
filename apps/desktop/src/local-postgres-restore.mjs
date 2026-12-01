@@ -81,7 +81,9 @@ export async function restoreLocalPostgresBackup({
  if(!sameEndpoint(adminUrl,appUrl))
   throw Error('Administrator and application connections must use the same local PostgreSQL host and port');
  const archive=await verifyBackup({backupPath,passphrase,spawnImpl});
- if(!archive?.verified||!Number.isSafeInteger(archive.entries)||archive.entries<1)
+ if(!archive?.verified||archive.format!=='SMDERP01'||
+    !Number.isSafeInteger(archive.entries)||archive.entries<1||
+    !Number.isSafeInteger(archive.sourceBytes)||archive.sourceBytes<1)
   throw Error('Encrypted backup archive was not verified');
 
  const pg=pgModule??await import('pg');
