@@ -67,6 +67,11 @@ test('restore IPC is local-only, administrator-gated and activates only a verifi
  assert.match(source,/safeStorage\.decryptString/);
  assert.match(source,/ipcMain\.handle\('smd:backup:restore-previous'/);
  assert.match(source,/ipcMain\.handle\('smd:backup:restore-rollback'/);
+ assert.match(source,/ipcMain\.handle\('smd:backup:restore-discard'/);
+ assert.match(source,/acknowledgedDiscard!==true/);
+ assert.match(source,/activeUrl===stagedUrl/);
+ assert.match(source,/discardLocalPostgresRestore\(/);
+ assert.match(bridge,/discardLocalRestore:input=>ipcRenderer\.invoke\('smd:backup:restore-discard',input\)/);
  assert.match(source,/acknowledgedRollback!==true/);
  assert.match(source,/await verifyLocalSchema\(previousUrl\)/);
  assert.match(bridge,/rollbackPreviousDatabase:input=>ipcRenderer\.invoke\('smd:backup:restore-rollback',input\)/);
@@ -89,12 +94,15 @@ test('first-run setup exposes restore when the original local database is unavai
  assert.match(setup,/id="restore-acknowledge"/);
  assert.match(setup,/id="previous-database-recovery"/);
  assert.match(setup,/id="rollback-acknowledge"/);
+ assert.match(setup,/id="restore-discard"/);
+ assert.match(setup,/id="restore-discard-acknowledge"/);
  assert.match(setupScript,/window\.smdDesktop\.restoreLocalBackup/);
  assert.match(setupScript,/window\.smdDesktop\.activateLocalRestore/);
  assert.match(setupScript,/window\.smdDesktop\.restartAfterRestore/);
  assert.match(setupScript,/acknowledgedSchemaOnly:true/);
  assert.match(setupScript,/pendingPreviousDatabase/);
  assert.match(setupScript,/rollbackPreviousDatabase/);
+ assert.match(setupScript,/discardLocalRestore/);
 });
 test('first-run setup can verify a backup without any local database or login',()=>{
  assert.match(setup,/id="backup-verify-form"/);
