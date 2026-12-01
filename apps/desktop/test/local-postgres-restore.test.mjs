@@ -128,7 +128,7 @@ test('rejects remote or mismatched database endpoints before archive verificatio
 
 test('rejects superuser app roles and maintenance roles without CREATEDB',async()=>{
  const superuser=postgresFixture({role:{app_superuser:true}});
- await assert.rejects(run(superuser),/non-superuser SMD application/);
+ await assert.rejects(run(superuser),/non-superuser PostgreSQL LOGIN role/);
  assert.equal(superuser.statements.some(x=>x.sql.startsWith('CREATE DATABASE')),false);
  const noCreate=postgresFixture({role:{admin_superuser:false,admin_createdb:false}});
  await assert.rejects(run(noCreate),/CREATEDB permission/);
