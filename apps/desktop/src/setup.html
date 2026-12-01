@@ -75,7 +75,11 @@ label{display:block;color:#425f70;font-size:12px;font-weight:680;margin-bottom:1
     <button class="submit" id="restore-stage-submit" type="submit">Choose backup & restore to staging</button>
    </form>
    <div class="status" id="restore-stage-status" role="status">The maintenance account must be local and able to create a database owned by the existing non-superuser application account. These credentials are used only for the restore and are not saved.</div>
-   <button class="submit" id="restore-activate" type="button" hidden>Activate restored copy & restart</button>
+   <label class="restore-ack" id="restore-ack-label" hidden>
+    <input id="restore-acknowledge" type="checkbox">
+    <span>This check validates required tables and custody guards only. Full metal, stone, journal and cross-module ledger reconciliation is still required before live business use.</span>
+   </label>
+   <button class="submit" id="restore-activate" type="button" hidden disabled>Activate restored copy & restart</button>
   </section>
  </section>
  </section>
