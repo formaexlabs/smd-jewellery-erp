@@ -13,7 +13,7 @@ const dev=!app.isPackaged&&process.env.SMD_DESKTOP_DEV==='1';
 const apiModule=()=>dev?path.resolve(here,'../../api/src/server.mjs'):
   path.join(app.getAppPath(),'api/src/server.mjs');
 let window=null,service=null,message='',closing=false,syncCoordinator=null,syncInitPromise=null;
-let setupInProgress=false,connectedDatabaseUrl=null,backupInProgress=false;
+let setupInProgress=false,connectedDatabaseUrl=null,backupInProgress=false,quitAfterBackup=false;
 let desktopAuthEpoch=0;
 const settingsPath=()=>path.join(app.getPath('userData'),'local-database.v1.json');
 function checkSender(e){
@@ -195,14 +195,18 @@ ipcMain.handle('smd:backup:create',async(e,input)=>{
   if(selection.canceled||!selection.filePath)return {cancelled:true};
   const saved=await createLocalPostgresBackup({
    databaseUrl:connectedDatabaseUrl,
-   targetPath:selection.filePath,
+   targetPath:path.extname(selection.filePath).toLowerCase()==='.smdbackup'
+    ?selection.filePath:selection.filePath+'.smdbackup',
    passphrase:input.passphrase
   });
   return {
    saved:true,filename:path.basename(saved.path),
    bytes:saved.bytes,sourceBytes:saved.sourceBytes,format:saved.format
   };
- }finally{backupInProgress=false;}
+ }finally{
+  backupInProgress=false;
+  if(quitAfterBackup){quitAfterBackup=false;app.quit();}
+ }
 });
 ipcMain.handle('smd:sync:status',async(e,localToken)=>{
  checkSender(e);
@@ -345,12 +349,12 @@ app.whenReady().then(async()=>{
 app.on('window-all-closed',()=>app.quit());
 app.on('before-quit',e=>{
  if(backupInProgress){
-  e.preventDefault();
-  void dialog.showMessageBox(window,{
+  e.preventDefault();quitAfterBackup=true;
+  if(window&&!window.isDestroyed())void dialog.showMessageBox(window,{
    type:'info',title:'Encrypted backup in progress',
-   message:'Wait for the database backup to finish before closing SMD.',
-   detail:'The backup is still being streamed and verified. Closing now could interrupt the archive.'
-  });
+   message:'SMD will close after the backup finishes.',
+   detail:'The database archive is being streamed and verified. The application will wait before closing.'
+  }).catch(()=>{});
   return;
  }
  if(!service||closing)return;
