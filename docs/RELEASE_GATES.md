@@ -45,7 +45,7 @@ Current status: foundation phase. A login and working internal inventory registe
 - [ ] Run `npm run desktop:win` on Windows and verify signed installer install, upgrade, uninstall, rollback and branded taskbar/EXE icon
 - [ ] Package a supported local PostgreSQL provisioning workflow and restricted service account without relying on separate manual SQL instructions
 - [ ] Complete encrypted, integrity-verified, scheduled local backups and restore drills, with explicit customer ownership and offline retention settings (manual encrypted creation preview exists but is not yet accepted for production)
-- [ ] Run the manual `SMDERP01` backup preview on actual Windows + PostgreSQL 16+, verify `pg_dump` compatibility and restore the archive into a separate empty database
+- [ ] Run the manual `SMDERP01` backup and read-only `pg_restore --list` verifier on actual Windows + PostgreSQL 16+, verify compatible client tools and restore the archive into a separate empty database
 - [ ] Validate migrations 001–010, immutable journal history, exact per-metal and per-stone conservation, operator memberships and schema preflight on the restored database before any connection switch
 - [ ] Prove the current live database remains untouched throughout restore validation; require a separately approved connection switch only after the restored copy passes every check
 - [ ] Test wrong recovery phrase, modified authentication tag, truncated archive, empty dump, failed `pg_dump`, insufficient disk, interrupted process, power loss, existing target, removable volume and cross-Windows-user recovery
