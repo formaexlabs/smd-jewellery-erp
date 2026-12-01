@@ -13,6 +13,23 @@ export function validateLocalDatabaseUrl(value){
    throw Error('Choose a dedicated, non-test SMD ERP database');
  return value;
 }
+// Maintenance connection for non-destructive restore staging only.
+// It may connect only to the local postgres maintenance database.
+export function validateLocalPostgresAdminUrl(value){
+ if(typeof value!=='string'||value.length>2048)
+  throw Error('Enter a local PostgreSQL maintenance connection URL');
+ let u;try{u=new URL(value)}catch{throw Error('Invalid PostgreSQL maintenance URL')}
+ if(!['postgres:','postgresql:'].includes(u.protocol))
+  throw Error('PostgreSQL is required for restore staging');
+ if(!['localhost','127.0.0.1'].includes(u.hostname))
+  throw Error('Restore administration must use PostgreSQL on this computer');
+ if(!u.username||!u.password)
+  throw Error('Enter a local maintenance account and password');
+ if(u.search||u.hash)throw Error('Connection parameters are not allowed');
+ if(decodeURIComponent(u.pathname.slice(1)).toLowerCase()!=='postgres')
+  throw Error('The restore administrator URL must connect to the postgres maintenance database');
+ return value;
+}
 export function validateDesktopRequest(data){
  if(!data||typeof data!=='object'||Array.isArray(data))throw Error('Invalid desktop request');
  const {path,method='GET',body=null,authorization=null,idempotencyKey=null}=data;
