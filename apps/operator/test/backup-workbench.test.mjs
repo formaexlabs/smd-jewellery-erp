@@ -29,13 +29,13 @@ test('screen does not claim cloud upload, restore, or scheduling are complete',(
 
 
 test('restore stages a new database and requires a separate administrator activation',()=>{
- assert.match(source,/window\\.smdDesktop\\.restoreLocalBackup/);
- assert.match(source,/if\\(!isAdmin\\)/);
+ assert.match(source,/window\.smdDesktop\.restoreLocalBackup/);
+ assert.match(source,/if\(!isAdmin\)/);
  assert.match(source,/localToken:token,adminDatabaseUrl,passphrase/);
  assert.match(source,/Verified staging database/);
  assert.match(source,/current database is never the restore target/);
- assert.match(source,/window\\.smdDesktop\\.activateLocalRestore/);
- assert.match(source,/window\\.smdDesktop\\.restartAfterRestore/);
+ assert.match(source,/window\.smdDesktop\.activateLocalRestore/);
+ assert.match(source,/window\.smdDesktop\.restartAfterRestore/);
  assert.match(source,/Activate restored copy & restart/);
 });
 test('backup verification is available before sign-in and never modifies a database',()=>{
