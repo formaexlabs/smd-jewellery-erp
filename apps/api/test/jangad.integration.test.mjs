@@ -450,6 +450,14 @@ if(!url){
    const bReturnId=fresh(),bReturn={operationId:bReturnId,itemId:foreign.id,
     condition:'GOOD',note:'Synthetic readback verified; no payment made'};
    const bReturnRoute='/v1/jangad/pilot/vouchers/'+bCmd.voucherId+'/return';
+   const damagedAttempt=await pilotPost(tokenB,bReturnRoute,
+    {...bReturn,condition:'DAMAGED'},bReturnId);
+   assert.equal(damagedAttempt.statusCode,400,
+    'A damaged return must not be silently accepted as a clean return');
+   const stillOutstanding=await get(tokenB,'/v1/jangad/reconciliation');
+   assert.equal(stillOutstanding.statusCode,200);
+   assert.equal(stillOutstanding.json().outstanding,1,
+    'Rejected non-GOOD return must leave custody outstanding until QC workflow exists');
    const bReturned=await pilotPost(tokenB,bReturnRoute,bReturn,bReturnId);
    assert.equal(bReturned.statusCode,201,bReturned.body);
    const repeatedReturn=await pilotPost(tokenB,bReturnRoute,bReturn,bReturnId);
