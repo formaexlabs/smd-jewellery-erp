@@ -385,6 +385,7 @@ This is not evidence of safe remote logout after forced shutdown.
 ## Jangad custody concurrency and immutable material release
 
 - [x] Add a deterministic same-item issue race to the named integration suite: hold the inventory row, prove both issue transactions are blocked, then release it and assert exactly one sealed voucher/reservation and one row-version increment.
+- [x] Add a negative return test: a `DAMAGED` condition is rejected and the piece remains outstanding until a QC/discrepancy workflow exists.
 - [ ] Execute the new same-item issue race on actual disposable PostgreSQL 16+ and confirm the losing transaction leaves no orphan voucher or active reservation.
 - [ ] With migration 010 on a fresh, disposable PostgreSQL 16+,
       prove a `REPEATABLE READ` stock edit opened before issue fails with
