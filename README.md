@@ -19,7 +19,13 @@ The customer-facing product is **SMD Jewellery ERP for Windows**. The React oper
 - `npm run desktop:stage`: compile UI and assemble Electron + local API without secrets, databases or customer records
 - `npm run desktop:win`: manual **Windows-only** NSIS installer build (requires installed dependencies); output targets `release/`
 
-**Do not distribute the resulting setup EXE to customers yet.** It remains an unsigned preview until the icon, signed installer, PostgreSQL service provisioner, encrypted/integrity-tested backups and restore drills, migration/update safeguards, accessibility, real Windows build and end-to-end production UAT are complete. An optional authenticated Supabase audit-notice sync preview is included, but physical stock, accounting and manufacturing records are **not yet cloud-reconciled**. There is no remote PostgreSQL connection or Vercel requirement for the desktop ERP. For multi-terminal shop operations, a separately designed on-premise branch server and authenticated LAN architecture will be required; the current software is intentionally local-single-computer.
+**Do not distribute the resulting setup EXE to customers yet.** It remains an unsigned preview until the icon, signed installer, PostgreSQL service provisioner, restore workflow and restore drills, migration/update safeguards, accessibility, real Windows build and end-to-end production UAT are complete. A manual, administrator-only encrypted local backup creation preview now exists; scheduled backups, retention, restore and verified recovery are still incomplete. An optional authenticated Supabase audit-notice sync preview is included, but physical stock, accounting and manufacturing records are **not yet cloud-reconciled**. There is no remote PostgreSQL connection or Vercel requirement for the desktop ERP. For multi-terminal shop operations, a separately designed on-premise branch server and authenticated LAN architecture will be required; the current software is intentionally local-single-computer.
+
+### Manual encrypted backup preview
+
+An organisation administrator can open **Local backups** in the desktop UI and create an encrypted PostgreSQL custom-format backup. The dump is streamed from local `pg_dump` into an AES-256-GCM container using a separate recovery phrase; the phrase is not stored. This preview requires PostgreSQL client tools with `pg_dump` on PATH.
+
+**Creation only:** no restore workflow, schedule, retention rotation or verified Windows recovery drill is available yet. Do not delete the working database or rely on a backup as the only copy until a restore has been completed and tested. See `docs/LOCAL_BACKUP_PREVIEW.md`.
 
 See `docs/DESKTOP_ARCHITECTURE.md` for the explicit desktop security and release contract.
 
@@ -50,7 +56,7 @@ Create a **separate disposable database named exactly `smd_erp_test`** and apply
 - An administrator can open **Team & access** to create a password-based operator and choose `ADMIN`, `STOCK_OPERATOR` or `VIEWER`. There is no public signup or automatic email delivery.
 - Each operator can use **My account** to change their own password. Other sessions are revoked when that password changes.
 - Administrators can deactivate/reactivate users. Deactivation also invalidates existing sessions; the final active administrator cannot be deactivated or demoted.
-- This early release allows one organisation per user email. Multi-organisation sign-in and any invitation workflow will require their own security design.
+- An operator with one active business membership signs in normally. If the same email has multiple active business memberships, the operator must explicitly choose the business after password verification; the session is bound to that organisation. Invitation workflow remains separate work.
 
 ## New loose-stone packet workbench
 
@@ -69,7 +75,7 @@ In a fresh development database, apply the five core migrations (001–005) in o
 4. `apps/api/db/004_bullion_karigar.sql`
 5. `apps/api/db/005_manufacturing.sql`
 
-The second migration was revised within this **unreleased draft branch** to support fully allocated packets. If you previously ran an earlier draft schema on a disposable development database, recreate that database and apply migrations 001–006 in order rather than editing live data.
+The second migration was revised during the foundation rebuild to support fully allocated packets. If you previously ran an earlier schema on a disposable development database, recreate that database and apply the current required migrations in filename order rather than editing live data.
 
 **Limitations:** a physical stone allocation is not a purchase, sale, ledger entry, or manufacturing production voucher. Gold/bullion-source links are implemented for measured, same-purity metal; reversing a posted allocation and tracking conversion from karigar work into finished goods are not implemented. Corrections to linked pieces are deliberately blocked until a controlled reverse-movement design has been audited.
 
@@ -86,7 +92,7 @@ The operator UI uses a Cupertino/iOS-inspired design system: soft translucent to
 
 ### Important release limitations
 - No customer data migration, production deployment, installer, or existing database changes are performed here.
-- All modules remain in a draft PR and are not yet an audited released ERP.
+- The source foundation and tenant-aware login are merged into `main`, but the modules are not yet an audited or released ERP.
 - Source/stone deallocation, transformation and return processes require separate compensating transactions and approvals; deleting or editing recorded events is forbidden.
 - Physical reports are grouped by metal. Do not mix gold, silver and platinum fine weight into one financial balance.
 - A real Vite build, multi-user tests against PostgreSQL and hardware/UAT remain outstanding.
@@ -107,11 +113,11 @@ Each production creates an append-only voucher and stock audit event; it does **
 
 ## Phase 6 — Local + Supabase synchronization foundation (NOT full stock sync)
 
-The Windows operator now has a **Cloud sync** workbench. Local PostgreSQL is the active business engine for this unreleased prototype. An isolated SMD Supabase project is configured through `cloud/smd-cloud-public.json` with a **publishable** key only. No service-role key, cloud PostgreSQL password, or Supabase refresh token is bundled into the EXE.
+The Windows operator has a **Cloud sync** workbench. Local PostgreSQL remains the authoritative business engine. `cloud/smd-cloud-public.json` contains the public URL/key configuration for an isolated SMD Supabase audit-notice preview; no service-role key, cloud PostgreSQL password, or Supabase refresh token is bundled into the EXE. On 1 December 2026, the configured SMD project was not visible in the currently connected Supabase organisation and access could not be verified. This is not proof of deletion; confirm the correct Supabase account/organisation before changing the project reference. Cloud sync must be treated as unavailable until access is restored or a separate disposable project is explicitly provisioned.
 
 For an isolated development setup, apply local migration `apps/api/db/006_local_sync.sql` **after** 001–005. It records outbound audit notices *in the same local transaction* as inventory, stones, bullion, manufacturing and QC journal events. A Windows-side sync coordinator authenticates a separate Supabase Auth identity, requires matching verified operator email and the *same organisation UUID*, registers its device, then sends durable outbox notices and retrieves an ordered RLS-controlled cloud audit journal. It retries transient failures while the app runs, preserves conflicting notices for manual review, and never skips gaps in cloud commit sequence.
 
-The server schema is staged in `cloud/smd_sync_foundation.sql`, separately from the legacy private Supabase `erp` and `erp_control` schemas. **It has NOT been deployed to the connected SMD Supabase project.** Before any live activation, test RLS cross-tenant denials, device revocation, duplicate replays, sequence ordering, rate limits and release rollback in an isolated Supabase development environment. Provision each SMD cloud organisation and corresponding Supabase Auth memberships through an approved trusted administrator flow, using the exact local organisation UUID. Never permit a desktop user to create their own cloud membership or change their role.
+The server schema is staged in `cloud/smd_sync_foundation.sql`, separately from the legacy private Supabase `erp` and `erp_control` schemas. **It has NOT been deployed.** The SMD project was referenced in the 19 November access review, but the current connected Supabase organisation no longer lists it and the project cannot be accessed through the current connection. Before any live activation, first resolve account/project availability, then test RLS cross-tenant denials, device revocation, duplicate replays, sequence ordering, rate limits and release rollback in a separate isolated development environment. Provision each SMD cloud organisation and corresponding Supabase Auth memberships through an approved trusted administrator flow, using the exact local organisation UUID. Never permit a desktop user to create their own cloud membership or change their role.
 
 **Precisely what is implemented:** append-only **audit notice metadata** moves local → Supabase, and the authenticated cloud journal pulls back into a separate local inbox. It does *not* copy or reconcile actual inventory rows, jewellery valuations, fine-metal obligations, karigar WIP, accounting, payments or device-specific stock writes. The cloud journal entries are device-submitted notices, **not verified cloud-authoritative financial vouchers**.
 
