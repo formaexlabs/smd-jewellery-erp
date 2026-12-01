@@ -334,9 +334,18 @@ ipcMain.handle('smd:backup:restore-stage',async(e,input)=>{
   });
   try{await savePendingRestoreUrl(restored.databaseUrl);}
   catch(error){
+   let cleanup='The staging database was removed.';
+   try{
+    await discardLocalPostgresRestore({
+     adminDatabaseUrl,stagedDatabaseUrl:restored.databaseUrl
+    });
+   }catch(cleanupError){
+    cleanup='Staging database cleanup failed; do not use '+restored.databaseName+
+     '. '+String(cleanupError?.message||cleanupError);
+   }
    throw Error('The restored staging database '+restored.databaseName+
     ' passed schema checks, but its protected activation record could not be saved. '+
-    'Do not use it yet. '+String(error?.message||error));
+    cleanup+' '+String(error?.message||error));
   }
   return {staged:true,databaseName:restored.databaseName,
    entries:restored.entries,sourceBytes:restored.sourceBytes,
