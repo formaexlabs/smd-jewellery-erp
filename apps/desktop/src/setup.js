@@ -62,6 +62,8 @@ const restorePhrase=document.getElementById('restore-passphrase');
 const restoreSubmit=document.getElementById('restore-stage-submit');
 const restoreStatus=document.getElementById('restore-stage-status');
 const restoreActivate=document.getElementById('restore-activate');
+const restoreAck=document.getElementById('restore-acknowledge');
+const restoreAckLabel=document.getElementById('restore-ack-label');
 let stagedRestoreAvailable=false;
 function reportRestore(message,isError=false){
  restoreStatus.textContent=message;
@@ -70,7 +72,10 @@ function reportRestore(message,isError=false){
 window.smdDesktop.pendingLocalRestore().then(result=>{
  if(result?.available){
   stagedRestoreAvailable=true;
+  restoreSubmit.disabled=true;
+  restoreAckLabel.hidden=false;
   restoreActivate.hidden=false;
+  restoreActivate.disabled=!restoreAck.checked;
   reportRestore('A verified staging database is waiting: '+result.databaseName+
    '. Review the backup and activate this copy when ready.');
  }
@@ -95,9 +100,12 @@ restoreForm.addEventListener('submit',async event=>{
    reportRestore('Restore cancelled. No staging database was created.');
   }else if(result?.staged===true){
    stagedRestoreAvailable=true;
+   restoreSubmit.disabled=true;
+   restoreAckLabel.hidden=false;
    restoreActivate.hidden=false;
+   restoreActivate.disabled=!restoreAck.checked;
    reportRestore('Verified staging database '+result.databaseName+
-    '. Required SMD tables and custody guards passed. No existing database was overwritten.');
+    '. Required SMD tables and custody guards passed. Full business-ledger reconciliation is still required; no existing database was overwritten.');
   }else throw Error('The desktop did not confirm a verified staging restore.');
  }catch(error){
   reportRestore(error?.message||'The backup could not be restored into staging.',true);
@@ -106,12 +114,14 @@ restoreForm.addEventListener('submit',async event=>{
   restoreSubmit.disabled=false;
  }
 });
+restoreAck.addEventListener('change',()=>{restoreActivate.disabled=!restoreAck.checked;});
 restoreActivate.addEventListener('click',async()=>{
  if(!stagedRestoreAvailable)return;
+ if(!restoreAck.checked){reportRestore('Acknowledge the schema-only validation limit before activation.',true);return;}
  restoreActivate.disabled=true;
  reportRestore('Rechecking the staging schema and saving the recovered database connection…');
  try{
-  const result=await window.smdDesktop.activateLocalRestore({});
+  const result=await window.smdDesktop.activateLocalRestore({acknowledgedSchemaOnly:true});
   if(result?.activated!==true)throw Error('The desktop did not confirm database activation.');
   reportRestore('Restored database activated. SMD is restarting to open the recovered workspace.');
   await window.smdDesktop.restartAfterRestore();
