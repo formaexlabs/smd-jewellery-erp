@@ -14,6 +14,7 @@
 - The application defers exit while a backup or restore is in progress.
 - Restore first verifies the encrypted archive, then creates a uniquely named `smd_restore_stage_*` database from `template0`. It never passes the existing/source database to `pg_restore`.
 - A local maintenance connection is restricted to the loopback `postgres` database. A separate non-superuser LOGIN role owns the staging database and restored objects; credentials are used for the operation only and are not saved.
+- Before activation, the prior database connection is retained in Windows-protected storage. An administrator can switch back only if that prior database still exists and passes schema/custody preflight; the previous database is never deleted by this workflow.
 - `pg_restore` receives the decrypted archive through stdin with `--no-owner --no-acl --exit-on-error --single-transaction`; no `--clean` or `--create` option is used.
 - Required SMD schema tables and immutable/Jangad custody guards are checked before the staging database can be activated. Activation is a separate administrator action, rechecks schema preflight, changes only the encrypted local connection setting, and restarts the desktop.
 
@@ -62,12 +63,22 @@ end-to-end generic PostgreSQL archive test, not a substitute for restoring
 the actual SMD ERP schema and reconciling its Jangad, inventory, karigar and
 financial ledgers.
 
+## Real staged-restore acceptance command
+
+The repository includes `npm run test:backup:restore:postgres`. It is skipped unless all three opt-ins are present:
+
+- `SMD_TEST_MODE=1`
+- `SMD_BACKUP_ACCEPTANCE_ADMIN_URL`: local `postgres` maintenance URL with permission to create/drop databases and assign ownership to the app role
+- `SMD_BACKUP_ACCEPTANCE_APP_URL`: local URL using an existing non-superuser LOGIN role; the database path is only a valid placeholder and is replaced by a generated staging name
+
+The test creates one synthetic source database, creates an encrypted backup, calls the actual staged-restore implementation, compares exact numeric per-metal aggregates, verifies the source is unchanged, and drops only its generated source/staging databases. It injects a synthetic schema check; it is **not** the full SMD migrations 001–010 or business-ledger acceptance test. Run only against a disposable local PostgreSQL 16+ instance. This command has not been run in the current environment.
+
 ## Mandatory next acceptance work
 
 1. Verify the backup against an actual supported PostgreSQL 16+ database on Windows, including a compatible `pg_dump` version and non-owner application account.
 2. Run the new staging restore on actual Windows + PostgreSQL 16+, including maintenance/app-role permissions, pg_restore compatibility, interrupted restore cleanup and restart behavior.
 3. Add full data-integrity acceptance for migrations 001–010, immutable event/journal integrity, exact metal/carats totals, record counts and hashes.
-4. Extend the administrator-reviewed activation gate so a restore cannot be accepted until the full business-ledger checks pass; keep the original database physically untouched.
+4. Extend the administrator-reviewed activation gate so a restore cannot be accepted until the full business-ledger checks pass; keep the original database physically untouched. A protected previous-connection rollback now exists, but it only reconnects if the old database passes preflight.
 5. Test wrong phrase, corrupted tag, truncated file, insufficient disk space, interrupted process, power loss, existing destination, external volume, and recovery on a different Windows computer.
 6. Add scheduled backups, offline retention, external-copy verification, recovery phrase handling guidance, and a signed installer lifecycle before release.
 
