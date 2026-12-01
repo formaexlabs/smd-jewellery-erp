@@ -171,14 +171,16 @@ if(!adminUrl||process.env.SMD_TEST_MODE!=='1'){
     'the original source database must remain unchanged');
    await sourceClient.end();sourceClient=null;
   }finally{
-   if(sourceClient)await sourceClient.end().catch(()=>{});
-   if(targetClient)await targetClient.end().catch(()=>{});
+   let cleanupError=null;
+   if(sourceClient)await sourceClient.end().catch(error=>{cleanupError??=error;});
+   if(targetClient)await targetClient.end().catch(error=>{cleanupError??=error;});
    if(adminConnected&&targetCreated)
-    await admin.query('DROP DATABASE IF EXISTS '+quoteIdentifier(targetName)+' WITH (FORCE)').catch(()=>{});
+    await admin.query('DROP DATABASE IF EXISTS '+quoteIdentifier(targetName)+' WITH (FORCE)').catch(error=>{cleanupError??=error;});
    if(adminConnected&&sourceCreated)
-    await admin.query('DROP DATABASE IF EXISTS '+quoteIdentifier(sourceName)+' WITH (FORCE)').catch(()=>{});
-   if(adminConnected)await admin.end();
-   await rm(directory,{recursive:true,force:true});
+    await admin.query('DROP DATABASE IF EXISTS '+quoteIdentifier(sourceName)+' WITH (FORCE)').catch(error=>{cleanupError??=error;});
+   if(adminConnected)await admin.end().catch(error=>{cleanupError??=error;});
+   await rm(directory,{recursive:true,force:true}).catch(error=>{cleanupError??=error;});
+   if(cleanupError)throw Error('Disposable backup acceptance cleanup failed: '+cleanupError.message);
   }
  });
 }
