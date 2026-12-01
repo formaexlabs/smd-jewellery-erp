@@ -6,7 +6,7 @@ import {validateLocalDatabaseUrl,validateDesktopRequest,isLocalAuthTransitionPat
 import {createCloudClient} from './cloud-client.mjs';
 import {createSyncCoordinator} from './sync-coordinator.mjs';
 import {verifyCoreLocalSchema} from './schema-preflight.mjs';
-import {createLocalPostgresBackup} from './local-postgres-backup.mjs';
+import {createLocalPostgresBackup,verifyLocalPostgresBackup} from './local-postgres-backup.mjs';
 
 const here=path.dirname(fileURLToPath(import.meta.url));
 const dev=!app.isPackaged&&process.env.SMD_DESKTOP_DEV==='1';
@@ -204,6 +204,34 @@ ipcMain.handle('smd:backup:create',async(e,input)=>{
   return {
    saved:true,filename:path.basename(saved.path),
    bytes:saved.bytes,sourceBytes:saved.sourceBytes,format:saved.format
+  };
+ }finally{
+  backupInProgress=false;
+  if(quitAfterBackup){quitAfterBackup=false;app.quit();}
+ }
+});
+ipcMain.handle('smd:backup:verify',async(e,input)=>{
+ checkSender(e);
+ if(backupInProgress)throw Error('Another backup operation is already in progress');
+ if(typeof input?.passphrase!=='string')
+  throw Error('Enter the recovery phrase for this backup');
+ backupInProgress=true;
+ try{
+  const selection=await dialog.showOpenDialog(window,{
+   title:'Verify an encrypted SMD database backup',
+   buttonLabel:'Verify backup',
+   properties:['openFile'],
+   filters:[{name:'SMD encrypted database backup',extensions:['smdbackup']}]
+  });
+  if(selection.canceled||!selection.filePaths?.[0])return {cancelled:true};
+  const verified=await verifyLocalPostgresBackup({
+   backupPath:selection.filePaths[0],
+   passphrase:input.passphrase
+  });
+  return {
+   verified:true,filename:path.basename(selection.filePaths[0]),
+   entries:verified.entries,sourceBytes:verified.sourceBytes,
+   format:verified.format
   };
  }finally{
   backupInProgress=false;
