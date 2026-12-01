@@ -154,7 +154,7 @@ export function BackupVerification({compact=false}){
    <div><span className="eyebrow">READ-ONLY RECOVERY CHECK</span><h3>Verify an existing backup</h3></div>
   </div>
   <p className="backup-description">
-   Available before sign-in. SMD decrypts the selected file directly into
+   Available from first-run setup and before sign-in. SMD decrypts the selected file directly into
    PostgreSQL's read-only archive-list command. It verifies the recovery
    phrase, authentication tag and archive contents without connecting to
    or changing a database.
