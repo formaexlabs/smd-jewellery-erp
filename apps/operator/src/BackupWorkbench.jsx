@@ -234,7 +234,7 @@ export default function BackupWorkbench({token,principal}){
     <div className="backup-hint"><LockKeyhole size={16}/>
      <span>The maintenance account must be local and able to create a database owned by the existing, non-superuser SMD application account. Credentials are used only for this operation and are not saved.</span>
     </div>
-    <button className="btn subtle" disabled={restoreWorking||!isAdmin||!restoreSupported}>
+    <button className="btn subtle" disabled={restoreWorking||!isAdmin||!restoreSupported||!!stagedRestore}>
      <RefreshCw size={16}/>{restoreWorking?'Verifying and restoring…':'Choose backup & restore to staging'}
     </button>
    </form>
