@@ -7,7 +7,7 @@ import {createCloudClient} from './cloud-client.mjs';
 import {createSyncCoordinator} from './sync-coordinator.mjs';
 import {verifyCoreLocalSchema} from './schema-preflight.mjs';
 import {createLocalPostgresBackup,verifyLocalPostgresBackup} from './local-postgres-backup.mjs';
-import {restoreLocalPostgresBackup} from './local-postgres-restore.mjs';
+import {restoreLocalPostgresBackup,discardLocalPostgresRestore} from './local-postgres-restore.mjs';
 
 const here=path.dirname(fileURLToPath(import.meta.url));
 const dev=!app.isPackaged&&process.env.SMD_DESKTOP_DEV==='1';
@@ -381,6 +381,34 @@ ipcMain.handle('smd:backup:restore-activate',async(e,input)=>{
   restoreActivated=true;
   return {activated:true,restartRequired:true,
    databaseName:decodeURIComponent(new URL(stagedUrl).pathname.slice(1))};
+ }finally{restoreInProgress=false;}
+});
+ipcMain.handle('smd:backup:restore-discard',async(e,input)=>{
+ checkSender(e);
+ if(testModeAtBoot||process.env.SMD_TEST_MODE==='1')
+  throw Error('Staging database discard is disabled in disposable test mode');
+ if(backupInProgress||restoreInProgress)
+  throw Error('Another database backup or restore operation is already in progress');
+ if(input?.acknowledgedDiscard!==true)
+  throw Error('Confirm that you want to discard the unused staging database');
+ restoreInProgress=true;
+ try{
+  if(service){
+   const principal=await localPrincipal(input?.localToken);
+   if(principal.role!=='ADMIN')
+    throw Error('Only a local organisation administrator can discard a staging database');
+  }
+  const stagedUrl=await loadPendingRestoreUrl();
+  if(!stagedUrl)throw Error('There is no pending staging database to discard');
+  const activeUrl=service?connectedDatabaseUrl:await storedUrl();
+  if(activeUrl===stagedUrl)
+   throw Error('The staging database is currently the active connection and cannot be discarded');
+  const adminDatabaseUrl=validateLocalPostgresAdminUrl(input?.adminDatabaseUrl);
+  const result=await discardLocalPostgresRestore({
+   adminDatabaseUrl,stagedDatabaseUrl:stagedUrl
+  });
+  await clearPendingRestore();
+  return {discarded:true,missing:result.missing===true,databaseName:result.databaseName};
  }finally{restoreInProgress=false;}
 });
 ipcMain.handle('smd:backup:restore-previous',e=>{
