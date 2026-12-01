@@ -3,7 +3,7 @@
 // no plaintext .dump file is created on disk.
 import {spawn} from 'node:child_process';
 import {validateLocalDatabaseUrl} from './config.mjs';
-import {encryptBackupStream} from './local-backup-format.mjs';
+import {encryptBackupStream,validateBackupPassphrase} from './local-backup-format.mjs';
 
 function childEnvironment(password){
  const env={
@@ -50,6 +50,7 @@ function completionOf(child,getStderr,isAborting){
 export async function createLocalPostgresBackup({
  databaseUrl,targetPath,passphrase,spawnImpl=spawn
 }){
+ validateBackupPassphrase(passphrase);
  const validated=validateLocalDatabaseUrl(databaseUrl);
  const url=new URL(validated);
  const args=dumpArguments(url);
