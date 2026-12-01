@@ -60,3 +60,6 @@
 .backup-restore-ack{display:flex;align-items:flex-start;gap:10px;margin:18px 0 0;color:#788b7e;font-size:11px;line-height:1.65;font-weight:500;max-width:900px}
 .backup-restore-ack input{width:16px;height:16px;flex-shrink:0;margin:2px 0 0;accent-color:#37634b}
 .backup-restore-ack span{display:block}
+
+.backup-restore-previous{margin-top:20px;padding:26px}
+@media(max-width:830px){.backup-restore-previous{padding:21px}}
