@@ -1,11 +1,11 @@
 // Portable, password-encrypted container for local PostgreSQL backup archives.
-// This module never creates a database dump or restores a live database by itself.
-// The caller must keep the plaintext pg_dump archive in a restricted temporary
-// directory, encrypt it, and securely remove it after success or failure.
+// This module does not restore a live database. The production stream API
+// encrypts pg_dump output directly without writing a plaintext dump file.
+// The file helper is only for callers that already hold a restricted archive.
 import {createCipheriv,createDecipheriv,randomBytes,randomUUID,scrypt as scryptCallback} from 'node:crypto';
 import {createReadStream,createWriteStream} from 'node:fs';
 import {link,lstat,open,rm} from 'node:fs/promises';
-import {dirname,resolve} from 'node:path';
+import {resolve} from 'node:path';
 import {Transform} from 'node:stream';
 import {pipeline} from 'node:stream/promises';
 import {promisify} from 'node:util';
