@@ -22,7 +22,7 @@ function childEnvironment(password){
  return env;
 }
 function quoteIdentifier(value){
- if(typeof value!=='string'||!value||value.includes('\\0'))
+ if(typeof value!=='string'||!value||value.includes('\0'))
   throw Error('Invalid PostgreSQL role or database identifier');
  return '"'+value.replace(/"/g,'""')+'"';
 }
@@ -47,7 +47,7 @@ function completionOf(child,getStderr,isAborting){
   child.once('close',(code,signal)=>{
    if(code===0)return resolve({exitCode:0});
    if(isAborting())return resolve({aborted:true});
-   const detail=getStderr().replace(/[\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f\\x7f]/g,' ').trim();
+   const detail=getStderr().replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g,' ').trim();
    reject(Error('PostgreSQL pg_restore failed ('+
     (Number.isInteger(code)?'exit '+code:'signal '+String(signal||'unknown'))+
     ')'+(detail?': '+detail.slice(-600):'')));
