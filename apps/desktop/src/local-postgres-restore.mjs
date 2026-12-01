@@ -16,7 +16,7 @@ function childEnvironment(password){
   LC_ALL:'C'
  };
  if(typeof password==='string')env.PGPASSWORD=password;
- for(const name of ['SystemRoot','WINDIR','TEMP','TMP','USERPROFILE']){
+ for(const name of ['SystemRoot','WINDIR','TEMP','TMP','USERPROFILE','PATHEXT']){
   if(typeof process.env[name]==='string')env[name]=process.env[name];
  }
  return env;
