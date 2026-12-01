@@ -83,6 +83,11 @@ label{display:block;color:#425f70;font-size:12px;font-weight:680;margin-bottom:1
     <span>This check validates required tables and custody guards only. Full metal, stone, journal and cross-module ledger reconciliation is still required before live business use.</span>
    </label>
    <button class="submit" id="restore-activate" type="button" hidden disabled>Activate restored copy & restart</button>
+   <label class="restore-ack" id="restore-discard-ack-label" hidden>
+    <input id="restore-discard-acknowledge" type="checkbox">
+    <span>Discard only this unused generated staging database. The source and previous databases will not be touched.</span>
+   </label>
+   <button class="submit" id="restore-discard" type="button" hidden disabled>Discard unused staging database</button>
   </section>
   <section class="backup-recovery" id="previous-database-recovery" hidden>
    <span class="eyebrow">PREVIOUS DATABASE ROLLBACK</span>
