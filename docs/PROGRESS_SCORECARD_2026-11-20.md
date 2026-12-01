@@ -377,7 +377,7 @@ Branch: `feature/non-destructive-local-restore-2026-12-01`
   `npm run test:backup:restore:postgres`. It requires
   `SMD_TEST_MODE=1`, `SMD_BACKUP_ACCEPTANCE_ADMIN_URL`, and
   `SMD_BACKUP_ACCEPTANCE_APP_URL`. It has **not** been run here.
-- Nine isolated Node 22 restore-engine tests passed with mocked PostgreSQL,
+- Fourteen isolated Node 22 restore-engine and staging-discard tests passed with mocked PostgreSQL,
   pg_restore process and schema preflight (9/9). This is not a real database
   round-trip, a full repository test run, a Windows build, or a full business
   ledger validation.
