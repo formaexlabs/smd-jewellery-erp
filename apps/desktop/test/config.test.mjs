@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {validateLocalDatabaseUrl,validateDesktopRequest,isLocalAuthTransitionPath} from '../src/config.mjs';
+import {validateLocalDatabaseUrl,validateLocalPostgresAdminUrl,validateDesktopRequest,isLocalAuthTransitionPath} from '../src/config.mjs';
 
 test('only dedicated loopback PostgreSQL URLs are accepted',()=>{
  const good='postgresql://smd_app:secret@127.0.0.1:5432/smd_erp';
@@ -15,6 +15,19 @@ test('only dedicated loopback PostgreSQL URLs are accepted',()=>{
   'postgresql://smd_app@127.0.0.1/smd_erp'
  ])assert.throws(()=>validateLocalDatabaseUrl(invalid),invalid);
 });
+test('restore maintenance URL is restricted to local postgres database',()=>{
+ const good='postgresql://restore_admin:secret@127.0.0.1:5432/postgres';
+ assert.equal(validateLocalPostgresAdminUrl(good),good);
+ for(const invalid of [
+  'postgresql://restore_admin:secret@db.example.com:5432/postgres',
+  'postgresql://restore_admin:secret@192.168.1.10:5432/postgres',
+  'postgresql://restore_admin:secret@127.0.0.1:5432/smd_erp',
+  'postgresql://restore_admin@127.0.0.1:5432/postgres',
+  'postgresql://restore_admin:secret@127.0.0.1:5432/postgres?sslmode=disable',
+  'https://restore_admin:secret@127.0.0.1:5432/postgres'
+ ])assert.throws(()=>validateLocalPostgresAdminUrl(invalid));
+});
+
 test('desktop bridge accepts only bounded local SMD requests',()=>{
  const r=validateDesktopRequest({path:'/v1/inventory?status=AVAILABLE',method:'GET'});
  assert.equal(r.method,'GET');
