@@ -20,3 +20,37 @@ window.smdDesktop.status().then(s=>{
   report(s.message||'Enter your local PostgreSQL connection.');
 })
   .catch(()=>report('Desktop setup bridge is unavailable. Restart the application.',true));
+
+const verifyForm=document.getElementById('backup-verify-form');
+const verifyPhrase=document.getElementById('backup-recovery-phrase');
+const verifySubmit=document.getElementById('backup-verify-submit');
+const verifyStatus=document.getElementById('backup-verify-status');
+function reportBackup(message,isError=false){
+ verifyStatus.textContent=message;
+ verifyStatus.classList.toggle('error',isError);
+}
+verifyForm.addEventListener('submit',async e=>{
+ e.preventDefault();
+ const passphrase=verifyPhrase.value;
+ const bytes=new TextEncoder().encode(passphrase).length;
+ if(bytes<16||bytes>1024){
+  reportBackup('Enter the 16–1024 byte recovery phrase used for this backup.',true);
+  return;
+ }
+ verifySubmit.disabled=true;
+ reportBackup('Checking encrypted file integrity and PostgreSQL archive structure…');
+ try{
+  const result=await window.smdDesktop.verifyLocalBackup({passphrase});
+  if(result?.cancelled){
+   reportBackup('Verification cancelled. No database was changed.');
+  }else if(result?.verified===true){
+   reportBackup('Verified '+result.filename+' · '+result.entries+
+    ' archive entries. This check did not restore or change a database.');
+  }else throw Error('The desktop did not confirm backup verification.');
+ }catch(error){
+  reportBackup(error?.message||'The encrypted backup could not be verified.',true);
+ }finally{
+  verifyPhrase.value='';
+  verifySubmit.disabled=false;
+ }
+});
