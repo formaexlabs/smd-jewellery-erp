@@ -44,6 +44,7 @@ test('restore stages a new database and requires a separate administrator activa
  assert.match(source,/rollbackPreviousDatabase/);
  assert.match(source,/Switch back & restart/);
  assert.match(source,/rollbackAcknowledged/);
+ assert.match(source,/setAdminDatabaseUrl\(''\)/);
 });
 test('backup verification is available before sign-in and never modifies a database',()=>{
  assert.match(source,/export function BackupVerification/);
