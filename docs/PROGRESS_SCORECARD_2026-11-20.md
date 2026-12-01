@@ -402,6 +402,9 @@ pass.
   voucher/reservation and exactly one stock row-version increment.
 - Updated the pinned PostgreSQL acceptance case name so an empty or skipped
   Jangad suite cannot be mistaken for passing this new scenario.
+- The same named scenario now also asserts that a `DAMAGED` return is rejected
+  and the item remains outstanding until an explicit QC/discrepancy workflow
+  exists; it cannot be silently accepted as a clean return.
 - The strict PostgreSQL gate's 12 source-level tests passed in an isolated
   Node 22 harness using mocked readiness/process results. This does **not**
   execute the Jangad SQL or prove the race on PostgreSQL.
