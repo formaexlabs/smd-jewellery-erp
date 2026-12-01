@@ -44,10 +44,10 @@ Current status: foundation phase. A login and working internal inventory registe
 - [ ] Run `npm run test:desktop` and actual Electron smoke tests in a clean Windows 11 user profile, not only a browser preview
 - [ ] Run `npm run desktop:win` on Windows and verify signed installer install, upgrade, uninstall, rollback and branded taskbar/EXE icon
 - [ ] Package a supported local PostgreSQL provisioning workflow and restricted service account without relying on separate manual SQL instructions
-- [ ] Complete encrypted, integrity-verified, scheduled local backups and restore drills, with explicit customer ownership and offline retention settings (manual encrypted creation preview exists but is not yet accepted for production)
-- [ ] Run the manual `SMDERP01` backup and read-only `pg_restore --list` verifier on actual Windows + PostgreSQL 16+, verify compatible client tools and restore the archive into a separate empty database
-- [ ] Validate migrations 001–010, immutable journal history, exact per-metal and per-stone conservation, operator memberships and schema preflight on the restored database before any connection switch
-- [ ] Prove the current live database remains untouched throughout restore validation; require a separately approved connection switch only after the restored copy passes every check
+- [ ] Complete encrypted, integrity-verified, scheduled local backups and restore drills, with explicit customer ownership and offline retention settings (manual creation and source-level staged restore previews exist but are not yet accepted for production)
+- [ ] Run the manual `SMDERP01` backup, read-only verifier and new non-destructive staging restore on actual Windows + PostgreSQL 16+, including maintenance/app-role permissions, compatible client tools, failure cleanup and restart behavior
+- [ ] Validate migrations 001–010, immutable journal history, exact per-metal and per-stone conservation, operator memberships, record counts/hashes and cross-module ledger reconciliation on the restored database before any connection switch
+- [ ] Prove the current live database remains untouched throughout restore validation; require a separately approved connection switch only after both schema and business-ledger checks pass
 - [ ] Test wrong recovery phrase, modified authentication tag, truncated archive, empty dump, failed `pg_dump`, insufficient disk, interrupted process, power loss, existing target, removable volume and cross-Windows-user recovery
 - [ ] Include database roles/permissions, extensions, external media, Windows PostgreSQL service configuration and restore prerequisites in a documented full-system recovery plan
 - [ ] Implement scheduled backup lifecycle, retention rotation, verified off-device copies and recovery phrase/ownership procedures; never store the recovery phrase in SMD
