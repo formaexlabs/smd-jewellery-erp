@@ -23,6 +23,6 @@ test('recovery phrase is confirmed, byte-limited, and cleared after IPC complete
 test('screen does not claim cloud upload, restore, or scheduling are complete',()=>{
  assert.match(source,/No stock or accounting data is uploaded to Vercel or Supabase/);
  assert.match(source,/Restore, scheduled backups, retention rotation and a verified Windows recovery drill remain unfinished/);
- assert.match(source,/does not store this phrase/);
- assert.match(source,/no backup file was created/);
+ assert.match(source,/never stores this phrase/);
+ assert.match(source,/[Nn]o backup file was created/);
 });
