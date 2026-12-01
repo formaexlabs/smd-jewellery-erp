@@ -165,7 +165,7 @@ export default function BackupWorkbench({token,principal}){
      <li><LockKeyhole size={16}/><span><strong>Authenticated encryption</strong> AES-256-GCM with a separate random salt and nonce for each backup.</span></li>
      <li><Database size={16}/><span><strong>Local database only</strong> No stock or accounting data is uploaded to Vercel or Supabase.</span></li>
      <li><ShieldCheck size={16}/><span><strong>Administrator-only</strong> The desktop rechecks the active local ADMIN session before opening the save dialog.</span></li>
-     <li><AlertTriangle size={16}/><span><strong>Staged restore is implemented, but Windows/PG recovery drills, scheduled backups and retention rotation remain unfinished</strong> Restore, scheduled backups, retention rotation and a verified Windows recovery drill remain unfinished.</span></li>
+     <li><AlertTriangle size={16}/><span><strong>Staged restore preview</strong> Real Windows/PostgreSQL drills, full ledger reconciliation, scheduled backups and retention remain unfinished.</span></li>
     </ul>
     <div className="backup-warning">
      Do not delete your working PostgreSQL database after creating a backup. Restore creates a separate staging database and never overwrites the source, but do not rely on it as your only recovery copy until actual Windows + PostgreSQL restore drills pass.
