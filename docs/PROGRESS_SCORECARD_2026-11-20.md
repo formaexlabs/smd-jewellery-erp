@@ -361,7 +361,7 @@ and no customer data was touched.
 
 ## 1 December 2026 — non-destructive staged restore source update
 
-Branch: `feature/non-destructive-local-restore-2026-12-01`
+PR #34 merged source-only to `main` as commit `f94f1f6b5c54c864e13e1387af6433e9e49b4b0d` (branch: `feature/non-destructive-local-restore-2026-12-01`).
 
 - Adds a staged restore engine that verifies the encrypted archive before
   contacting PostgreSQL, creates a fresh `smd_restore_stage_*` database,
