@@ -28,3 +28,20 @@
 .backup-unavailable{font-size:11px;line-height:1.6;color:#8a7961;margin:14px 0 0}
 @media(max-width:1100px){.backup-grid{grid-template-columns:1fr}}
 @media(max-width:830px){.backup-panel{padding:21px}.backup-grid{gap:14px}}
+
+.backup-verify{margin-top:20px;padding:24px}
+.backup-verify-form{display:grid;grid-template-columns:1fr;gap:12px;max-width:620px}
+.backup-verify-form label{display:flex;flex-direction:column;gap:8px;margin:0;color:#52685a;font-size:12px;font-weight:650}
+.backup-verify-form input{width:100%;padding:12px 14px;border:1px solid #dfe7df;border-radius:10px;background:#fff;color:#314a3b;font-size:13px;font-weight:400}
+.backup-verify-form input:focus{outline:0;border-color:#83a993;box-shadow:0 0 0 3px #4f896b1b}
+.backup-verify-form .btn{justify-self:start;min-height:42px}
+.backup-verify.compact{margin-top:26px;padding:18px 0 0;border:0;border-top:1px solid #edf1eb;border-radius:0;box-shadow:none;background:transparent}
+.backup-verify.compact .backup-panel-heading{gap:10px;margin-bottom:10px}
+.backup-verify.compact .backup-icon{width:34px;height:34px;border-radius:10px}
+.backup-verify.compact .backup-panel-heading h3{font-size:13px}
+.backup-verify.compact .backup-description{font-size:11px;line-height:1.55;margin-bottom:13px}
+.backup-verify.compact .backup-verify-form{gap:9px}
+.backup-verify.compact .backup-verify-form label{font-size:11px}
+.backup-verify.compact .backup-verify-form input{padding:11px;font-size:12px}
+.backup-verify.compact .backup-verify-form .btn{font-size:11px;padding:10px 13px}
+.backup-verify.compact .backup-unavailable{font-size:10px}
