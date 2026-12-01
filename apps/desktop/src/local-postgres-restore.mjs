@@ -225,9 +225,11 @@ export async function discardLocalPostgresRestore({
   if(!row)return {discarded:false,missing:true,databaseName};
   if(row.owner!==appRole)
    throw Error('Staging database owner does not match the saved SMD application role; it was not dropped');
-  const access=await admin.query(`SELECT r.rolsuper AS admin_superuser,
-   pg_catalog.pg_has_role(current_user,$1,'MEMBER') AS can_drop
-   FROM pg_catalog.pg_roles r WHERE r.rolname=current_user`,[appRole]);
+  const access=await admin.query(`SELECT admin.rolsuper AS admin_superuser,
+   pg_catalog.pg_has_role(current_user,app.oid,'MEMBER') AS can_drop
+   FROM pg_catalog.pg_roles admin
+   JOIN pg_catalog.pg_roles app ON app.rolname=$1
+   WHERE admin.rolname=current_user`,[appRole]);
   const permission=access.rows?.[0];
   if(permission?.admin_superuser!==true&&permission?.can_drop!==true)
    throw Error('The maintenance account cannot drop this staging database');
