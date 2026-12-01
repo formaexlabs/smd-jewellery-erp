@@ -391,3 +391,20 @@ PR #34 merged source-only to `main` as commit `f94f1f6b5c54c864e13e1387af6433e9e
 work does not increase the validated product-completeness estimate until real
 PostgreSQL and Windows acceptance, plus full business-ledger reconciliation,
 pass.
+
+
+## 1 December 2026 — Jangad same-item issue race acceptance
+
+- Added a deterministic two-transaction race to
+  `apps/api/test/jangad.integration.test.mjs`: a blocker holds one inventory
+  row, two independent issue attempts are confirmed waiting on that same row,
+  then the lock is released. The acceptance asserts exactly one committed
+  voucher/reservation and exactly one stock row-version increment.
+- Updated the pinned PostgreSQL acceptance case name so an empty or skipped
+  Jangad suite cannot be mistaken for passing this new scenario.
+- The strict PostgreSQL gate's 11 source-level tests passed in an isolated
+  Node 22 harness using mocked readiness/process results. This does **not**
+  execute the Jangad SQL or prove the race on PostgreSQL.
+- The real `npm run test:postgres:acceptance` remains unrun; all eight pinned
+  PostgreSQL suites, migrations 001–010 and the Windows build remain release
+  gates. Product completeness stays approximately **25%**.
