@@ -45,3 +45,14 @@
 .backup-verify.compact .backup-verify-form input{padding:11px;font-size:12px}
 .backup-verify.compact .backup-verify-form .btn{font-size:11px;padding:10px 13px}
 .backup-verify.compact .backup-unavailable{font-size:10px}
+
+.backup-restore{margin-top:20px;padding:26px}
+.backup-restore-form{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:15px;max-width:900px;align-items:end}
+.backup-restore-form label{display:flex;flex-direction:column;gap:8px;margin:0;color:#52685a;font-size:12px;font-weight:650}
+.backup-restore-form input{width:100%;padding:13px 14px;border:1px solid #dfe7df;border-radius:10px;background:#fff;color:#314a3b;font-size:13px;font-weight:400}
+.backup-restore-form input:focus{outline:0;border-color:#83a993;box-shadow:0 0 0 3px #4f896b1b}
+.backup-restore-form .backup-hint{grid-column:1/-1}
+.backup-restore-form .btn{justify-self:start;min-height:42px}
+.backup-restore-activate{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-top:18px;padding-top:18px;border-top:1px solid #edf1ed}
+.backup-restore-activate p{margin:0;color:#788b7e;font-size:12px;line-height:1.6}
+@media(max-width:830px){.backup-restore{padding:21px}.backup-restore-form{grid-template-columns:1fr}.backup-restore-form .backup-hint{grid-column:auto}.backup-restore-activate{align-items:flex-start;flex-direction:column}}
