@@ -155,6 +155,8 @@ export async function restoreLocalPostgresBackup({
    const restored=await decryptStream(backupPath,passphrase,child.stdin,{
     validateComplete:()=>completed
    });
+   if(restored?.format!=='SMDERP01'||!Number.isSafeInteger(restored.sourceBytes)||restored.sourceBytes<1)
+    throw Error('Decrypted restore stream did not pass the SMD backup format check');
    pool=new pg.Pool({
     connectionString:targetUrl.toString(),max:1,
     connectionTimeoutMillis:5000,statement_timeout:15000,
